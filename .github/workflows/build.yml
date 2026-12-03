@@ -1,0 +1,88 @@
+name: build
+
+# Mismo patrón que vortex-web: solo al llegar a main (después del PR), nunca en cada push de rama
+on:
+  push:
+    branches: [main]
+
+# Permisos mínimos: leer el código y publicar la imagen
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  imagen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # Java 21 con caché de Maven: la segunda ejecución no vuelve a bajar todas las dependencias
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # verify corre las pruebas cuando existan; hoy solo compila y empaqueta (target/quarkus-app)
+      - name: Compilar y empaquetar
+        run: ./mvnw -B verify
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Dockerfile.jvm es el que generó Quarkus: copia lib/ aparte para que la capa de
+      # dependencias se reutilice entre versiones (solo cambia la capa de nuestro código)
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/main/docker/Dockerfile.jvm
+          push: true
+          tags: |
+            ghcr.io/vortex-cloud1997/asistencia-app:${{ github.sha }}
+            ghcr.io/vortex-cloud1997/asistencia-app:main
+
+  actualizar-k8s:
+    needs: imagen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener gafete del robot
+        id: robot
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.VORTEX_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VORTEX_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: asistencia-k8s
+
+      - name: Traer asistencia-k8s
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/asistencia-k8s
+          token: ${{ steps.robot.outputs.token }}
+          path: asistencia-k8s
+
+      - name: Cambiar la imagen al SHA nuevo
+        run: |
+          sed -i "s|asistencia-app:.*|asistencia-app:${{ github.sha }}|" asistencia-k8s/asistencia-app/deployment.yaml
+          git -C asistencia-k8s diff
+
+      - name: Abrir PR en asistencia-k8s
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ steps.robot.outputs.token }}
+          path: asistencia-k8s
+          branch: auto/asistencia-app-imagen
+          delete-branch: true
+          commit-message: "chore(asistencia-app): actualizar imagen a ${{ github.sha }}"
+          title: "chore(asistencia-app): desplegar imagen ${{ github.sha }}"
+          body: |
+            Actualización automática de la imagen de asistencia-app.
+
+            - **Imagen:** `ghcr.io/vortex-cloud1997/asistencia-app:${{ github.sha }}`
+            - **Commit de origen:** ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+            - **Pipeline:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Al aprobar y hacer merge, ArgoCD desplegará esta versión.

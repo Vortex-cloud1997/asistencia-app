@@ -12,14 +12,29 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeIn;
+import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeType;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import java.util.Base64;
 import java.util.UUID;
 
 /** Lo que llama la tablet de la entrada. Siempre con su llave en la cabecera X-Llave-Equipo. */
 @Path("/api")
+@Tag(name = "Tablet de la entrada", description = "Latido y validación de marcaciones. Requieren la llave del equipo.")
+@SecurityScheme(securitySchemeName = EquipoRecurso.ESQUEMA, type = SecuritySchemeType.APIKEY,
+        in = SecuritySchemeIn.HEADER, apiKeyName = EquipoRecurso.CABECERA_LLAVE,
+        description = "Llave secreta de la tablet. En la base solo se guarda su huella SHA-256.")
 public class EquipoRecurso {
 
+    static final String ESQUEMA = "llaveEquipo";
     static final String CABECERA_LLAVE = "X-Llave-Equipo";
     private static final int FOTO_MAXIMA_BYTES = 200 * 1024;   // una foto de quiosco pesa ~30 KB
 
@@ -31,21 +46,43 @@ public class EquipoRecurso {
         this.validarMarcacion = validarMarcacion;
     }
 
-    /** foto = JPEG en base64 (lo que da canvas.toDataURL, sin el prefijo "data:image/jpeg;base64,"). */
-    public record ValidarPeticion(UUID token, String foto) {
+    @Schema(name = "ValidarPeticion")
+    public record ValidarPeticion(
+            @Schema(description = "El valor leído del QR", example = "dcc7b458-199c-4060-a68a-b06afa634b64") UUID token,
+            @Schema(description = "Foto JPEG en base64, sin el prefijo `data:image/jpeg;base64,` (opcional, máx. 200 KB)",
+                    nullable = true) String foto) {
     }
 
     @POST
     @Path("/latido")
-    public Response latido(@HeaderParam(CABECERA_LLAVE) String llave, @Context HttpServerRequest request) {
+    @SecurityRequirement(name = ESQUEMA)
+    @Operation(summary = "Latido de la tablet",
+            description = "La tablet lo llama cada 60 s. El servidor anota la IP de origen como la IP actual de la empresa.")
+    @APIResponse(responseCode = "204", description = "Latido registrado")
+    @APIResponse(responseCode = "401", description = "Llave de equipo no válida",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    public Response latido(@Parameter(hidden = true) @HeaderParam(CABECERA_LLAVE) String llave,
+                           @Context HttpServerRequest request) {
         registrarLatido.registrar(llave, IpCliente.de(request));
         return Response.noContent().build();
     }
 
     @POST
     @Path("/validar")
-    public ResultadoMarcacion validar(@HeaderParam(CABECERA_LLAVE) String llave, ValidarPeticion peticion,
-                                      @Context HttpServerRequest request) {
+    @SecurityRequirement(name = ESQUEMA)
+    @Operation(summary = "Validar un QR y registrar la marcación",
+            description = "Gasta el token, compara la IP del celular (guardada en el token) con la de la tablet en ese instante "
+                    + "y registra ENTRADA o SALIDA según la última marcación del día. También cuenta como latido.")
+    @APIResponse(responseCode = "200", description = "Marcación registrada",
+            content = @Content(schema = @Schema(implementation = ResultadoMarcacion.class)))
+    @APIResponse(responseCode = "401", description = "Llave de equipo no válida",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    @APIResponse(responseCode = "403", description = "El celular y la tablet no están en la misma red",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    @APIResponse(responseCode = "422", description = "Token inexistente, vencido o ya usado",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    public ResultadoMarcacion validar(@Parameter(hidden = true) @HeaderParam(CABECERA_LLAVE) String llave,
+                                      ValidarPeticion peticion, @Context HttpServerRequest request) {
         if (peticion == null || peticion.token() == null) {
             throw error(400, "SIN_TOKEN", "Falta el código QR.");
         }

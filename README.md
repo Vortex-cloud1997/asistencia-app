@@ -1,61 +1,298 @@
-# asistencia-app
+# Asistencia con QR · API
 
-This project uses Quarkus, the Supersonic Subatomic Java Framework.
+Servicio de registro de **entrada y salida** de empleados. El celular del empleado muestra un **QR de un solo uso** y una **tablet en la entrada** lo lee y valida que ambos estén en la **red de la empresa**. Reemplaza al reloj biométrico sin instalar una app de tienda: todo funciona desde el navegador.
 
-If you want to learn more about Quarkus, please visit its website: <https://quarkus.io/>.
+> **Estado:** prototipo (v0.1.0). Datos de prueba ficticios. No usar en producción sin revisar la sección [Seguridad](#seguridad).
 
-## Running the application in dev mode
+## Contenido
 
-You can run your application in dev mode that enables live coding using:
+- [Cómo funciona](#cómo-funciona)
+- [Arquitectura](#arquitectura)
+- [Tecnologías](#tecnologías)
+- [Arranque rápido](#arranque-rápido)
+- [Configuración](#configuración)
+- [API](#api)
+- [Probar con curl](#probar-con-curl)
+- [Datos de prueba](#datos-de-prueba)
+- [Seguridad](#seguridad)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Convenciones](#convenciones)
+- [Hoja de ruta](#hoja-de-ruta)
 
-```shell script
+## Cómo funciona
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant T as Tablet (entrada)
+    participant C as Celular (empleado)
+    participant S as API
+    T->>S: POST /api/latido (cada 60 s, con su llave)
+    Note over S: Anota la IP de origen como<br/>"la IP actual de la empresa"
+    C->>S: POST /api/login (código + PIN)
+    S-->>C: Perfil + cookie de sesión firmada
+    loop cada 5–8 s
+        C->>S: POST /api/qr/token
+        S-->>C: token (vive 10 s) + estado de la red
+    end
+    C-->>T: Muestra el QR en pantalla (sin red)
+    T->>S: POST /api/validar (token + foto)
+    Note over S: ¿Token vivo y sin usar?<br/>¿Misma IP que la tablet ahora?<br/>¿ENTRADA o SALIDA?
+    S-->>T: Nombre, tipo y hora
+```
+
+El servidor vive en la nube y no "ve" la empresa: aprende cuál es su IP pública por el **latido** de la tablet. La comparación de IPs se hace dos veces:
+
+| Momento | Se compara con | Para qué |
+|---|---|---|
+| Al pedir el QR | IP del último latido (menos de 3 min) | Avisar al empleado: verde o naranja |
+| Al validar | IP de la tablet en ese mismo instante | Decisión final de seguridad |
+
+## Arquitectura
+
+Arquitectura **hexagonal** (puertos y adaptadores). El dominio no depende de ningún framework; las dependencias siempre apuntan hacia adentro.
+
+```
+        ENTRADA                                        SALIDA
+  ┌───────────────────┐                     ┌──────────────────────────┐
+  │ REST (Quarkus)    │                     │ PostgreSQL (Panache/JPA) │
+  │ SesionRecurso     │                     │ bcrypt · SHA-256         │
+  │ TokenRecurso      │                     │ Configuración · Clock    │
+  │ EquipoRecurso     │                     └────────────▲─────────────┘
+  │ DiaRecurso        │                                  │ implementan
+  └─────────┬─────────┘                                  │
+            │ llaman                                     │
+  ┌─────────▼────────────────────────────────────────────┴─────────┐
+  │ APLICACIÓN                                                     │
+  │  puerto/entrada → 5 casos de uso      puerto/salida → 5 puertos│
+  │  servicio       → sus implementaciones                         │
+  │  ┌──────────────────────────────────────────────────────────┐ │
+  │  │ DOMINIO (Java puro)                                      │ │
+  │  │ Empleado · Equipo · TokenQr · Marcacion · TipoMarcacion  │ │
+  │  │ PoliticaDeRed · AsistenciaException                      │ │
+  │  └──────────────────────────────────────────────────────────┘ │
+  └────────────────────────────────────────────────────────────────┘
+```
+
+Decisiones de diseño:
+
+- **Las reglas viven en el dominio.** "Un token se usa una sola vez y vence a los 10 s" está en `TokenQr.usar()`; "después de una ENTRADA viene una SALIDA" en `TipoMarcacion`.
+- **Las entidades JPA son infraestructura.** `EmpleadoEntidad` ≠ `Empleado`: los adaptadores traducen entre ambas.
+- **Concesión pragmática:** los servicios usan `@ApplicationScoped` y `@Transactional`, que son estándares Jakarta, no de Quarkus.
+- **Los records de la capa de aplicación no llevan anotaciones de OpenAPI**, para que esa capa no dependa de nada. Si la documentación necesita más detalle, se crean DTOs propios del adaptador REST.
+
+## Tecnologías
+
+| Pieza | Versión |
+|---|---|
+| Java | 21 |
+| Quarkus | 4.0.1 (REST + Jackson, Hibernate ORM con Panache, SmallRye Health, SmallRye OpenAPI) |
+| PostgreSQL | La que levanta Dev Services en desarrollo |
+| jBCrypt | 0.4 (hash de los PIN) |
+
+## Arranque rápido
+
+**Requisitos:** JDK 21 y Docker o Podman corriendo (Dev Services levanta PostgreSQL solo).
+
+```shell
 ./mvnw quarkus:dev
 ```
 
-> **_NOTE:_**  Quarkus now ships with a Dev UI, which is available in dev mode only at <http://localhost:8080/q/dev/>.
+| Qué | Dónde |
+|---|---|
+| Salud | <http://localhost:8080/asistencia/q/health> |
+| Swagger UI | <http://localhost:8080/asistencia/q/swagger-ui> |
+| OpenAPI (YAML) | <http://localhost:8080/asistencia/q/openapi> |
+| Dev UI | <http://localhost:8080/asistencia/q/dev-ui> |
 
-## Packaging and running the application
+En desarrollo las tablas se crean de nuevo en cada arranque y se cargan los [datos de prueba](#datos-de-prueba).
 
-The application can be packaged using:
+## Configuración
 
-```shell script
-./mvnw package
+Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `.` y `-` → `_`).
+
+| Propiedad | Variable de entorno | Defecto | Para qué |
+|---|---|---|---|
+| `asistencia.vigencia-token` | `ASISTENCIA_VIGENCIA_TOKEN` | `10s` | Cuánto vive un QR |
+| `asistencia.ventana-latido` | `ASISTENCIA_VENTANA_LATIDO` | `3m` | Hasta cuándo un latido cuenta como reciente |
+| `asistencia.zona-horaria` | `ASISTENCIA_ZONA_HORARIA` | `America/Guayaquil` | Dónde empieza y termina "hoy" |
+| `asistencia.validar-red` | `ASISTENCIA_VALIDAR_RED` | `true` | `false` = **modo demo**: no compara IPs |
+| `asistencia.sesion.secreto` | `ASISTENCIA_SESION_SECRETO` | *(sin defecto)* | Firma de las cookies. **Obligatorio fuera de dev** |
+| `asistencia.sesion.duracion` | `ASISTENCIA_SESION_DURACION` | `720h` | Vida de la sesión en el celular |
+| `asistencia.sesion.cookie-segura` | `ASISTENCIA_SESION_COOKIE_SEGURA` | `true` | Cookie solo por HTTPS (`false` en dev) |
+| `quarkus.http.root-path` | `QUARKUS_HTTP_ROOT_PATH` | `/asistencia` | Prefijo de todas las rutas |
+
+> El secreto de sesión no tiene valor por defecto a propósito: si falta en producción, la app no arranca. Es preferible a firmar con un secreto conocido.
+
+## API
+
+La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para probar los endpoints de la tablet, pulsa **Authorize** y pega la llave del equipo. La cookie de sesión se envía sola después de ejecutar `POST /api/login`.
+
+| Método y ruta | Quién | Autenticación | Respuesta |
+|---|---|---|---|
+| `POST /api/login` | Celular | — | `200` perfil + cookie · `401` |
+| `POST /api/salir` | Celular | — | `204` |
+| `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` |
+| `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
+| `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `401` · `403` · `422` |
+| `GET /api/hoy?fecha=AAAA-MM-DD` | Supervisor | ⚠️ Ninguna (prototipo) | `200` lista del día |
+
+Todos los errores tienen la misma forma:
+
+```json
+{ "motivo": "TOKEN_YA_USADO", "mensaje": "Este código ya se usó." }
 ```
 
-It produces the `quarkus-run.jar` file in the `target/quarkus-app/` directory.
-Be aware that it’s not an _über-jar_ as the dependencies are copied into the `target/quarkus-app/lib/` directory.
+| `motivo` | HTTP | Cuándo |
+|---|---|---|
+| `CREDENCIALES_INVALIDAS` | 401 | Código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
+| `SESION_INVALIDA` | 401 | Sin cookie, cookie alterada o vencida |
+| `EQUIPO_NO_AUTORIZADO` | 401 | Llave de tablet desconocida |
+| `FUERA_DE_RED` | 403 | El celular y la tablet no están en la misma red |
+| `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
 
-The application is now runnable using `java -jar target/quarkus-app/quarkus-run.jar`.
+`estadoRed` en la respuesta del token:
 
-If you want to build an _über-jar_, execute the following command:
+| Valor | Significa | El celular muestra |
+|---|---|---|
+| `EN_RED` | Coincide con el último latido de la tablet | QR, aviso verde |
+| `FUERA_DE_RED` | Hay latido reciente y no coincide | Pantalla naranja, sin QR (`token` = `null`) |
+| `SIN_REFERENCIA` | No hay latido reciente (tablet apagada) | QR; decide la validación |
 
-```shell script
-./mvnw package -Dquarkus.package.jar.type=uber-jar
+## Probar con curl
+
+Con `./mvnw quarkus:dev` corriendo. Los 10 segundos de vida del token son justos para copiar a mano; para probar con calma:
+
+```shell
+ASISTENCIA_VIGENCIA_TOKEN=2m ./mvnw quarkus:dev
 ```
 
-The application, packaged as an _über-jar_, is now runnable using `java -jar target/*-runner.jar`.
+**1. Iniciar sesión** (guarda la cookie en `galleta.txt`)
 
-## Creating a native executable
+```shell
+curl -i -c galleta.txt -H 'Content-Type: application/json' \
+  -d '{"codigo":"0142","pin":"1234"}' \
+  localhost:8080/asistencia/api/login
+```
+```
+HTTP/1.1 200 OK
+Set-Cookie: sesion=1.1798921130.i7Pe…;Path=/;Max-Age=2592000;HttpOnly;SameSite=Strict
 
-You can create a native executable using:
-
-```shell script
-./mvnw package -Dnative
+{"nombre":"María Fernanda López","iniciales":"MF","cargo":"Asistente contable","codigo":"0142"}
 ```
 
-Or, if you don't have GraalVM installed, you can run the native executable build in a container using:
+**2. Latido de la tablet**
 
-```shell script
-./mvnw package -Dnative -Dquarkus.native.container-build=true
+```shell
+curl -i -X POST -H 'X-Llave-Equipo: demo-llave-tablet-cambiar-en-produccion' \
+  localhost:8080/asistencia/api/latido
+```
+```
+HTTP/1.1 204 No Content
 ```
 
-You can then execute your native executable with: `./target/asistencia-app-1.0.0-SNAPSHOT-runner`
+**3. Pedir un token** (con la cookie)
 
-If you want to learn more about building native executables, please consult <https://quarkus.io/guides/maven-tooling>.
+```shell
+curl -s -b galleta.txt -X POST localhost:8080/asistencia/api/qr/token
+```
+```json
+{"token":"dcc7b458-199c-4060-a68a-b06afa634b64","expiraEn":"2026-12-03T20:21:13.729130Z","estadoRed":"EN_RED"}
+```
 
-## Related Guides
+**4. Validar el token** (pega el del paso 3)
 
-- Hibernate ORM with Panache ([guide](https://quarkus.io/guides/hibernate-orm-panache)): Simplified JPA/Hibernate data access layer with active record and repository patterns
-- REST Jackson ([guide](https://quarkus.io/guides/rest#json-serialisation)): Jackson serialization support for Quarkus REST. This extension is not compatible with the quarkus-resteasy extension, or any of the extensions that depend on it
-- SmallRye Health ([guide](https://quarkus.io/guides/smallrye-health)): Monitor service health
-- JDBC Driver - PostgreSQL ([guide](https://quarkus.io/guides/datasource)): Connect to the PostgreSQL database via JDBC
+```shell
+curl -s -H 'X-Llave-Equipo: demo-llave-tablet-cambiar-en-produccion' \
+  -H 'Content-Type: application/json' \
+  -d '{"token":"PEGA-AQUI-EL-TOKEN"}' \
+  localhost:8080/asistencia/api/validar
+```
+```json
+{"nombre":"María Fernanda López","iniciales":"MF","cargo":"Asistente contable","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}
+```
+
+Repetir el mismo token devuelve `TOKEN_YA_USADO`; esperar más de la vigencia, `TOKEN_VENCIDO`.
+
+**5. Marcaciones del día**
+
+```shell
+curl -s localhost:8080/asistencia/api/hoy
+```
+```json
+[{"marcacionId":1,"nombre":"María Fernanda López","iniciales":"MF","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}]
+```
+
+## Datos de prueba
+
+`src/main/resources/import.sql` se carga solo en desarrollo.
+
+| Código | Empleado | Cargo |
+|---|---|---|
+| 0142 | María Fernanda López | Asistente contable |
+| 0107 | Carlos Andrade | Bodeguero |
+| 0115 | Lucía Paredes | Recepcionista |
+| 0121 | Jorge Mendoza | Vendedor |
+| 0133 | Andrés Villacís | Chofer |
+| 0150 | Paola Guerrero | Cajera |
+
+- **PIN de todos:** `1234`
+- **Llave de la tablet:** `demo-llave-tablet-cambiar-en-produccion`
+
+## Seguridad
+
+Lo que ya hace:
+
+- **QR de un solo uso** que vence a los 10 s: una foto o captura vieja no sirve.
+- **Misma red en el mismo instante:** la IP del celular al pedir el QR debe ser la de la tablet al validar.
+- **Foto al marcar,** como evidencia y para disuadir.
+- **PIN con bcrypt** (lento a propósito). **Llave de la tablet con SHA-256** (larga y aleatoria, se busca por su huella).
+- **Sesión en cookie firmada con HMAC-SHA256:** `HttpOnly`, `SameSite=Strict` y `Secure` fuera de dev. La firma se compara en tiempo constante.
+- **Mismo error** para código inexistente, PIN errado o empleado inactivo.
+- **La IP se lee de la conexión**, nunca de un dato del cuerpo de la petición.
+
+Pendiente antes de producción:
+
+- [ ] Proteger `GET /api/hoy` (rol supervisor).
+- [ ] Verificar que nadie pueda **falsificar `X-Forwarded-For`** desde afuera; configurar `quarkus.http.proxy.trusted-proxies`.
+- [ ] Límite de intentos de login por código e IP.
+- [ ] Migraciones con Flyway en lugar de `drop-and-create`.
+- [ ] Aviso a los empleados sobre la foto y tiempo de retención.
+- [ ] Panel para dar de alta empleados y tablets.
+
+## Estructura del proyecto
+
+```
+src/main/java/com/asistencia
+├── dominio
+│   ├── excepcion/        AsistenciaException
+│   └── modelo/           Empleado, Equipo, TokenQr, Marcacion, TipoMarcacion, PoliticaDeRed
+├── aplicacion
+│   ├── ReglasAsistencia  vigencias, zona horaria, modo demo
+│   ├── puerto/entrada/   casos de uso (interfaces)
+│   ├── puerto/salida/    repositorios y ProtectorDeSecretos (interfaces)
+│   └── servicio/         implementación de los casos de uso
+└── infraestructura
+    ├── configuracion/    AsistenciaConfig, productores de ReglasAsistencia y Clock
+    ├── entrada/rest/     recursos REST, sesiones, errores
+    └── salida/
+        ├── persistencia/ entidades JPA y repositorios Panache
+        └── seguridad/    bcrypt y SHA-256
+```
+
+## Convenciones
+
+- **Ramas:** `main` protegida; todo cambio entra por rama y PR (`feat/…`, `fix/…`, `docs/…`).
+- **Commits:** [Conventional Commits](https://www.conventionalcommits.org/) en español: `feat:`, `fix:`, `docs:`, `chore:`.
+- **Frontend:** rutas relativas siempre (`api/qr/token`, no `/api/qr/token`), para funcionar con o sin prefijo.
+
+## Hoja de ruta
+
+- [x] Dominio y casos de uso (hexagonal)
+- [x] Persistencia, seguridad y configuración
+- [x] API REST con sesión, latido y validación
+- [x] OpenAPI y Swagger UI
+- [ ] Páginas: Mi QR, login, validador y "Hoy"
+- [ ] Imagen y pipeline (GitHub Actions → ghcr.io)
+- [ ] Despliegue en K3s con ArgoCD
+- [ ] Pruebas automatizadas de dominio y API

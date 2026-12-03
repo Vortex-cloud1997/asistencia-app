@@ -1,0 +1,83 @@
+package com.asistencia.aplicacion.servicio;
+
+import com.asistencia.aplicacion.ReglasAsistencia;
+import com.asistencia.aplicacion.puerto.entrada.ValidarMarcacionCasoDeUso;
+import com.asistencia.aplicacion.puerto.salida.EmpleadoRepositorio;
+import com.asistencia.aplicacion.puerto.salida.EquipoRepositorio;
+import com.asistencia.aplicacion.puerto.salida.MarcacionRepositorio;
+import com.asistencia.aplicacion.puerto.salida.ProtectorDeSecretos;
+import com.asistencia.aplicacion.puerto.salida.TokenRepositorio;
+import com.asistencia.dominio.excepcion.AsistenciaException;
+import com.asistencia.dominio.excepcion.AsistenciaException.Motivo;
+import com.asistencia.dominio.modelo.Empleado;
+import com.asistencia.dominio.modelo.Equipo;
+import com.asistencia.dominio.modelo.Marcacion;
+import com.asistencia.dominio.modelo.PoliticaDeRed;
+import com.asistencia.dominio.modelo.TipoMarcacion;
+import com.asistencia.dominio.modelo.TokenQr;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+
+@ApplicationScoped
+public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
+
+    private final TokenRepositorio tokens;
+    private final EquipoRepositorio equipos;
+    private final EmpleadoRepositorio empleados;
+    private final MarcacionRepositorio marcaciones;
+    private final ProtectorDeSecretos secretos;
+    private final ReglasAsistencia reglas;
+    private final Clock reloj;
+
+    public ValidarMarcacionServicio(TokenRepositorio tokens, EquipoRepositorio equipos,
+                                    EmpleadoRepositorio empleados, MarcacionRepositorio marcaciones,
+                                    ProtectorDeSecretos secretos, ReglasAsistencia reglas, Clock reloj) {
+        this.tokens = tokens;
+        this.equipos = equipos;
+        this.empleados = empleados;
+        this.marcaciones = marcaciones;
+        this.secretos = secretos;
+        this.reglas = reglas;
+        this.reloj = reloj;
+    }
+
+    @Override
+    @Transactional   // si algo falla, no queda nada a medias (ni el token gastado)
+    public ResultadoMarcacion validar(SolicitudMarcacion solicitud) {
+        Instant ahora = reloj.instant();
+
+        // 1. ¿Es una tablet registrada?
+        Equipo equipo = equipos.porHuellaLlave(secretos.huellaDeLlave(solicitud.llaveEquipo()))
+                .orElseThrow(() -> new AsistenciaException(Motivo.EQUIPO_NO_AUTORIZADO));
+
+        // 2. ¿El token existe, sigue vivo y no se usó?
+        TokenQr token = tokens.porValor(solicitud.token())
+                .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
+        token.usar(ahora);
+
+        // 3. La decisión de seguridad: misma red, medida en el mismo instante
+        if (reglas.validarRed() && !PoliticaDeRed.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
+            throw new AsistenciaException(Motivo.FUERA_DE_RED);
+        }
+
+        // 4. ¿Entrada o salida? Depende de la última marcación de hoy (hora de la empresa)
+        Empleado empleado = empleados.porId(token.empleadoId())
+                .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
+        LocalDate hoy = reglas.diaDe(ahora);
+        TipoMarcacion tipo = TipoMarcacion.siguienteDespuesDe(
+                marcaciones.ultimoTipoEntre(empleado.id(), reglas.inicioDe(hoy), reglas.finDe(hoy)).orElse(null));
+
+        // 5. Guardar todo. La validación también cuenta como latido de la tablet.
+        tokens.guardar(token);
+        marcaciones.guardar(new Marcacion(null, empleado.id(), equipo.id(), tipo,
+                ahora, solicitud.ipEquipo(), solicitud.foto()));
+        equipo.registrarLatido(solicitud.ipEquipo(), ahora);
+        equipos.guardar(equipo);
+
+        return new ResultadoMarcacion(empleado.nombre(), empleado.iniciales(), empleado.cargo(), tipo, ahora);
+    }
+}

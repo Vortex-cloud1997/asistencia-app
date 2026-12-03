@@ -1,0 +1,59 @@
+package com.asistencia.aplicacion.servicio;
+
+import com.asistencia.aplicacion.ReglasAsistencia;
+import com.asistencia.aplicacion.puerto.entrada.GenerarTokenCasoDeUso;
+import com.asistencia.aplicacion.puerto.salida.EquipoRepositorio;
+import com.asistencia.aplicacion.puerto.salida.TokenRepositorio;
+import com.asistencia.dominio.modelo.Equipo;
+import com.asistencia.dominio.modelo.PoliticaDeRed;
+import com.asistencia.dominio.modelo.TokenQr;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+
+@ApplicationScoped
+public class GenerarTokenServicio implements GenerarTokenCasoDeUso {
+
+    private final TokenRepositorio tokens;
+    private final EquipoRepositorio equipos;
+    private final ReglasAsistencia reglas;
+    private final Clock reloj;
+
+    public GenerarTokenServicio(TokenRepositorio tokens, EquipoRepositorio equipos,
+                                ReglasAsistencia reglas, Clock reloj) {
+        this.tokens = tokens;
+        this.equipos = equipos;
+        this.reglas = reglas;
+        this.reloj = reloj;
+    }
+
+    @Override
+    @Transactional
+    public TokenEmitido generar(Long empleadoId, String ipOrigen) {
+        Instant ahora = reloj.instant();
+        EstadoRed estado = estadoDeRed(ipOrigen, ahora);
+
+        if (estado == EstadoRed.FUERA_DE_RED) {
+            return new TokenEmitido(null, null, estado);
+        }
+        TokenQr token = TokenQr.emitir(empleadoId, ipOrigen, ahora, reglas.vigenciaToken());
+        tokens.guardar(token);
+        return new TokenEmitido(token.valor(), token.expiraEn(), estado);
+    }
+
+    private EstadoRed estadoDeRed(String ipOrigen, Instant ahora) {
+        if (!reglas.validarRed()) {
+            return EstadoRed.EN_RED;   // modo demo
+        }
+        List<Equipo> conLatido = equipos.conLatidoDesde(ahora.minus(reglas.ventanaLatido()));
+        if (conLatido.isEmpty()) {
+            return EstadoRed.SIN_REFERENCIA;
+        }
+        boolean coincide = conLatido.stream()
+                .anyMatch(equipo -> PoliticaDeRed.mismaRed(equipo.ultimaIp(), ipOrigen));
+        return coincide ? EstadoRed.EN_RED : EstadoRed.FUERA_DE_RED;
+    }
+}

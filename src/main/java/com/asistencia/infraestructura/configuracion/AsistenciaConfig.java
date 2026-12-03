@@ -22,4 +22,23 @@ public interface AsistenciaConfig {
     /** false = modo demo */
     @WithDefault("true")
     boolean validarRed();
+
+    Sesion sesion();
+
+    interface Sesion {
+
+        /** Cuánto dura la sesión en el celular antes de pedir el PIN otra vez. */
+        @WithDefault("720h")
+        Duration duracion();
+
+        /**
+         * Secreto para firmar las cookies. SIN valor por defecto a propósito:
+         * si falta en producción, la app no arranca (mejor que firmar con un secreto conocido).
+         */
+        String secreto();
+
+        /** true = la cookie solo viaja por HTTPS. En desarrollo (http://localhost) va en false. */
+        @WithDefault("true")
+        boolean cookieSegura();
+    }
 }

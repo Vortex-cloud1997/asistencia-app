@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f5f8">
+  <title>Mi credencial · Asistencia</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/estilos.css">
+  <!-- Orden: primero la librería (script clásico), después el módulo que la usa -->
+  <script src="vendor/qrcode.js" defer></script>
+  <script type="module" src="js/empleado.js"></script>
+</head>
+<body>
+<main class="celular">
+
+  <!-- ===== Login ===== -->
+  <section id="vista-login" hidden aria-labelledby="titulo-login">
+    <div class="marca" aria-hidden="true">E</div>
+    <div>
+      <h1 id="titulo-login" class="login__titulo">Tu credencial de asistencia</h1>
+      <p class="login__texto">Ingresa con tu código de empleado y tu PIN de 4 dígitos.</p>
+    </div>
+    <form id="form-login" class="login__form" novalidate>
+      <div class="campo">
+        <label for="codigo">Código de empleado</label>
+        <input id="codigo" name="codigo" inputmode="numeric" autocomplete="username" required>
+      </div>
+      <div class="campo">
+        <label for="pin">PIN</label>
+        <input id="pin" name="pin" type="password" inputmode="numeric" maxlength="4"
+               autocomplete="current-password" required>
+      </div>
+      <p id="error-login" class="aviso aviso--peligro" role="alert" hidden></p>
+      <button class="boton boton--primario" type="submit">Ingresar</button>
+    </form>
+    <p class="aviso aviso--neutro">Para marcar, conéctate al Wi-Fi de la empresa. Con datos móviles no se genera el código.</p>
+    <p class="silencioso" style="margin-top:auto;text-align:center;font-size:13px">¿Olvidaste tu PIN? Pídele uno nuevo a tu supervisor.</p>
+  </section>
+
+  <!-- ===== Mi QR ===== -->
+  <section id="vista-qr" hidden aria-labelledby="nombre">
+    <header class="encabezado">
+      <div class="encabezado__marca">
+        <div class="marca" aria-hidden="true">E</div>
+        <div>
+          <div class="encabezado__empresa">[EMPRESA]</div>
+          <div id="fecha" class="encabezado__fecha"></div>
+        </div>
+      </div>
+      <time id="reloj" class="reloj"></time>
+    </header>
+
+    <div class="credencial">
+      <div class="credencial__persona">
+        <div id="iniciales" class="avatar" aria-hidden="true"></div>
+        <div>
+          <div id="nombre" class="credencial__nombre"></div>
+          <div id="cargo" class="credencial__cargo"></div>
+        </div>
+      </div>
+
+      <div id="bloque-qr" hidden>
+        <div class="credencial__qr">
+          <svg id="qr" role="img" aria-label="Código QR para marcar asistencia" shape-rendering="crispEdges">
+            <path id="qr-modulos" fill="#0f172a"></path>
+          </svg>
+        </div>
+      </div>
+
+      <div id="bloque-fuera" class="fuera" hidden>
+        <span class="fuera__titulo">No estás en la red de la empresa</span>
+        <span class="fuera__texto">Conéctate al Wi-Fi de la empresa para ver tu código. Lo revisamos solos cada 5 segundos.</span>
+        <button id="reintentar" class="boton boton--secundario" type="button">Reintentar ahora</button>
+      </div>
+
+      <div class="progreso" aria-hidden="true">
+        <div class="progreso__pista"><div id="barra" class="progreso__barra"></div></div>
+        <div class="progreso__textos"><span>Código de un solo uso</span><span id="ultima-revision"></span></div>
+      </div>
+    </div>
+
+    <p id="estado-red" class="aviso aviso--neutro" role="status"></p>
+    <p id="indicacion" class="indicacion">Muestra este código a la tablet de la entrada.</p>
+
+    <footer class="pie">
+      <span id="codigo-empleado"></span>
+      <button id="salir" class="enlace" type="button">Salir</button>
+    </footer>
+  </section>
+
+</main>
+</body>
+</html>

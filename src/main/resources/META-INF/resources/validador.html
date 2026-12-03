@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0f19">
+  <title>Validador de la entrada · Asistencia</title>
+  <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/estilos.css">
+  <script type="module" src="js/validador.js"></script>
+</head>
+<body>
+<main class="quiosco">
+
+  <!-- ===== Configuración (una sola vez por tablet) ===== -->
+  <section id="vista-config" class="config" hidden aria-labelledby="titulo-config">
+    <h1 id="titulo-config" class="login__titulo">Configurar esta tablet</h1>
+    <p class="silencioso" style="color:#94a3b8">La llave la entrega el administrador. Se guarda solo en este equipo.</p>
+    <form id="form-config" class="login__form">
+      <div class="campo">
+        <label for="llave">Llave del equipo</label>
+        <input id="llave" type="password" autocomplete="off" required>
+      </div>
+      <div class="campo">
+        <label for="tipo-camara">Cámara</label>
+        <select id="tipo-camara">
+          <option value="user">Frontal (el empleado mira la pantalla)</option>
+          <option value="environment">Trasera</option>
+        </select>
+      </div>
+      <p id="error-config" class="aviso aviso--peligro" role="alert" hidden></p>
+      <button class="boton boton--primario" type="submit">Guardar y empezar</button>
+    </form>
+  </section>
+
+  <!-- ===== Quiosco ===== -->
+  <section id="vista-quiosco" hidden style="display:contents">
+    <header class="encabezado">
+      <div class="encabezado__marca">
+        <div class="marca" aria-hidden="true">E</div>
+        <div>
+          <div class="encabezado__empresa">[EMPRESA] · Entrada principal</div>
+          <div id="fecha" class="encabezado__fecha"></div>
+        </div>
+      </div>
+      <time id="reloj" class="reloj"></time>
+    </header>
+
+    <div class="quiosco__cuerpo">
+      <div id="camara" class="camara">
+        <video id="video" muted playsinline></video>
+        <div class="camara__marco" aria-hidden="true"></div>
+        <p class="camara__texto">Acerca tu código al recuadro</p>
+        <p id="error-camara" class="camara__error" role="alert" hidden></p>
+      </div>
+
+      <div class="lateral">
+        <div id="resultado" class="resultado" role="status" aria-live="assertive">
+          <span class="resultado__titulo">Lista para marcar</span>
+          <span class="resultado__mensaje">La marcación se registra sola y toma una foto como respaldo.</span>
+        </div>
+        <div class="recientes">
+          <h2 class="recientes__titulo">ÚLTIMAS MARCACIONES</h2>
+          <ul id="recientes"></ul>
+        </div>
+      </div>
+    </div>
+
+    <footer class="estado-equipo">
+      <span><i id="punto-red" class="punto" aria-hidden="true"></i><span id="texto-red">Conectando…</span></span>
+      <span id="texto-latido"></span>
+      <button id="reconfigurar" class="enlace" type="button" style="margin-left:auto;color:#a5b4fc">Configurar equipo</button>
+    </footer>
+  </section>
+
+</main>
+</body>
+</html>

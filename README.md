@@ -100,12 +100,27 @@ Decisiones de diseño:
 
 | Qué | Dónde |
 |---|---|
+| Credencial del empleado (celular) | <http://localhost:8080/asistencia/> |
+| Validador (tablet de la entrada) | <http://localhost:8080/asistencia/validador.html> |
+| Asistencia del día (supervisor) | <http://localhost:8080/asistencia/hoy.html> |
 | Salud | <http://localhost:8080/asistencia/q/health> |
 | Swagger UI | <http://localhost:8080/asistencia/q/swagger-ui> |
 | OpenAPI (YAML) | <http://localhost:8080/asistencia/q/openapi> |
 | Dev UI | <http://localhost:8080/asistencia/q/dev-ui> |
 
 En desarrollo las tablas se crean de nuevo en cada arranque y se cargan los [datos de prueba](#datos-de-prueba).
+
+### Probar con un celular real en desarrollo
+
+La cámara solo funciona en `localhost` o por HTTPS, así que el **validador va en la Mac** (con su webcam) y el **celular** abre la credencial por la IP de la Mac en la red local:
+
+```shell
+ASISTENCIA_VALIDAR_RED=false ./mvnw quarkus:dev -Dquarkus.http.host=0.0.0.0
+```
+
+- `ASISTENCIA_VALIDAR_RED=false` (modo demo): la Mac se ve como `127.0.0.1` y el celular como `192.168.x.x`; sin esto, toda validación daría `FUERA_DE_RED`.
+- `quarkus.http.host=0.0.0.0`: deja que otros equipos de la red lleguen a la Mac.
+- En el celular: `http://<IP-de-la-Mac>:8080/asistencia/`.
 
 ## Configuración
 
@@ -263,6 +278,14 @@ Pendiente antes de producción:
 ## Estructura del proyecto
 
 ```
+src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el mismo Quarkus
+├── index.html          credencial del empleado (login + Mi QR)
+├── validador.html      quiosco de la tablet
+├── hoy.html            panel del supervisor
+├── css/estilos.css     tokens y componentes (un solo color de acento)
+├── js/                 módulos ES: api.js, tiempo.js y uno por pantalla
+└── vendor/             qrcode-generator y qr-scanner (MIT), copiados sin CDN
+
 src/main/java/com/asistencia
 ├── dominio
 │   ├── excepcion/        AsistenciaException
@@ -292,7 +315,7 @@ src/main/java/com/asistencia
 - [x] Persistencia, seguridad y configuración
 - [x] API REST con sesión, latido y validación
 - [x] OpenAPI y Swagger UI
-- [ ] Páginas: Mi QR, login, validador y "Hoy"
+- [x] Páginas: Mi QR, login, validador y "Hoy"
 - [ ] Imagen y pipeline (GitHub Actions → ghcr.io)
 - [ ] Despliegue en K3s con ArgoCD
 - [ ] Pruebas automatizadas de dominio y API

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asistencia de hoy · Supervisor</title>
+  <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/estilos.css">
+  <script type="module" src="js/hoy.js"></script>
+</head>
+<body>
+<main class="panel">
+  <header class="panel__cabecera">
+    <div class="encabezado__marca">
+      <div class="marca" aria-hidden="true">E</div>
+      <div>
+        <h1 class="panel__titulo">Asistencia del día</h1>
+        <p id="subtitulo" class="silencioso"></p>
+      </div>
+    </div>
+    <div class="panel__acciones">
+      <div class="campo">
+        <label for="fecha">Fecha</label>
+        <input id="fecha" type="date">
+      </div>
+      <button id="exportar" class="boton boton--primario" type="button">Exportar CSV</button>
+    </div>
+  </header>
+
+  <section class="indicadores" aria-label="Resumen">
+    <div class="indicador"><div class="indicador__nombre">Presentes</div><div id="k-presentes" class="indicador__valor">–</div></div>
+    <div class="indicador"><div class="indicador__nombre">A tiempo</div><div id="k-a-tiempo" class="indicador__valor" style="color:var(--exito)">–</div></div>
+    <div class="indicador"><div class="indicador__nombre">Atrasos</div><div id="k-atrasos" class="indicador__valor" style="color:var(--ambar-texto)">–</div></div>
+    <div class="indicador"><div class="indicador__nombre">Ya salieron</div><div id="k-salieron" class="indicador__valor">–</div></div>
+  </section>
+
+  <div class="tabla-caja">
+    <table>
+      <thead>
+        <tr><th scope="col">Empleado</th><th scope="col">Entrada</th><th scope="col">Salida</th><th scope="col">Estado</th></tr>
+      </thead>
+      <tbody id="filas"></tbody>
+    </table>
+    <p id="vacio" class="vacio" hidden>Todavía no hay marcaciones este día.</p>
+  </div>
+  <p id="error" class="aviso aviso--peligro" role="alert" hidden></p>
+</main>
+</body>
+</html>

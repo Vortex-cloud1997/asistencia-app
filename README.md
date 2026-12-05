@@ -240,7 +240,7 @@ curl -s localhost:8080/asistencia/api/hoy
 
 ## Datos de prueba
 
-`src/main/resources/import.sql` se carga solo en desarrollo.
+Se carga solo en desarrollo mediante la propiedad: `quarkus.flyway.locations=db/migration,db/demo`.
 
 | Código | Empleado | Cargo |
 |---|---|---|

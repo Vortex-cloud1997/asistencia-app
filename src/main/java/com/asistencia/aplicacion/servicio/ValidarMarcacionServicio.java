@@ -69,17 +69,21 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
         //    el segundo espera y ve la marcación del primero (nunca dos ENTRADA seguidas).
         Empleado empleado = empleados.porIdParaMarcar(token.empleadoId())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
-        LocalDate hoy = reglas.diaDe(ahora);
+        // La hora de la marcación se toma DESPUÉS del bloqueo: así sigue el orden real en que
+        // se procesan. Si se usara "ahora" (tomado al llegar), una solicitud que esperó el bloqueo
+        // quedaría con una hora ANTERIOR a la marcación que la hizo esperar.
+        Instant momento = reloj.instant();
+        LocalDate hoy = reglas.diaDe(momento);
         TipoMarcacion tipo = TipoMarcacion.siguienteDespuesDe(
                 marcaciones.ultimoTipoEntre(empleado.id(), reglas.inicioDe(hoy), reglas.finDe(hoy)).orElse(null));
 
         // 5. Guardar todo. La validación también cuenta como latido de la tablet.
         tokens.guardar(token);
         marcaciones.guardar(new Marcacion(null, empleado.id(), equipo.id(), tipo,
-                ahora, solicitud.ipEquipo(), solicitud.foto()));
-        equipo.registrarLatido(solicitud.ipEquipo(), ahora);
+                momento, solicitud.ipEquipo(), solicitud.foto()));
+        equipo.registrarLatido(solicitud.ipEquipo(), momento);
         equipos.guardar(equipo);
 
-        return new ResultadoMarcacion(empleado.nombre(), empleado.iniciales(), empleado.cargo(), tipo, ahora);
+        return new ResultadoMarcacion(empleado.nombre(), empleado.iniciales(), empleado.cargo(), tipo, momento);
     }
 }

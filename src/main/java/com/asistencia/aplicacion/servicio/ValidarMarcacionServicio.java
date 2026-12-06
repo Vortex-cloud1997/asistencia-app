@@ -55,7 +55,7 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
                 .orElseThrow(() -> new AsistenciaException(Motivo.EQUIPO_NO_AUTORIZADO));
 
         // 2. ¿El token existe, sigue vivo y no se usó?
-        TokenQr token = tokens.porValor(solicitud.token())
+        TokenQr token = tokens.porValorParaUsar(solicitud.token())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
         token.usar(ahora);
 

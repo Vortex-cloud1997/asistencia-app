@@ -4,6 +4,7 @@ import com.asistencia.aplicacion.puerto.salida.TokenRepositorio;
 import com.asistencia.dominio.modelo.TokenQr;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -28,8 +29,9 @@ public class TokenRepositorioJpa implements TokenRepositorio, PanacheRepositoryB
     }
 
     @Override
-    public Optional<TokenQr> porValor(UUID valor) {
-        return findByIdOptional(valor).map(e -> new TokenQr(
+    public Optional<TokenQr> porValorParaUsar(UUID valor) {
+        // SELECT ... FOR UPDATE: la fila queda bloqueada hasta el commit/rollback
+        return findByIdOptional(valor, LockModeType.PESSIMISTIC_WRITE).map(e -> new TokenQr(
                 e.valor, e.empleadoId, e.ipOrigen, e.creadoEn, e.expiraEn, e.usadoEn));
     }
 }

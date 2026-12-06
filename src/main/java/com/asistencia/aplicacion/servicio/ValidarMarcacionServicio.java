@@ -64,8 +64,10 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
             throw new AsistenciaException(Motivo.FUERA_DE_RED);
         }
 
-        // 4. ¿Entrada o salida? Depende de la última marcación de hoy (hora de la empresa)
-        Empleado empleado = empleados.porId(token.empleadoId())
+        // 4. ¿Entrada o salida? Depende de la última marcación de hoy (hora de la empresa).
+        //    Se bloquea al empleado ANTES de consultar: si llegan dos tokens suyos a la vez,
+        //    el segundo espera y ve la marcación del primero (nunca dos ENTRADA seguidas).
+        Empleado empleado = empleados.porIdParaMarcar(token.empleadoId())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
         LocalDate hoy = reglas.diaDe(ahora);
         TipoMarcacion tipo = TipoMarcacion.siguienteDespuesDe(

@@ -10,9 +10,11 @@ import java.time.ZoneId;
  * La infraestructura los lee de la configuración y los entrega a los servicios.
  *
  * @param validarRed false = modo demo: no compara IPs (para mostrar el prototipo en cualquier red)
+ * @param intervaloMinimoMarcacion tiempo mínimo entre dos marcaciones del mismo empleado
  */
 public record ReglasAsistencia(Duration vigenciaToken, Duration ventanaLatido,
-                               ZoneId zonaHoraria, boolean validarRed) {
+                               ZoneId zonaHoraria, boolean validarRed,
+                               Duration intervaloMinimoMarcacion) {
 
     /** El día empieza a medianoche en la hora de la empresa, no en UTC. */
     public Instant inicioDe(LocalDate dia) {

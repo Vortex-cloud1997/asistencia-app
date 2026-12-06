@@ -21,6 +21,9 @@ public class AsistenciaExceptionMapper implements ExceptionMapper<AsistenciaExce
             case TOKEN_NO_EXISTE -> { estado = 422; mensaje = "Código QR no válido."; }
             case TOKEN_VENCIDO -> { estado = 422; mensaje = "El código venció. Muestra el nuevo."; }
             case TOKEN_YA_USADO -> { estado = 422; mensaje = "Este código ya se usó."; }
+            // 409: la solicitud es válida, pero choca con el estado del empleado (acaba de marcar)
+            case MARCACION_MUY_SEGUIDA -> { estado = 409;
+                mensaje = "Ya registraste tu marcación hace un momento. Espera un minuto para volver a marcar."; }
             default -> { estado = 400; mensaje = "Solicitud no válida."; }
         }
         return Response.status(estado)

@@ -79,6 +79,8 @@ public class EquipoRecurso {
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     @APIResponse(responseCode = "403", description = "El celular y la tablet no están en la misma red",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    @APIResponse(responseCode = "409", description = "El empleado acaba de marcar: aún no pasa el intervalo mínimo",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     @APIResponse(responseCode = "422", description = "Token inexistente, vencido o ya usado",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     public ResultadoMarcacion validar(@Parameter(hidden = true) @HeaderParam(CABECERA_LLAVE) String llave,

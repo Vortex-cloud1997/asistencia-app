@@ -13,6 +13,7 @@ public class AsistenciaException extends RuntimeException {
         TOKEN_NO_EXISTE,
         TOKEN_VENCIDO,
         TOKEN_YA_USADO,
+        MARCACION_MUY_SEGUIDA,
         FUERA_DE_RED,
         EQUIPO_NO_AUTORIZADO
     }

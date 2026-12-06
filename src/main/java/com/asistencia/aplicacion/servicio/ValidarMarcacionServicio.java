@@ -15,12 +15,14 @@ import com.asistencia.dominio.modelo.Marcacion;
 import com.asistencia.dominio.modelo.PoliticaDeRed;
 import com.asistencia.dominio.modelo.TipoMarcacion;
 import com.asistencia.dominio.modelo.TokenQr;
+import com.asistencia.dominio.modelo.UltimaMarcacion;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Optional;
 
 @ApplicationScoped
 public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
@@ -73,9 +75,18 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
         // se procesan. Si se usara "ahora" (tomado al llegar), una solicitud que esperó el bloqueo
         // quedaría con una hora ANTERIOR a la marcación que la hizo esperar.
         Instant momento = reloj.instant();
+        Optional<UltimaMarcacion> ultima = marcaciones.ultimaDe(empleado.id());
+
+        // 4a. ¿Pasó el intervalo mínimo desde su última marcación (aunque sea de ayer)?
+        ultima.ifPresent(u -> u.exigirIntervalo(momento, reglas.intervaloMinimoMarcacion()));
+
+        // 4b. Se alterna solo dentro del mismo día: si la última es de otro día, toca ENTRADA.
         LocalDate hoy = reglas.diaDe(momento);
-        TipoMarcacion tipo = TipoMarcacion.siguienteDespuesDe(
-                marcaciones.ultimoTipoEntre(empleado.id(), reglas.inicioDe(hoy), reglas.finDe(hoy)).orElse(null));
+        TipoMarcacion ultimaDeHoy = ultima
+                .filter(u -> reglas.diaDe(u.fechaHora()).equals(hoy))
+                .map(UltimaMarcacion::tipo)
+                .orElse(null);
+        TipoMarcacion tipo = TipoMarcacion.siguienteDespuesDe(ultimaDeHoy);
 
         // 5. Guardar todo. La validación también cuenta como latido de la tablet.
         tokens.guardar(token);

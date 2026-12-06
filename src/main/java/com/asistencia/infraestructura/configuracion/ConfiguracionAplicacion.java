@@ -17,7 +17,8 @@ public class ConfiguracionAplicacion {
     @Singleton
     ReglasAsistencia reglas(AsistenciaConfig config) {
         return new ReglasAsistencia(config.vigenciaToken(), config.ventanaLatido(),
-                ZoneId.of(config.zonaHoraria()), config.validarRed());
+                ZoneId.of(config.zonaHoraria()), config.validarRed(),
+                config.intervaloMinimoMarcacion());
     }
 
     /** Un reloj inyectable: en las pruebas se reemplaza por uno fijo y el tiempo deja de ser un problema. */

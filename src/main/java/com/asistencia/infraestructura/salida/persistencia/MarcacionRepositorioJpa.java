@@ -3,9 +3,8 @@ package com.asistencia.infraestructura.salida.persistencia;
 import com.asistencia.aplicacion.puerto.entrada.ConsultarDiaCasoDeUso.RegistroDelDia;
 import com.asistencia.aplicacion.puerto.salida.MarcacionRepositorio;
 import com.asistencia.dominio.modelo.Marcacion;
-import com.asistencia.dominio.modelo.TipoMarcacion;
+import com.asistencia.dominio.modelo.UltimaMarcacion;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
-import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.time.Instant;
@@ -29,11 +28,16 @@ public class MarcacionRepositorioJpa implements MarcacionRepositorio, PanacheRep
     }
 
     @Override
-    public Optional<TipoMarcacion> ultimoTipoEntre(Long empleadoId, Instant desde, Instant hasta) {
-        return find("empleadoId = ?1 and fechaHora >= ?2 and fechaHora < ?3",
-                Sort.descending("fechaHora"), empleadoId, desde, hasta)
-                .firstResultOptional()
-                .map(m -> m.tipo);
+    public Optional<UltimaMarcacion> ultimaDe(Long empleadoId) {
+        // Solo tipo y hora (sin la foto). Usa el índice ix_marcacion_empleado_fecha (migración V2).
+        return getEntityManager().createQuery(
+                        "select new com.asistencia.dominio.modelo.UltimaMarcacion(m.tipo, m.fechaHora) "
+                                + "from MarcacionEntidad m where m.empleadoId = :empleadoId "
+                                + "order by m.fechaHora desc", UltimaMarcacion.class)
+                .setParameter("empleadoId", empleadoId)
+                .setMaxResults(1)
+                .getResultStream()
+                .findFirst();
     }
 
     @Override

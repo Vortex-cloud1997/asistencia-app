@@ -23,6 +23,10 @@ public interface AsistenciaConfig {
     @WithDefault("true")
     boolean validarRed();
 
+    /** Tiempo mínimo entre dos marcaciones del mismo empleado. ASISTENCIA_INTERVALO_MINIMO_MARCACION */
+    @WithDefault("60s")
+    Duration intervaloMinimoMarcacion();
+
     Sesion sesion();
 
     interface Sesion {

@@ -2,7 +2,7 @@ package com.asistencia.aplicacion.puerto.salida;
 
 import com.asistencia.aplicacion.puerto.entrada.ConsultarDiaCasoDeUso.RegistroDelDia;
 import com.asistencia.dominio.modelo.Marcacion;
-import com.asistencia.dominio.modelo.TipoMarcacion;
+import com.asistencia.dominio.modelo.UltimaMarcacion;
 
 import java.time.Instant;
 import java.util.List;
@@ -12,8 +12,8 @@ public interface MarcacionRepositorio {
 
     Marcacion guardar(Marcacion marcacion);
 
-    /** Tipo de la última marcación del empleado entre dos instantes (el día, en la zona de la empresa). */
-    Optional<TipoMarcacion> ultimoTipoEntre(Long empleadoId, Instant desde, Instant hasta);
+    /** Última marcación del empleado, de cualquier día. */
+    Optional<UltimaMarcacion> ultimaDe(Long empleadoId);
 
     List<RegistroDelDia> registrosEntre(Instant desde, Instant hasta);
 }

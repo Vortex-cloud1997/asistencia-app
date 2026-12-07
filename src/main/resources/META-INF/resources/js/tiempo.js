@@ -1,7 +1,4 @@
-/**
- * Fechas y horas SIEMPRE en la zona de la empresa, aunque el equipo tenga otra configurada.
- * Prototipo: la zona está fija aquí; luego puede venir del backend.
- */
+/** Fechas y horas en la zona de la empresa, sin importar la del equipo. TODO: zona desde el backend. */
 export const ZONA = 'America/Guayaquil';
 
 const formatoHora = new Intl.DateTimeFormat('es-EC', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false });

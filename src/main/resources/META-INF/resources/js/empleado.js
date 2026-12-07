@@ -2,14 +2,13 @@ import { api } from './api.js';
 import { fechaLarga, relojEn } from './tiempo.js';
 
 const PERFIL = 'asistencia.perfil';
-const CADA_VERDE_MS = 8000;     // el token vive 10 s: se renueva antes de que venza
+const CADA_VERDE_MS = 8000;     // antes de que venza el token
 const CADA_NARANJA_MS = 5000;   // fuera de la red se revisa más seguido
 
 const $ = (id) => document.getElementById(id);
 let temporizador = null;
 let pidiendo = false;
 
-// ---------- Vistas ----------
 function mostrar(vista) {
   $('vista-login').hidden = vista !== 'login';
   $('vista-qr').hidden = vista !== 'qr';
@@ -23,7 +22,6 @@ function perfilGuardado() {
   }
 }
 
-// ---------- Login ----------
 async function ingresar(evento) {
   evento.preventDefault();
   const boton = evento.submitter;
@@ -60,8 +58,7 @@ async function salir() {
   mostrar('login');
 }
 
-// ---------- Token y estado de la red ----------
-/** Pedir un token ES revisar la red: el servidor compara la IP con la del latido de la tablet. */
+/** Cada pedido de token también revisa la red. */
 async function refrescar() {
   if (pidiendo || $('vista-qr').hidden) {
     return;
@@ -81,6 +78,12 @@ async function refrescar() {
       pidiendo = false;
       localStorage.removeItem(PERFIL);
       mostrar('login');
+      return;
+    }
+    if (error.motivo === 'EMPLEADO_INACTIVO') {   // reintentar no sirve
+      pidiendo = false;
+      pintarError(error.mensaje);
+      $('ultima-revision').textContent = '';
       return;
     }
     pintarError(error.mensaje);
@@ -122,7 +125,7 @@ function pintarError(mensaje) {
   $('estado-red').textContent = mensaje;
 }
 
-/** Dibuja el QR como un solo <path> SVG: nítido en cualquier pantalla y liviano. */
+/** QR como un solo <path> SVG. */
 function dibujarQr(texto) {
   const qr = window.qrcode(0, 'M');   // 0 = tamaño automático, M = corrección de errores media
   qr.addData(texto);
@@ -140,26 +143,24 @@ function dibujarQr(texto) {
   $('qr-modulos').setAttribute('d', d);
 }
 
-/** La barra se vacía en el tiempo que falta para el próximo refresco. */
+/** Barra de tiempo hasta el próximo refresco. */
 function animarBarra(duracionMs) {
   const barra = $('barra');
   barra.style.transition = 'none';
   barra.style.width = '100%';
-  barra.getBoundingClientRect();   // fuerza al navegador a aplicar el 100% antes de animar
+  barra.getBoundingClientRect();   // fuerza el reflow antes de animar
   barra.style.transition = `width ${duracionMs}ms linear`;
   barra.style.width = '0%';
 }
 
-// ---------- Revalidar al instante cuando algo cambia ----------
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
-    refrescar();   // vuelve de Ajustes después de cambiar el Wi-Fi: todos los navegadores
+    refrescar();   // p. ej., al volver tras cambiar de Wi-Fi
   }
 });
 window.addEventListener('online', refrescar);
-navigator.connection?.addEventListener('change', refrescar);   // solo Chrome; en Safari no hace nada
+navigator.connection?.addEventListener('change', refrescar);   // solo Chrome
 
-// ---------- Inicio ----------
 $('form-login').addEventListener('submit', ingresar);
 $('salir').addEventListener('click', salir);
 $('reintentar').addEventListener('click', refrescar);
@@ -168,7 +169,7 @@ relojEn($('reloj'));
 
 const perfil = perfilGuardado();
 if (perfil) {
-  entrar(perfil);   // si la cookie venció, el primer token da 401 y vuelve al login
+  entrar(perfil);   // si la cookie venció, el token da 401
 } else {
   mostrar('login');
 }

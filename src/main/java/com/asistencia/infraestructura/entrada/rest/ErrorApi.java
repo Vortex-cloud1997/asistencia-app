@@ -2,7 +2,7 @@ package com.asistencia.infraestructura.entrada.rest;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
-/** Forma única de los errores de la API: el frontend muestra "mensaje" y decide por "motivo". */
+/** Formato común de error: el frontend muestra {@code mensaje} y decide por {@code motivo}. */
 @Schema(name = "Error", description = "Error de la API. El frontend muestra `mensaje` y decide qué hacer según `motivo`.")
 public record ErrorApi(
         @Schema(description = "Código estable del error", example = "TOKEN_YA_USADO") String motivo,

@@ -7,20 +7,18 @@ import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.time.ZoneId;
 
-/**
- * Aquí la infraestructura "enchufa" lo que la aplicación necesita y no puede crear sola.
- * @Singleton (no @ApplicationScoped) porque un record es final y no admite proxy.
- */
+/** {@code @Singleton} y no {@code @ApplicationScoped}: un record es final y no admite proxy. */
 public class ConfiguracionAplicacion {
 
     @Produces
     @Singleton
     ReglasAsistencia reglas(AsistenciaConfig config) {
         return new ReglasAsistencia(config.vigenciaToken(), config.ventanaLatido(),
-                ZoneId.of(config.zonaHoraria()), config.validarRed());
+                ZoneId.of(config.zonaHoraria()), config.validarRed(),
+                config.intervaloMinimoMarcacion());
     }
 
-    /** Un reloj inyectable: en las pruebas se reemplaza por uno fijo y el tiempo deja de ser un problema. */
+    /** Inyectable para fijar el tiempo en las pruebas. */
     @Produces
     @Singleton
     Clock reloj() {

@@ -10,15 +10,12 @@ import java.util.UUID;
 public class TokenQrEntidad {
 
     @Id
-    public UUID valor;              // el id ES el valor del QR: no hace falta otro
+    public UUID valor;              // el valor del QR es la clave
 
     @Column(name = "empleado_id", nullable = false)
     public Long empleadoId;
 
-    /**
-     * Solo para la llave foránea y las consultas. Se escribe por empleadoId:
-     * leer campos de una relación perezosa (proxy) con acceso directo puede dar null.
-     */
+    /** Solo lectura: se escribe por {@code empleadoId} para no depender del proxy perezoso. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "empleado_id", insertable = false, updatable = false)
     public EmpleadoEntidad empleado;

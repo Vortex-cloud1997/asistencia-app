@@ -12,11 +12,7 @@ import java.time.Clock;
 import java.util.Base64;
 import java.util.Optional;
 
-/**
- * La "pulsera" del empleado: "empleadoId.venceEpoch.firma".
- * La firma es un HMAC-SHA256 con un secreto que solo conoce el servidor:
- * si alguien cambia el id o la fecha, la firma ya no coincide.
- */
+/** Cookie de sesión {@code empleadoId.venceEpoch.firma}, firmada con HMAC-SHA256. */
 @ApplicationScoped
 public class Sesiones {
 
@@ -46,7 +42,7 @@ public class Sesiones {
             return Optional.empty();
         }
         String datos = partes[0] + "." + partes[1];
-        // Comparación en tiempo constante: no deja adivinar la firma midiendo cuánto tarda
+        // Comparación en tiempo constante (evita ataques de tiempo)
         boolean firmaValida = MessageDigest.isEqual(
                 firmar(datos).getBytes(StandardCharsets.US_ASCII),
                 partes[2].getBytes(StandardCharsets.US_ASCII));

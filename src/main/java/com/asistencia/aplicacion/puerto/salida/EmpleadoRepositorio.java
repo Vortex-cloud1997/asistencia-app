@@ -4,10 +4,16 @@ import com.asistencia.dominio.modelo.Empleado;
 
 import java.util.Optional;
 
-/** Puerto de salida: dónde viven los empleados. Hoy PostgreSQL; mañana podría ser otra cosa. */
 public interface EmpleadoRepositorio {
 
     Optional<Empleado> porCodigo(String codigo);
 
+    /** Sin bloqueo. Para registrar marcaciones usar {@link #porIdParaMarcar}. */
     Optional<Empleado> porId(Long id);
+
+    /**
+     * Bloquea la fila del empleado hasta el fin de la transacción para procesar sus
+     * marcaciones en orden. Toda ruta que registre marcaciones debe usarlo.
+     */
+    Optional<Empleado> porIdParaMarcar(Long id);
 }

@@ -2,8 +2,11 @@ package com.asistencia.aplicacion.servicio;
 
 import com.asistencia.aplicacion.ReglasAsistencia;
 import com.asistencia.aplicacion.puerto.entrada.GenerarTokenCasoDeUso;
+import com.asistencia.aplicacion.puerto.salida.EmpleadoRepositorio;
 import com.asistencia.aplicacion.puerto.salida.EquipoRepositorio;
 import com.asistencia.aplicacion.puerto.salida.TokenRepositorio;
+import com.asistencia.dominio.excepcion.AsistenciaException;
+import com.asistencia.dominio.excepcion.AsistenciaException.Motivo;
 import com.asistencia.dominio.modelo.Equipo;
 import com.asistencia.dominio.modelo.PoliticaDeRed;
 import com.asistencia.dominio.modelo.TokenQr;
@@ -18,13 +21,15 @@ import java.util.List;
 public class GenerarTokenServicio implements GenerarTokenCasoDeUso {
 
     private final TokenRepositorio tokens;
+    private final EmpleadoRepositorio empleados;
     private final EquipoRepositorio equipos;
     private final ReglasAsistencia reglas;
     private final Clock reloj;
 
-    public GenerarTokenServicio(TokenRepositorio tokens, EquipoRepositorio equipos,
-                                ReglasAsistencia reglas, Clock reloj) {
+    public GenerarTokenServicio(TokenRepositorio tokens, EmpleadoRepositorio empleados,
+                                EquipoRepositorio equipos, ReglasAsistencia reglas, Clock reloj) {
         this.tokens = tokens;
+        this.empleados = empleados;
         this.equipos = equipos;
         this.reglas = reglas;
         this.reloj = reloj;
@@ -34,6 +39,12 @@ public class GenerarTokenServicio implements GenerarTokenCasoDeUso {
     @Transactional
     public TokenEmitido generar(Long empleadoId, String ipOrigen) {
         Instant ahora = reloj.instant();
+
+        // Sin bloqueo: se llama cada pocos segundos y no debe frenar las marcaciones.
+        empleados.porId(empleadoId)
+                .orElseThrow(() -> new AsistenciaException(Motivo.EMPLEADO_INACTIVO))
+                .exigirActivo();
+
         EstadoRed estado = estadoDeRed(ipOrigen, ahora);
 
         if (estado == EstadoRed.FUERA_DE_RED) {

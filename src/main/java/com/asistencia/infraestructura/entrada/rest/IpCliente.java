@@ -2,10 +2,7 @@ package com.asistencia.infraestructura.entrada.rest;
 
 import io.vertx.core.http.HttpServerRequest;
 
-/**
- * La IP del usuario. Con quarkus.http.proxy.proxy-address-forwarding=true, Quarkus ya la toma
- * de X-Forwarded-For. Nunca se lee de un campo que mande el cliente en el cuerpo.
- */
+/** IP del cliente según el proxy (X-Forwarded-For). Nunca se toma del cuerpo de la petición. */
 final class IpCliente {
 
     private IpCliente() {

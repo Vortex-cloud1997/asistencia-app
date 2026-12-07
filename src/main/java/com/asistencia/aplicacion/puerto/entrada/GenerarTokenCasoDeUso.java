@@ -3,25 +3,21 @@ package com.asistencia.aplicacion.puerto.entrada;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Puerto de entrada: el celular pide un token nuevo para dibujar su QR. */
 public interface GenerarTokenCasoDeUso {
 
     TokenEmitido generar(Long empleadoId, String ipOrigen);
 
-    /**
-     * Estado de la red visto desde el servidor. Es un aviso para el empleado:
-     * la decisión final la toma la validación en la tablet.
-     */
+    /** Aviso para el empleado; la decisión final se toma al validar. */
     enum EstadoRed {
-        /** La IP coincide con la del último latido de la tablet. */
+        /** La IP coincide con el último latido de un equipo. */
         EN_RED,
-        /** Hay latido reciente y la IP no coincide: pantalla naranja, sin QR. */
+        /** Hay latido reciente y la IP no coincide: no se emite token. */
         FUERA_DE_RED,
-        /** No hay latido reciente (tablet apagada): se muestra el QR y decide la validación. */
+        /** Sin latido reciente: se emite el token y decide la validación. */
         SIN_REFERENCIA
     }
 
-    /** token y expiraEn llegan en null cuando el estado es FUERA_DE_RED. */
+    /** {@code token} y {@code expiraEn} son null si el estado es FUERA_DE_RED. */
     record TokenEmitido(UUID token, Instant expiraEn, EstadoRed estadoRed) {
     }
 }

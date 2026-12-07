@@ -1,7 +1,4 @@
-/**
- * Una sola puerta hacia el backend. Rutas RELATIVAS ("api/..."), así la página
- * funciona igual con o sin el prefijo /asistencia.
- */
+/** Rutas relativas: funciona con o sin el prefijo /asistencia. */
 export class ErrorApi extends Error {
   constructor(estado, motivo, mensaje) {
     super(mensaje);

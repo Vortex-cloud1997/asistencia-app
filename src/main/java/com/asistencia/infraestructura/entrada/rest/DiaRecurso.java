@@ -14,10 +14,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Pantalla "Hoy" del supervisor.
- * PENDIENTE: en el prototipo no pide login. Antes de producción, proteger (rol supervisor).
- */
+/** TODO: proteger con rol de supervisor antes de producción. */
 @Path("/api/hoy")
 @Tag(name = "Supervisor", description = "Consulta de marcaciones")
 public class DiaRecurso {

@@ -7,10 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Lo que va dentro del QR: un valor aleatorio de un solo uso y de vida corta.
- * Guarda la IP desde donde se pidió, para compararla al validar.
- */
+/** Token de un solo uso y vida corta. Guarda la IP de origen para compararla al validar. */
 public class TokenQr {
 
     private final UUID valor;
@@ -18,7 +15,7 @@ public class TokenQr {
     private final String ipOrigen;
     private final Instant creadoEn;
     private final Instant expiraEn;
-    private Instant usadoEn;            // null = todavía no se usó
+    private Instant usadoEn;            // null = sin usar
 
     public TokenQr(UUID valor, Long empleadoId, String ipOrigen,
                    Instant creadoEn, Instant expiraEn, Instant usadoEn) {
@@ -34,7 +31,7 @@ public class TokenQr {
         return new TokenQr(UUID.randomUUID(), empleadoId, ipOrigen, ahora, ahora.plus(vigencia), null);
     }
 
-    /** Lo marca como usado. Falla si ya se usó o si venció: así una captura vieja no sirve. */
+    /** Falla si ya se usó o si venció. */
     public void usar(Instant ahora) {
         if (usadoEn != null) {
             throw new AsistenciaException(Motivo.TOKEN_YA_USADO);

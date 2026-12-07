@@ -1,12 +1,18 @@
 package com.asistencia.dominio.modelo;
 
-/**
- * Persona que marca su asistencia.
- * Objeto de dominio puro: no sabe de JPA, REST ni Quarkus.
- */
+import com.asistencia.dominio.excepcion.AsistenciaException;
+import com.asistencia.dominio.excepcion.AsistenciaException.Motivo;
+
 public record Empleado(Long id, String codigo, String nombre, String cargo, String pinHash, boolean activo) {
 
-    /** "María Fernanda López" → "MF". Se usa en las tarjetas de la interfaz. */
+    /** Una sesión válida no basta: el empleado debe seguir activo. */
+    public void exigirActivo() {
+        if (!activo) {
+            throw new AsistenciaException(Motivo.EMPLEADO_INACTIVO);
+        }
+    }
+
+    /** "María Fernanda López" → "MF". */
     public String iniciales() {
         String[] partes = nombre.trim().split("\\s+");
         StringBuilder iniciales = new StringBuilder();

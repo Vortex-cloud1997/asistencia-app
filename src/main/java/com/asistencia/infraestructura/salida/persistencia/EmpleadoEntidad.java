@@ -2,7 +2,6 @@ package com.asistencia.infraestructura.salida.persistencia;
 
 import jakarta.persistence.*;
 
-/** Fila de la tabla empleado. Solo existe en la infraestructura: el dominio usa Empleado. */
 @Entity
 @Table(name = "empleado")
 public class EmpleadoEntidad {

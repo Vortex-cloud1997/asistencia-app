@@ -21,8 +21,7 @@ public class IniciarSesionServicio implements IniciarSesionCasoDeUso {
 
     @Override
     public Empleado iniciar(String codigo, String pin) {
-        // Código inexistente, PIN errado o empleado inactivo dan el MISMO error:
-        // así nadie puede averiguar qué códigos existen probando.
+        // Mismo error en todos los casos para no revelar qué códigos existen.
         return empleados.porCodigo(codigo)
                 .filter(Empleado::activo)
                 .filter(empleado -> secretos.pinCoincide(pin, empleado.pinHash()))

@@ -33,11 +33,11 @@ sequenceDiagram
     S-->>C: Perfil + cookie de sesión firmada
     loop cada 5–8 s
         C->>S: POST /api/qr/token
-        S-->>C: token (vive 10 s) + estado de la red
+        S-->>C: token (vive 15 s) + estado de la red
     end
     C-->>T: Muestra el QR en pantalla (sin red)
     T->>S: POST /api/validar (token + foto)
-    Note over S: ¿Token vivo y sin usar?<br/>¿Misma IP que la tablet ahora?<br/>¿ENTRADA o SALIDA?
+    Note over S: ¿Token vivo y sin usar?<br/>¿Misma IP que la tablet ahora?<br/>¿Empleado activo? ¿Pasó el intervalo mínimo?<br/>¿ENTRADA o SALIDA?
     S-->>T: Nombre, tipo y hora
 ```
 
@@ -69,14 +69,15 @@ Arquitectura **hexagonal** (puertos y adaptadores). El dominio no depende de nin
   │  ┌──────────────────────────────────────────────────────────┐ │
   │  │ DOMINIO (Java puro)                                      │ │
   │  │ Empleado · Equipo · TokenQr · Marcacion · TipoMarcacion  │ │
-  │  │ PoliticaDeRed · AsistenciaException                      │ │
+  │  │ UltimaMarcacion · PoliticaDeRed · AsistenciaException    │ │
   │  └──────────────────────────────────────────────────────────┘ │
   └────────────────────────────────────────────────────────────────┘
 ```
 
 Decisiones de diseño:
 
-- **Las reglas viven en el dominio.** "Un token se usa una sola vez y vence a los 10 s" está en `TokenQr.usar()`; "después de una ENTRADA viene una SALIDA" en `TipoMarcacion`.
+- **Las reglas viven en el dominio.** "Un token se usa una sola vez y vence" está en `TokenQr.usar()`; "después de una ENTRADA viene una SALIDA" en `TipoMarcacion`; "el empleado debe estar activo" en `Empleado.exigirActivo()`; "intervalo mínimo entre marcaciones" en `UltimaMarcacion.exigirIntervalo()`.
+- **Concurrencia con bloqueos pesimistas.** Al validar se bloquean la fila del token (`porValorParaUsar`) y la del empleado (`porIdParaMarcar`) hasta el fin de la transacción: un token no se usa dos veces y las marcaciones de un empleado se procesan en orden. La hora de la marcación se toma después del bloqueo.
 - **Las entidades JPA son infraestructura.** `EmpleadoEntidad` ≠ `Empleado`: los adaptadores traducen entre ambas.
 - **Concesión pragmática:** los servicios usan `@ApplicationScoped` y `@Transactional`, que son estándares Jakarta, no de Quarkus.
 - **Los records de la capa de aplicación no llevan anotaciones de OpenAPI**, para que esa capa no dependa de nada. Si la documentación necesita más detalle, se crean DTOs propios del adaptador REST.
@@ -86,8 +87,9 @@ Decisiones de diseño:
 | Pieza | Versión |
 |---|---|
 | Java | 21 |
-| Quarkus | 4.0.1 (REST + Jackson, Hibernate ORM con Panache, SmallRye Health, SmallRye OpenAPI) |
-| PostgreSQL | La que levanta Dev Services en desarrollo |
+| Quarkus | 4.0.1 (REST + Jackson, Hibernate ORM con Panache, Flyway, SmallRye Health, SmallRye OpenAPI) |
+| PostgreSQL | 17 en el lab; en desarrollo, la que levanta Dev Services |
+| Flyway | La que define el BOM de Quarkus (migraciones en `db/migration`) |
 | jBCrypt | 0.4 (hash de los PIN) |
 
 ## Arranque rápido
@@ -108,7 +110,7 @@ Decisiones de diseño:
 | OpenAPI (YAML) | <http://localhost:8080/asistencia/q/openapi> |
 | Dev UI | <http://localhost:8080/asistencia/q/dev-ui> |
 
-En desarrollo las tablas se crean de nuevo en cada arranque y se cargan los [datos de prueba](#datos-de-prueba).
+Dev Services levanta una base nueva al arrancar; Flyway crea el esquema y carga los [datos de prueba](#datos-de-prueba). Hibernate solo valida que el esquema coincida con las entidades (`schema-management.strategy=validate`).
 
 ### Probar con un celular real en desarrollo
 
@@ -126,9 +128,10 @@ ASISTENCIA_VALIDAR_RED=false ./mvnw quarkus:dev -Dquarkus.http.host=0.0.0.0
 
 Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `.` y `-` → `_`).
 
-| Propiedad | Variable de entorno | Defecto | Para qué |
+| Propiedad | Variable de entorno | Valor | Para qué |
 |---|---|---|---|
-| `asistencia.vigencia-token` | `ASISTENCIA_VIGENCIA_TOKEN` | `10s` | Cuánto vive un QR |
+| `asistencia.vigencia-token` | `ASISTENCIA_VIGENCIA_TOKEN` | `15s` | Cuánto vive un QR. Debe superar la renovación del celular (8 s) con margen |
+| `asistencia.intervalo-minimo-marcacion` | `ASISTENCIA_INTERVALO_MINIMO_MARCACION` | `60s` | Tiempo mínimo entre dos marcaciones del mismo empleado |
 | `asistencia.ventana-latido` | `ASISTENCIA_VENTANA_LATIDO` | `3m` | Hasta cuándo un latido cuenta como reciente |
 | `asistencia.zona-horaria` | `ASISTENCIA_ZONA_HORARIA` | `America/Guayaquil` | Dónde empieza y termina "hoy" |
 | `asistencia.validar-red` | `ASISTENCIA_VALIDAR_RED` | `true` | `false` = **modo demo**: no compara IPs |
@@ -136,6 +139,7 @@ Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `
 | `asistencia.sesion.duracion` | `ASISTENCIA_SESION_DURACION` | `720h` | Vida de la sesión en el celular |
 | `asistencia.sesion.cookie-segura` | `ASISTENCIA_SESION_COOKIE_SEGURA` | `true` | Cookie solo por HTTPS (`false` en dev) |
 | `quarkus.http.root-path` | `QUARKUS_HTTP_ROOT_PATH` | `/asistencia` | Prefijo de todas las rutas |
+| `quarkus.flyway.locations` | — (se fija al compilar) | `db/migration,db/demo` | Migraciones a aplicar. **Para un cliente: solo `db/migration`** |
 
 > El secreto de sesión no tiene valor por defecto a propósito: si falta en producción, la app no arranca. Es preferible a firmar con un secreto conocido.
 
@@ -147,9 +151,9 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 |---|---|---|---|
 | `POST /api/login` | Celular | — | `200` perfil + cookie · `401` |
 | `POST /api/salir` | Celular | — | `204` |
-| `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` |
+| `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
-| `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `401` · `403` · `422` |
+| `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `400` · `401` · `403` · `409` · `413` · `422` |
 | `GET /api/hoy?fecha=AAAA-MM-DD` | Supervisor | ⚠️ Ninguna (prototipo) | `200` lista del día |
 
 Todos los errores tienen la misma forma:
@@ -164,7 +168,11 @@ Todos los errores tienen la misma forma:
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie alterada o vencida |
 | `EQUIPO_NO_AUTORIZADO` | 401 | Llave de tablet desconocida |
 | `FUERA_DE_RED` | 403 | El celular y la tablet no están en la misma red |
+| `EMPLEADO_INACTIVO` | 403 | El empleado fue desactivado: no puede pedir códigos ni marcar, aunque su sesión siga abierta |
+| `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo (`asistencia.intervalo-minimo-marcacion`) |
 | `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
+| `SIN_TOKEN` · `FOTO_INVALIDA` | 400 | Falta el token o la foto no es base64 válido |
+| `FOTO_MUY_GRANDE` | 413 | La foto supera 200 KB |
 
 `estadoRed` en la respuesta del token:
 
@@ -176,7 +184,7 @@ Todos los errores tienen la misma forma:
 
 ## Probar con curl
 
-Con `./mvnw quarkus:dev` corriendo. Los 10 segundos de vida del token son justos para copiar a mano; para probar con calma:
+Con `./mvnw quarkus:dev` corriendo. Los 15 segundos de vida del token son justos para copiar a mano; para probar con calma:
 
 ```shell
 ASISTENCIA_VIGENCIA_TOKEN=2m ./mvnw quarkus:dev
@@ -227,7 +235,7 @@ curl -s -H 'X-Llave-Equipo: demo-llave-tablet-cambiar-en-produccion' \
 {"nombre":"María Fernanda López","iniciales":"MF","cargo":"Asistente contable","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}
 ```
 
-Repetir el mismo token devuelve `TOKEN_YA_USADO`; esperar más de la vigencia, `TOKEN_VENCIDO`.
+Repetir el mismo token devuelve `TOKEN_YA_USADO`; esperar más de la vigencia, `TOKEN_VENCIDO`. Validar otro token del mismo empleado antes de 60 s devuelve `MARCACION_MUY_SEGUIDA`.
 
 **5. Marcaciones del día**
 
@@ -235,12 +243,12 @@ Repetir el mismo token devuelve `TOKEN_YA_USADO`; esperar más de la vigencia, `
 curl -s localhost:8080/asistencia/api/hoy
 ```
 ```json
-[{"marcacionId":1,"nombre":"María Fernanda López","iniciales":"MF","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}]
+[{"marcacionId":1,"empleadoId":1,"nombre":"María Fernanda López","iniciales":"MF","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}]
 ```
 
 ## Datos de prueba
 
-Se carga solo en desarrollo mediante la propiedad: `quarkus.flyway.locations=db/migration,db/demo`.
+Los carga la migración `db/demo/V1_1__datos_demo.sql`. Hoy `quarkus.flyway.locations` incluye `db/demo` en **todos** los perfiles (también en el lab); en la imagen de un cliente debe quedar solo `db/migration`.
 
 | Código | Empleado | Cargo |
 |---|---|---|
@@ -258,7 +266,9 @@ Se carga solo en desarrollo mediante la propiedad: `quarkus.flyway.locations=db/
 
 Lo que ya hace:
 
-- **QR de un solo uso** que vence a los 10 s: una foto o captura vieja no sirve.
+- **QR de un solo uso** que vence a los 15 s: una foto o captura vieja no sirve. Tampoco se puede usar dos veces en paralelo (bloqueo de la fila del token).
+- **Marcaciones en orden por empleado** (bloqueo de su fila) e **intervalo mínimo** entre marcaciones: evita dos ENTRADA seguidas y salidas accidentales.
+- **Empleado desactivado** no puede pedir códigos ni marcar, aunque su sesión siga abierta.
 - **Misma red en el mismo instante:** la IP del celular al pedir el QR debe ser la de la tablet al validar.
 - **Foto al marcar,** como evidencia y para disuadir.
 - **PIN con bcrypt** (lento a propósito). **Llave de la tablet con SHA-256** (larga y aleatoria, se busca por su huella).
@@ -271,13 +281,18 @@ Pendiente antes de producción:
 - [ ] Proteger `GET /api/hoy` (rol supervisor).
 - [ ] Verificar que nadie pueda **falsificar `X-Forwarded-For`** desde afuera; configurar `quarkus.http.proxy.trusted-proxies`.
 - [ ] Límite de intentos de login por código e IP.
-- [ ] Migraciones con Flyway en lugar de `drop-and-create`.
+- [ ] Versión de sesión para invalidar cookies (cambio de PIN, cerrar sesión en todos los dispositivos).
+- [ ] Cambiar la llave demo de la tablet y quitar `db/demo` de `quarkus.flyway.locations`.
 - [ ] Aviso a los empleados sobre la foto y tiempo de retención.
 - [ ] Panel para dar de alta empleados y tablets.
 
 ## Estructura del proyecto
 
 ```
+src/main/resources/db
+├── migration/          esquema (V1, V2…): va a todos los ambientes
+└── demo/               datos de prueba (V1.1): solo lab y desarrollo
+
 src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el mismo Quarkus
 ├── index.html          credencial del empleado (login + Mi QR)
 ├── validador.html      quiosco de la tablet
@@ -289,9 +304,9 @@ src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el
 src/main/java/com/asistencia
 ├── dominio
 │   ├── excepcion/        AsistenciaException
-│   └── modelo/           Empleado, Equipo, TokenQr, Marcacion, TipoMarcacion, PoliticaDeRed
+│   └── modelo/           Empleado, Equipo, TokenQr, Marcacion, UltimaMarcacion, TipoMarcacion, PoliticaDeRed
 ├── aplicacion
-│   ├── ReglasAsistencia  vigencias, zona horaria, modo demo
+│   ├── ReglasAsistencia  vigencias, zona horaria, modo demo, intervalo mínimo
 │   ├── puerto/entrada/   casos de uso (interfaces)
 │   ├── puerto/salida/    repositorios y ProtectorDeSecretos (interfaces)
 │   └── servicio/         implementación de los casos de uso
@@ -316,6 +331,10 @@ src/main/java/com/asistencia
 - [x] API REST con sesión, latido y validación
 - [x] OpenAPI y Swagger UI
 - [x] Páginas: Mi QR, login, validador y "Hoy"
-- [ ] Imagen y pipeline (GitHub Actions → ghcr.io)
-- [ ] Despliegue en K3s con ArgoCD
+- [x] Imagen y pipeline (GitHub Actions → ghcr.io)
+- [x] Despliegue en K3s con ArgoCD
+- [x] Migraciones con Flyway
+- [x] Concurrencia e integridad de marcaciones (bloqueos, intervalo mínimo, empleado activo)
+- [ ] Proteger `/api/hoy` (rol supervisor) y mostrar el código de empleado en el panel y el CSV
+- [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

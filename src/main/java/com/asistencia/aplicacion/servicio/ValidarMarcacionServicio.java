@@ -15,12 +15,14 @@ import com.asistencia.dominio.modelo.Marcacion;
 import com.asistencia.dominio.modelo.PoliticaDeRed;
 import com.asistencia.dominio.modelo.TipoMarcacion;
 import com.asistencia.dominio.modelo.TokenQr;
+import com.asistencia.dominio.modelo.UltimaMarcacion;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Optional;
 
 @ApplicationScoped
 public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
@@ -46,38 +48,46 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
     }
 
     @Override
-    @Transactional   // si algo falla, no queda nada a medias (ni el token gastado)
+    @Transactional
     public ResultadoMarcacion validar(SolicitudMarcacion solicitud) {
         Instant ahora = reloj.instant();
 
-        // 1. ¿Es una tablet registrada?
         Equipo equipo = equipos.porHuellaLlave(secretos.huellaDeLlave(solicitud.llaveEquipo()))
                 .orElseThrow(() -> new AsistenciaException(Motivo.EQUIPO_NO_AUTORIZADO));
 
-        // 2. ¿El token existe, sigue vivo y no se usó?
-        TokenQr token = tokens.porValor(solicitud.token())
+        TokenQr token = tokens.porValorParaUsar(solicitud.token())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
         token.usar(ahora);
 
-        // 3. La decisión de seguridad: misma red, medida en el mismo instante
         if (reglas.validarRed() && !PoliticaDeRed.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
             throw new AsistenciaException(Motivo.FUERA_DE_RED);
         }
 
-        // 4. ¿Entrada o salida? Depende de la última marcación de hoy (hora de la empresa)
-        Empleado empleado = empleados.porId(token.empleadoId())
+        // El bloqueo serializa las marcaciones del empleado (evita dos ENTRADA seguidas).
+        Empleado empleado = empleados.porIdParaMarcar(token.empleadoId())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
-        LocalDate hoy = reglas.diaDe(ahora);
-        TipoMarcacion tipo = TipoMarcacion.siguienteDespuesDe(
-                marcaciones.ultimoTipoEntre(empleado.id(), reglas.inicioDe(hoy), reglas.finDe(hoy)).orElse(null));
+        empleado.exigirActivo();
+        // Después del bloqueo, para que la hora respete el orden de procesamiento.
+        Instant momento = reloj.instant();
+        Optional<UltimaMarcacion> ultima = marcaciones.ultimaDe(empleado.id());
 
-        // 5. Guardar todo. La validación también cuenta como latido de la tablet.
+        ultima.ifPresent(u -> u.exigirIntervalo(momento, reglas.intervaloMinimoMarcacion()));
+
+        // La alternancia ENTRADA/SALIDA se reinicia cada día.
+        LocalDate hoy = reglas.diaDe(momento);
+        TipoMarcacion ultimaDeHoy = ultima
+                .filter(u -> reglas.diaDe(u.fechaHora()).equals(hoy))
+                .map(UltimaMarcacion::tipo)
+                .orElse(null);
+        TipoMarcacion tipo = TipoMarcacion.siguienteDespuesDe(ultimaDeHoy);
+
+        // La validación también cuenta como latido.
         tokens.guardar(token);
         marcaciones.guardar(new Marcacion(null, empleado.id(), equipo.id(), tipo,
-                ahora, solicitud.ipEquipo(), solicitud.foto()));
-        equipo.registrarLatido(solicitud.ipEquipo(), ahora);
+                momento, solicitud.ipEquipo(), solicitud.foto()));
+        equipo.registrarLatido(solicitud.ipEquipo(), momento);
         equipos.guardar(equipo);
 
-        return new ResultadoMarcacion(empleado.nombre(), empleado.iniciales(), empleado.cargo(), tipo, ahora);
+        return new ResultadoMarcacion(empleado.nombre(), empleado.iniciales(), empleado.cargo(), tipo, momento);
     }
 }

@@ -1,6 +1,6 @@
 package com.asistencia.aplicacion.puerto.entrada;
 
-/** Puerto de entrada: la tablet avisa "sigo aquí" y así el servidor conoce la IP de la empresa. */
+/** El latido del equipo registra la IP pública actual de la empresa. */
 public interface RegistrarLatidoCasoDeUso {
 
     void registrar(String llaveEquipo, String ip);

@@ -77,7 +77,7 @@ public class SesionRecurso {
                 .path("/")
                 .httpOnly(true)                       // el JavaScript de la página no la puede leer
                 .secure(sesiones.cookieSegura())      // solo por HTTPS (salvo en dev)
-                .sameSite(NewCookie.SameSite.STRICT)  // otro sitio no puede usarla a tu nombre
+                .sameSite(NewCookie.SameSite.STRICT)  // mitiga CSRF
                 .maxAge(maxAge)
                 .build();
     }

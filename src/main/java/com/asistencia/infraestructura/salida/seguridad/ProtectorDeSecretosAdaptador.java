@@ -20,7 +20,7 @@ public class ProtectorDeSecretosAdaptador implements ProtectorDeSecretos {
         try {
             return BCrypt.checkpw(pin, pinHash);
         } catch (IllegalArgumentException hashMalFormado) {
-            return false;   // un hash dañado en la base no debe tumbar el login con un 500
+            return false;   // hash dañado: rechazar en vez de fallar con 500
         }
     }
 

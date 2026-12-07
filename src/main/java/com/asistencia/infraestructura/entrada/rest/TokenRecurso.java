@@ -30,16 +30,18 @@ public class TokenRecurso {
         this.sesiones = sesiones;
     }
 
-    /** El celular lo llama cada ~8 s (cada 5 s en naranja). Cada llamada también revisa la red. */
+    /** El celular lo llama cada pocos segundos; cada llamada también revisa la red. */
     @POST
     @SecurityRequirement(name = SesionRecurso.ESQUEMA)
     @Operation(summary = "Pedir un token de un solo uso",
-            description = "Emite un token que vive ~10 s y guarda la IP de origen. También informa el estado de la red: "
+            description = "Emite un token de vida corta (`asistencia.vigencia-token`) y guarda la IP de origen. También informa el estado de la red: "
                     + "`EN_RED` (coincide con el último latido de la tablet), `FUERA_DE_RED` (no coincide: no se emite token) "
                     + "o `SIN_REFERENCIA` (no hay latido reciente: se emite igual y decide la validación).")
     @APIResponse(responseCode = "200", description = "Token emitido (o estado FUERA_DE_RED sin token)",
             content = @Content(schema = @Schema(implementation = TokenEmitido.class)))
     @APIResponse(responseCode = "401", description = "Sin sesión o sesión vencida",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    @APIResponse(responseCode = "403", description = "El empleado está desactivado (la sesión sigue abierta pero ya no sirve)",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     public TokenEmitido generar(@Parameter(hidden = true) @CookieParam(Sesiones.COOKIE) String sesion,
                                 @Context HttpServerRequest request) {

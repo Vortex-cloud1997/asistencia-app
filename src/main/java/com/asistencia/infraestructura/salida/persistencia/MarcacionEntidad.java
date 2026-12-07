@@ -28,7 +28,7 @@ public class MarcacionEntidad {
     @JoinColumn(name = "equipo_id", insertable = false, updatable = false)
     public EquipoEntidad equipo;
 
-    @Enumerated(EnumType.STRING)    // guarda "ENTRADA", no 0/1: reordenar el enum no corrompe datos
+    @Enumerated(EnumType.STRING)    // reordenar el enum no altera los datos
     @Column(nullable = false, length = 10)
     public TipoMarcacion tipo;
 
@@ -38,5 +38,5 @@ public class MarcacionEntidad {
     @Column(nullable = false, length = 45)
     public String ip;
 
-    public byte[] foto;             // sin @Lob: en PostgreSQL queda como bytea en la misma fila
+    public byte[] foto;             // bytea (sin @Lob)
 }

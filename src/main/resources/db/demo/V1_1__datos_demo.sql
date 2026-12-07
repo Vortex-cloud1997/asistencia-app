@@ -1,4 +1,5 @@
--- Datos de demostración (PIN 1234). No usar en la imagen de un cliente.
+-- V1.1: datos de DEMOSTRACIÓN. Todos los PIN son 1234.
+-- No deben ir en la imagen de un cliente real.
 
 INSERT INTO empleado (codigo, nombre, cargo, pin_hash, activo) VALUES ('0142', 'María Fernanda López', 'Asistente contable', '$2a$10$KmHvoTimYkMA75VM5aMqv.D5/aZrjvmK22RZFtCpulkhT6gHCXo2W', true);
 INSERT INTO empleado (codigo, nombre, cargo, pin_hash, activo) VALUES ('0107', 'Carlos Andrade', 'Bodeguero', '$2a$10$CrlUOzGLf0T1LFNEwG1qHeo9UFsBsFOclHNvDV9j97iOVebagBfEq', true);

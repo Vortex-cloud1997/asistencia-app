@@ -9,6 +9,9 @@ public interface EmpleadoRepositorio {
 
     Optional<Empleado> porCodigo(String codigo);
 
+    /** Lectura simple, SIN bloqueo. No usar para registrar marcaciones: para eso, {@link #porIdParaMarcar}. */
+    Optional<Empleado> porId(Long id);
+
     /**
      * Obtiene al empleado para registrarle una marcación. Bloquea su fila hasta que
      * termine la transacción actual, para que sus marcaciones se procesen una por una.

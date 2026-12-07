@@ -71,6 +71,8 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
         //    el segundo espera y ve la marcación del primero (nunca dos ENTRADA seguidas).
         Empleado empleado = empleados.porIdParaMarcar(token.empleadoId())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
+        // Un token emitido ANTES de desactivarlo tampoco sirve
+        empleado.exigirActivo();
         // La hora de la marcación se toma DESPUÉS del bloqueo: así sigue el orden real en que
         // se procesan. Si se usara "ahora" (tomado al llegar), una solicitud que esperó el bloqueo
         // quedaría con una hora ANTERIOR a la marcación que la hizo esperar.

@@ -41,6 +41,8 @@ public class TokenRecurso {
             content = @Content(schema = @Schema(implementation = TokenEmitido.class)))
     @APIResponse(responseCode = "401", description = "Sin sesión o sesión vencida",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    @APIResponse(responseCode = "403", description = "El empleado está desactivado (la sesión sigue abierta pero ya no sirve)",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     public TokenEmitido generar(@Parameter(hidden = true) @CookieParam(Sesiones.COOKIE) String sesion,
                                 @Context HttpServerRequest request) {
         Long empleadoId = sesiones.leer(sesion).orElseThrow(() -> new WebApplicationException(

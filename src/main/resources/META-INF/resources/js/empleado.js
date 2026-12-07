@@ -83,6 +83,12 @@ async function refrescar() {
       mostrar('login');
       return;
     }
+    if (error.motivo === 'EMPLEADO_INACTIVO') {   // reintentar no cambia nada: dejar de pedir
+      pidiendo = false;
+      pintarError(error.mensaje);
+      $('ultima-revision').textContent = '';
+      return;
+    }
     pintarError(error.mensaje);
     siguiente = CADA_NARANJA_MS;
   }

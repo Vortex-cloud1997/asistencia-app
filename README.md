@@ -147,7 +147,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 |---|---|---|---|
 | `POST /api/login` | Celular | — | `200` perfil + cookie · `401` |
 | `POST /api/salir` | Celular | — | `204` |
-| `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` |
+| `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
 | `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `401` · `403` · `409` · `422` |
 | `GET /api/hoy?fecha=AAAA-MM-DD` | Supervisor | ⚠️ Ninguna (prototipo) | `200` lista del día |
@@ -164,6 +164,7 @@ Todos los errores tienen la misma forma:
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie alterada o vencida |
 | `EQUIPO_NO_AUTORIZADO` | 401 | Llave de tablet desconocida |
 | `FUERA_DE_RED` | 403 | El celular y la tablet no están en la misma red |
+| `EMPLEADO_INACTIVO` | 403 | El empleado fue desactivado: no puede pedir códigos ni marcar, aunque su sesión siga abierta |
 | `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
 | `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo (`asistencia.intervalo-minimo-marcacion`, 60 s por defecto) |
 

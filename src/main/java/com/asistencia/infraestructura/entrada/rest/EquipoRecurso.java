@@ -77,7 +77,7 @@ public class EquipoRecurso {
             content = @Content(schema = @Schema(implementation = ResultadoMarcacion.class)))
     @APIResponse(responseCode = "401", description = "Llave de equipo no válida",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
-    @APIResponse(responseCode = "403", description = "El celular y la tablet no están en la misma red",
+    @APIResponse(responseCode = "403", description = "El celular y la tablet no están en la misma red, o el empleado está desactivado",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     @APIResponse(responseCode = "409", description = "El empleado acaba de marcar: aún no pasa el intervalo mínimo",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))

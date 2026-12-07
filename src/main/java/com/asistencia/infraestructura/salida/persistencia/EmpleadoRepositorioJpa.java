@@ -18,6 +18,11 @@ public class EmpleadoRepositorioJpa implements EmpleadoRepositorio, PanacheRepos
     }
 
     @Override
+    public Optional<Empleado> porId(Long id) {
+        return findByIdOptional(id).map(EmpleadoRepositorioJpa::aDominio);
+    }
+
+    @Override
     public Optional<Empleado> porIdParaMarcar(Long id) {
         // SELECT ... FOR UPDATE: otra marcación del mismo empleado espera hasta el commit/rollback
         return findByIdOptional(id, LockModeType.PESSIMISTIC_WRITE).map(EmpleadoRepositorioJpa::aDominio);

@@ -40,8 +40,7 @@ public class GenerarTokenServicio implements GenerarTokenCasoDeUso {
     public TokenEmitido generar(Long empleadoId, String ipOrigen) {
         Instant ahora = reloj.instant();
 
-        // Primero "¿quién eres y sigues autorizado?", después "¿dónde estás?".
-        // Lectura SIN bloqueo: el celular pide un token cada ~8 s y no debe frenar las marcaciones.
+        // Sin bloqueo: se llama cada pocos segundos y no debe frenar las marcaciones.
         empleados.porId(empleadoId)
                 .orElseThrow(() -> new AsistenciaException(Motivo.EMPLEADO_INACTIVO))
                 .exigirActivo();

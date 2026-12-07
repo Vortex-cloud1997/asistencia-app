@@ -8,7 +8,6 @@ import jakarta.persistence.LockModeType;
 
 import java.util.Optional;
 
-/** Adaptador de salida: implementa el puerto del dominio usando Panache sobre PostgreSQL. */
 @ApplicationScoped
 public class EmpleadoRepositorioJpa implements EmpleadoRepositorio, PanacheRepository<EmpleadoEntidad> {
 
@@ -24,7 +23,7 @@ public class EmpleadoRepositorioJpa implements EmpleadoRepositorio, PanacheRepos
 
     @Override
     public Optional<Empleado> porIdParaMarcar(Long id) {
-        // SELECT ... FOR UPDATE: otra marcación del mismo empleado espera hasta el commit/rollback
+        // SELECT ... FOR UPDATE
         return findByIdOptional(id, LockModeType.PESSIMISTIC_WRITE).map(EmpleadoRepositorioJpa::aDominio);
     }
 

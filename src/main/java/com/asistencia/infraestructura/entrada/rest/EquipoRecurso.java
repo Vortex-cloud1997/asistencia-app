@@ -26,7 +26,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import java.util.Base64;
 import java.util.UUID;
 
-/** Lo que llama la tablet de la entrada. Siempre con su llave en la cabecera X-Llave-Equipo. */
+/** Endpoints del equipo de la entrada, autenticados con la cabecera X-Llave-Equipo. */
 @Path("/api")
 @Tag(name = "Tablet de la entrada", description = "Latido y validación de marcaciones. Requieren la llave del equipo.")
 @SecurityScheme(securitySchemeName = EquipoRecurso.ESQUEMA, type = SecuritySchemeType.APIKEY,
@@ -36,7 +36,7 @@ public class EquipoRecurso {
 
     static final String ESQUEMA = "llaveEquipo";
     static final String CABECERA_LLAVE = "X-Llave-Equipo";
-    private static final int FOTO_MAXIMA_BYTES = 200 * 1024;   // una foto de quiosco pesa ~30 KB
+    private static final int FOTO_MAXIMA_BYTES = 200 * 1024;   // normalmente ~30 KB
 
     private final RegistrarLatidoCasoDeUso registrarLatido;
     private final ValidarMarcacionCasoDeUso validarMarcacion;
@@ -94,7 +94,7 @@ public class EquipoRecurso {
 
     private static byte[] decodificarFoto(String base64) {
         if (base64 == null || base64.isBlank()) {
-            return null;   // sin foto se acepta: la cámara pudo fallar justo al marcar
+            return null;   // la cámara pudo fallar: se acepta sin foto
         }
         try {
             byte[] foto = Base64.getDecoder().decode(base64);

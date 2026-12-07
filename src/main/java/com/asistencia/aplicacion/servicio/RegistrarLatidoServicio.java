@@ -27,8 +27,7 @@ public class RegistrarLatidoServicio implements RegistrarLatidoCasoDeUso {
     @Override
     @Transactional
     public void registrar(String llaveEquipo, String ip) {
-        // Sin llave válida no hay latido: si no, cualquiera podría hacer pasar
-        // la IP de su casa por la de la empresa.
+        // Sin llave válida no hay latido: evita registrar una IP ajena como la de la empresa.
         Equipo equipo = equipos.porHuellaLlave(secretos.huellaDeLlave(llaveEquipo))
                 .orElseThrow(() -> new AsistenciaException(Motivo.EQUIPO_NO_AUTORIZADO));
         equipo.registrarLatido(ip, reloj.instant());

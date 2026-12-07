@@ -5,7 +5,7 @@ import { fechaLarga, hora, horaConSegundos, relojEn } from './tiempo.js';
 const LLAVE = 'asistencia.llaveEquipo';
 const CAMARA = 'asistencia.camara';
 const CADA_LATIDO_MS = 60_000;
-const PAUSA_TRAS_MARCAR_MS = 3500;   // tiempo para leer el resultado antes de volver a escanear
+const PAUSA_TRAS_MARCAR_MS = 3500;   // tiempo para leer el resultado
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +17,6 @@ let ultimoLatido = null;
 const llave = () => localStorage.getItem(LLAVE);
 const cabeceras = () => ({ 'X-Llave-Equipo': llave() });
 
-// ---------- Configuración ----------
 function mostrarConfig(mensaje) {
   escaner?.stop();
   $('vista-quiosco').hidden = true;
@@ -40,7 +39,6 @@ async function guardarConfig(evento) {
   }
 }
 
-// ---------- Latido ----------
 async function latir() {
   await api('api/latido', { cabeceras: cabeceras() });
   ultimoLatido = Date.now();
@@ -71,10 +69,9 @@ function pintarLatido() {
   }
 }
 
-// ---------- Escaneo y marcación ----------
 async function procesar(texto) {
   const ahora = Date.now();
-  // El celular sigue frente a la cámara después de marcar: ignorar la misma lectura un rato
+  // Ignorar la misma lectura mientras el celular sigue frente a la cámara
   if (ocupado || (texto === ultimoLeido.texto && ahora - ultimoLeido.en < 5000)) {
     return;
   }
@@ -103,7 +100,7 @@ async function procesar(texto) {
   }, PAUSA_TRAS_MARCAR_MS);
 }
 
-/** Un cuadro del video, chico y comprimido (~30 KB): suficiente como evidencia. */
+/** Foto pequeña (~30 KB) como respaldo. */
 function tomarFoto() {
   const video = $('video');
   if (!video.videoWidth) {
@@ -163,7 +160,7 @@ function agregarReciente(nombre, tipo, fechaHora) {
   }
 }
 
-/** textContent, nunca innerHTML: un nombre con "<script>" se muestra como texto, no se ejecuta. */
+/** textContent, nunca innerHTML (evita inyección de HTML). */
 function crear(etiqueta, clase, texto) {
   const elemento = document.createElement(etiqueta);
   if (clase) {
@@ -175,7 +172,6 @@ function crear(etiqueta, clase, texto) {
   return elemento;
 }
 
-// ---------- Cámara ----------
 async function encenderCamara() {
   const camara = localStorage.getItem(CAMARA) ?? 'user';
   $('camara').classList.toggle('camara--trasera', camara === 'environment');
@@ -194,7 +190,7 @@ async function encenderCamara() {
   }
 }
 
-/** Que la pantalla no se apague (Chrome/Android). Donde no existe, no pasa nada. */
+/** Evita que se apague la pantalla, donde se soporte. */
 async function mantenerPantallaEncendida() {
   try {
     await navigator.wakeLock?.request('screen');
@@ -208,11 +204,10 @@ async function cargarRecientes() {
     const registros = await api('api/hoy', { metodo: 'GET' });
     registros.slice(-5).forEach((r) => agregarReciente(r.nombre, r.tipo, r.fechaHora));
   } catch {
-    // la lista es un extra: si falla, el quiosco sigue funcionando
+    // la lista es opcional
   }
 }
 
-// ---------- Inicio ----------
 let iniciado = false;
 function iniciarQuiosco() {
   $('vista-config').hidden = true;

@@ -12,10 +12,7 @@ public interface MarcacionRepositorio {
 
     Marcacion guardar(Marcacion marcacion);
 
-    /**
-     * La marcación más reciente del empleado, de cualquier día (solo tipo y hora).
-     * Sin límite de día para que el intervalo mínimo también funcione alrededor de medianoche.
-     */
+    /** Última marcación del empleado, de cualquier día. */
     Optional<UltimaMarcacion> ultimaDe(Long empleadoId);
 
     List<RegistroDelDia> registrosEntre(Instant desde, Instant hasta);

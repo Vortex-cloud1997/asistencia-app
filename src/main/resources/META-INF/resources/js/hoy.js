@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { hora, hoyIso, minutosDelDia } from './tiempo.js';
 
-// Prototipo: horario fijo aquí. Cuando haya turnos, vendrá del backend.
+// TODO: horario desde el backend
 const HORA_ENTRADA = 8 * 60;   // 08:00, en minutos
 const TOLERANCIA_MIN = 5;
 const REFRESCAR_HOY_MS = 30_000;
@@ -22,10 +22,7 @@ async function cargar() {
   }
 }
 
-/**
- * De la lista de marcaciones a una fila por persona: primera entrada y última salida.
- * La clave es empleadoId, no el nombre: dos homónimos deben quedar en filas separadas.
- */
+/** Una fila por empleado (por id: los nombres pueden repetirse), con primera entrada y última salida. */
 function resumir(registros) {
   const porPersona = new Map();
   for (const r of registros) {   // ya vienen ordenadas por hora
@@ -51,7 +48,7 @@ function minutosDeAtraso(entrada) {
 }
 
 function pintar(filas) {
-  // Los atrasos primero: es lo que el supervisor busca al abrir la pantalla
+  // atrasos primero
   const ordenadas = [...filas].sort((a, b) => (b.atraso ?? -1) - (a.atraso ?? -1) || a.nombre.localeCompare(b.nombre));
   $('filas').replaceChildren(...ordenadas.map(fila));
   $('vacio').hidden = filas.length > 0;
@@ -114,7 +111,6 @@ function exportar() {
   URL.revokeObjectURL(enlace.href);
 }
 
-// ---------- Inicio ----------
 $('fecha').value = hoyIso();
 $('subtitulo').textContent = `Horario de entrada 08:00 · tolerancia ${TOLERANCIA_MIN} min`;
 $('fecha').addEventListener('change', cargar);
@@ -122,6 +118,6 @@ $('exportar').addEventListener('click', exportar);
 cargar();
 setInterval(() => {
   if ($('fecha').value === hoyIso()) {
-    cargar();   // solo el día de hoy cambia solo
+    cargar();   // solo el día actual cambia
   }
 }, REFRESCAR_HOY_MS);

@@ -1,9 +1,6 @@
 package com.asistencia.dominio.excepcion;
 
-/**
- * Error de negocio: algo que el sistema rechaza a propósito (no un fallo técnico).
- * El adaptador REST traduce cada {@link Motivo} a un código HTTP y un mensaje.
- */
+/** Rechazo de negocio. El adaptador REST traduce cada {@link Motivo} a HTTP. */
 public class AsistenciaException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;

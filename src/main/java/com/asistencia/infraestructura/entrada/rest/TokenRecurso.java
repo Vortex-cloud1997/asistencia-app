@@ -30,7 +30,7 @@ public class TokenRecurso {
         this.sesiones = sesiones;
     }
 
-    /** El celular lo llama cada ~8 s (cada 5 s en naranja). Cada llamada también revisa la red. */
+    /** El celular lo llama cada pocos segundos; cada llamada también revisa la red. */
     @POST
     @SecurityRequirement(name = SesionRecurso.ESQUEMA)
     @Operation(summary = "Pedir un token de un solo uso",

@@ -30,7 +30,7 @@ public class TokenRepositorioJpa implements TokenRepositorio, PanacheRepositoryB
 
     @Override
     public Optional<TokenQr> porValorParaUsar(UUID valor) {
-        // SELECT ... FOR UPDATE: la fila queda bloqueada hasta el commit/rollback
+        // SELECT ... FOR UPDATE
         return findByIdOptional(valor, LockModeType.PESSIMISTIC_WRITE).map(e -> new TokenQr(
                 e.valor, e.empleadoId, e.ipOrigen, e.creadoEn, e.expiraEn, e.usadoEn));
     }

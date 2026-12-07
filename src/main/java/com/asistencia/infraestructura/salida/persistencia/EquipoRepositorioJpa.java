@@ -24,8 +24,7 @@ public class EquipoRepositorioJpa implements EquipoRepositorio, PanacheRepositor
 
     @Override
     public void guardar(Equipo equipo) {
-        // Los equipos se dan de alta aparte; aquí solo se actualiza el latido.
-        // La entidad queda "administrada": Hibernate guarda el cambio al cerrar la transacción.
+        // Solo actualiza el latido; los equipos se dan de alta aparte.
         EquipoEntidad entidad = findById(equipo.id());
         entidad.ultimaIp = equipo.ultimaIp();
         entidad.ultimoLatido = equipo.ultimoLatido();

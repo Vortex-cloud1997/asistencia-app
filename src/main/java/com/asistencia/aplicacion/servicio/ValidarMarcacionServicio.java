@@ -48,41 +48,32 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
     }
 
     @Override
-    @Transactional   // si algo falla, no queda nada a medias (ni el token gastado)
+    @Transactional
     public ResultadoMarcacion validar(SolicitudMarcacion solicitud) {
         Instant ahora = reloj.instant();
 
-        // 1. ¿Es una tablet registrada?
         Equipo equipo = equipos.porHuellaLlave(secretos.huellaDeLlave(solicitud.llaveEquipo()))
                 .orElseThrow(() -> new AsistenciaException(Motivo.EQUIPO_NO_AUTORIZADO));
 
-        // 2. ¿El token existe, sigue vivo y no se usó?
         TokenQr token = tokens.porValorParaUsar(solicitud.token())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
         token.usar(ahora);
 
-        // 3. La decisión de seguridad: misma red, medida en el mismo instante
         if (reglas.validarRed() && !PoliticaDeRed.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
             throw new AsistenciaException(Motivo.FUERA_DE_RED);
         }
 
-        // 4. ¿Entrada o salida? Depende de la última marcación de hoy (hora de la empresa).
-        //    Se bloquea al empleado ANTES de consultar: si llegan dos tokens suyos a la vez,
-        //    el segundo espera y ve la marcación del primero (nunca dos ENTRADA seguidas).
+        // El bloqueo serializa las marcaciones del empleado (evita dos ENTRADA seguidas).
         Empleado empleado = empleados.porIdParaMarcar(token.empleadoId())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
-        // Un token emitido ANTES de desactivarlo tampoco sirve
         empleado.exigirActivo();
-        // La hora de la marcación se toma DESPUÉS del bloqueo: así sigue el orden real en que
-        // se procesan. Si se usara "ahora" (tomado al llegar), una solicitud que esperó el bloqueo
-        // quedaría con una hora ANTERIOR a la marcación que la hizo esperar.
+        // Después del bloqueo, para que la hora respete el orden de procesamiento.
         Instant momento = reloj.instant();
         Optional<UltimaMarcacion> ultima = marcaciones.ultimaDe(empleado.id());
 
-        // 4a. ¿Pasó el intervalo mínimo desde su última marcación (aunque sea de ayer)?
         ultima.ifPresent(u -> u.exigirIntervalo(momento, reglas.intervaloMinimoMarcacion()));
 
-        // 4b. Se alterna solo dentro del mismo día: si la última es de otro día, toca ENTRADA.
+        // La alternancia ENTRADA/SALIDA se reinicia cada día.
         LocalDate hoy = reglas.diaDe(momento);
         TipoMarcacion ultimaDeHoy = ultima
                 .filter(u -> reglas.diaDe(u.fechaHora()).equals(hoy))
@@ -90,7 +81,7 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
                 .orElse(null);
         TipoMarcacion tipo = TipoMarcacion.siguienteDespuesDe(ultimaDeHoy);
 
-        // 5. Guardar todo. La validación también cuenta como latido de la tablet.
+        // La validación también cuenta como latido.
         tokens.guardar(token);
         marcaciones.guardar(new Marcacion(null, empleado.id(), equipo.id(), tipo,
                 momento, solicitud.ipEquipo(), solicitud.foto()));

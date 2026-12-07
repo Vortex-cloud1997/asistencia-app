@@ -9,10 +9,6 @@ public interface TokenRepositorio {
 
     void guardar(TokenQr token);
 
-    /**
-     * Obtiene el token para gastarlo. Bloquea su fila hasta que termine la
-     * transacción actual: otra solicitud con el mismo token espera y luego lo ve usado.
-     * Debe llamarse dentro de una transacción.
-     */
+    /** Bloquea la fila del token hasta el fin de la transacción: un uso concurrente lo verá usado. */
     Optional<TokenQr> porValorParaUsar(UUID valor);
 }

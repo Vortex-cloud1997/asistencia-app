@@ -3,10 +3,7 @@ package com.asistencia.dominio.modelo;
 import java.time.Duration;
 import java.time.Instant;
 
-/**
- * Tablet o laptop fija en la entrada. Su latido le dice al servidor
- * cuál es hoy la IP pública de la empresa.
- */
+/** Equipo de la entrada. Su latido indica la IP pública actual de la empresa. */
 public class Equipo {
 
     private final Long id;
@@ -28,7 +25,7 @@ public class Equipo {
         this.ultimoLatido = ahora;
     }
 
-    /** ¿El último latido llegó dentro de la ventana? (por ejemplo, los últimos 3 minutos). */
+    /** ¿El último latido llegó dentro de la ventana? */
     public boolean tieneLatidoReciente(Instant ahora, Duration ventana) {
         return ultimoLatido != null && !ultimoLatido.isBefore(ahora.minus(ventana));
     }

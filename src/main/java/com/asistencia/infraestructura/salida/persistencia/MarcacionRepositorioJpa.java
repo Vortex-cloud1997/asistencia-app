@@ -29,7 +29,7 @@ public class MarcacionRepositorioJpa implements MarcacionRepositorio, PanacheRep
 
     @Override
     public Optional<UltimaMarcacion> ultimaDe(Long empleadoId) {
-        // Solo tipo y hora (sin la foto). Usa el índice ix_marcacion_empleado_fecha (migración V2).
+        // Sin la foto. Usa el índice ix_marcacion_empleado_fecha.
         return getEntityManager().createQuery(
                         "select new com.asistencia.dominio.modelo.UltimaMarcacion(m.tipo, m.fechaHora) "
                                 + "from MarcacionEntidad m where m.empleadoId = :empleadoId "
@@ -42,7 +42,7 @@ public class MarcacionRepositorioJpa implements MarcacionRepositorio, PanacheRep
 
     @Override
     public List<RegistroDelDia> registrosEntre(Instant desde, Instant hasta) {
-        // "join fetch" trae el empleado en la misma consulta: evita una consulta extra por fila (N+1)
+        // join fetch: evita N+1
         return find("from MarcacionEntidad m join fetch m.empleado "
                         + "where m.fechaHora >= ?1 and m.fechaHora < ?2 order by m.fechaHora",
                 desde, hasta)

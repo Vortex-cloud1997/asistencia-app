@@ -11,8 +11,11 @@ public interface ConsultarDiaCasoDeUso {
 
     List<RegistroDelDia> consultar(LocalDate fecha);
 
-    /** Modelo de lectura: ya viene con el nombre, listo para mostrar. */
-    record RegistroDelDia(Long marcacionId, String nombre, String iniciales,
+    /**
+     * Modelo de lectura: ya viene con el nombre, listo para mostrar.
+     * Para agrupar por persona se usa empleadoId, nunca el nombre (puede haber homónimos).
+     */
+    record RegistroDelDia(Long marcacionId, Long empleadoId, String nombre, String iniciales,
                           TipoMarcacion tipo, Instant fechaHora) {
     }
 }

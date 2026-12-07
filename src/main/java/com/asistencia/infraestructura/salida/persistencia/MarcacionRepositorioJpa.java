@@ -47,7 +47,7 @@ public class MarcacionRepositorioJpa implements MarcacionRepositorio, PanacheRep
                         + "where m.fechaHora >= ?1 and m.fechaHora < ?2 order by m.fechaHora",
                 desde, hasta)
                 .list().stream()
-                .map(m -> new RegistroDelDia(m.id, m.empleado.nombre,
+                .map(m -> new RegistroDelDia(m.id, m.empleadoId, m.empleado.nombre,
                         EmpleadoRepositorioJpa.aDominio(m.empleado).iniciales(), m.tipo, m.fechaHora))
                 .toList();
     }

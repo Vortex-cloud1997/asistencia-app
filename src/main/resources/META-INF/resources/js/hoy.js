@@ -22,18 +22,22 @@ async function cargar() {
   }
 }
 
-/** De la lista de marcaciones a una fila por persona: primera entrada y última salida. */
+/**
+ * De la lista de marcaciones a una fila por persona: primera entrada y última salida.
+ * La clave es empleadoId, no el nombre: dos homónimos deben quedar en filas separadas.
+ */
 function resumir(registros) {
   const porPersona = new Map();
   for (const r of registros) {   // ya vienen ordenadas por hora
-    const fila = porPersona.get(r.nombre) ?? { nombre: r.nombre, iniciales: r.iniciales, entrada: null, salida: null };
+    const fila = porPersona.get(r.empleadoId)
+      ?? { empleadoId: r.empleadoId, nombre: r.nombre, iniciales: r.iniciales, entrada: null, salida: null };
     if (r.tipo === 'ENTRADA' && !fila.entrada) {
       fila.entrada = r.fechaHora;
     }
     if (r.tipo === 'SALIDA') {
       fila.salida = r.fechaHora;
     }
-    porPersona.set(r.nombre, fila);
+    porPersona.set(r.empleadoId, fila);
   }
   return [...porPersona.values()].map((fila) => ({ ...fila, atraso: minutosDeAtraso(fila.entrada) }));
 }

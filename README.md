@@ -237,7 +237,7 @@ Repetir el mismo token devuelve `TOKEN_YA_USADO`; esperar más de la vigencia, `
 curl -s localhost:8080/asistencia/api/hoy
 ```
 ```json
-[{"marcacionId":1,"nombre":"María Fernanda López","iniciales":"MF","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}]
+[{"marcacionId":1,"empleadoId":1,"nombre":"María Fernanda López","iniciales":"MF","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}]
 ```
 
 ## Datos de prueba

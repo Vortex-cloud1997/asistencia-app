@@ -8,7 +8,7 @@ import java.time.Duration;
 @ConfigMapping(prefix = "asistencia")
 public interface AsistenciaConfig {
 
-    @WithDefault("10s")
+    @WithDefault("15s")
     Duration vigenciaToken();
 
     @WithDefault("3m")

@@ -72,14 +72,19 @@ public class EquipoRecurso {
     @SecurityRequirement(name = ESQUEMA)
     @Operation(summary = "Validar un QR y registrar la marcación",
             description = "Gasta el token, compara la IP del celular (guardada en el token) con la de la tablet en ese instante "
-                    + "y registra ENTRADA o SALIDA según la última marcación del día. También cuenta como latido.")
+                    + "y registra ENTRADA o SALIDA según la última marcación del día. Rechaza si el empleado está "
+                    + "desactivado o marcó hace menos del intervalo mínimo. También cuenta como latido.")
     @APIResponse(responseCode = "200", description = "Marcación registrada",
             content = @Content(schema = @Schema(implementation = ResultadoMarcacion.class)))
+    @APIResponse(responseCode = "400", description = "Falta el token o la foto no es base64 válido",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     @APIResponse(responseCode = "401", description = "Llave de equipo no válida",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     @APIResponse(responseCode = "403", description = "El celular y la tablet no están en la misma red, o el empleado está desactivado",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     @APIResponse(responseCode = "409", description = "El empleado acaba de marcar: aún no pasa el intervalo mínimo",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    @APIResponse(responseCode = "413", description = "La foto supera 200 KB",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     @APIResponse(responseCode = "422", description = "Token inexistente, vencido o ya usado",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))

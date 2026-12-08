@@ -1,11 +1,14 @@
 package com.asistencia.infraestructura.entrada.rest;
 
 import com.asistencia.aplicacion.puerto.entrada.CerrarSesionCasoDeUso;
+import com.asistencia.aplicacion.puerto.entrada.CompanyBrandingUseCase.CompanyBranding;
+import com.asistencia.aplicacion.puerto.entrada.CurrentSessionUseCase;
+import com.asistencia.aplicacion.puerto.entrada.CurrentSessionUseCase.SessionProfile;
 import com.asistencia.aplicacion.puerto.entrada.IniciarSesionCasoDeUso;
 import com.asistencia.aplicacion.puerto.entrada.IniciarSesionCasoDeUso.SesionIniciada;
-import com.asistencia.dominio.modelo.Empleado;
 import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.CookieParam;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.Context;
@@ -17,6 +20,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
@@ -32,12 +36,14 @@ public class SesionRecurso {
 
     private final IniciarSesionCasoDeUso iniciarSesion;
     private final CerrarSesionCasoDeUso cerrarSesion;
+    private final CurrentSessionUseCase sesionActual;
     private final CookieDeSesion cookie;
 
     public SesionRecurso(IniciarSesionCasoDeUso iniciarSesion, CerrarSesionCasoDeUso cerrarSesion,
-                         CookieDeSesion cookie) {
+                         CurrentSessionUseCase sesionActual, CookieDeSesion cookie) {
         this.iniciarSesion = iniciarSesion;
         this.cerrarSesion = cerrarSesion;
+        this.sesionActual = sesionActual;
         this.cookie = cookie;
     }
 
@@ -48,13 +54,19 @@ public class SesionRecurso {
             @Schema(description = "PIN de 4 dígitos", example = "1234") String pin) {
     }
 
-    /** El frontend guarda el perfil para mostrarlo; la sesión va en la cookie. */
+    /** No se guarda en el dispositivo: se pide al servidor con GET /api/yo. */
     @Schema(name = "Perfil", description = "Datos para mostrar en la credencial del empleado")
     public record Perfil(
             @Schema(example = "María Fernanda López") String nombre,
             @Schema(example = "MF") String iniciales,
             @Schema(example = "Asistente contable") String cargo,
-            @Schema(example = "0142") String codigo) {
+            @Schema(example = "0142") String codigo,
+            CompanyBranding empresa) {
+
+        static Perfil de(SessionProfile perfil) {
+            return new Perfil(perfil.empleado().nombre(), perfil.empleado().iniciales(), perfil.empleado().cargo(),
+                    perfil.empleado().codigo(), perfil.empresa());
+        }
     }
 
     @POST
@@ -72,10 +84,23 @@ public class SesionRecurso {
     public Response login(LoginPeticion peticion, @Context HttpServerRequest request) {
         SesionIniciada sesion = iniciarSesion.iniciar(peticion.empresa(), peticion.codigo(), peticion.pin(),
                 IpCliente.de(request));
-        Empleado empleado = sesion.empleado();
-        return Response.ok(new Perfil(empleado.nombre(), empleado.iniciales(), empleado.cargo(), empleado.codigo()))
+        return Response.ok(Perfil.de(sesionActual.current(sesion.tokenSesion())))
                 .cookie(cookie.crear(sesion.tokenSesion()))
                 .build();
+    }
+
+    @GET
+    @Path("/yo")
+    @SecurityRequirement(name = ESQUEMA)
+    @Operation(summary = "Perfil de la sesión actual",
+            description = "Perfil del empleado y la identidad de su empresa, según la sesión del servidor. "
+                    + "No renueva la sesión.")
+    @APIResponse(responseCode = "200", description = "Sesión vigente",
+            content = @Content(schema = @Schema(implementation = Perfil.class)))
+    @APIResponse(responseCode = "401", description = "Sin sesión, o sesión vencida, reemplazada o revocada",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    public Perfil yo(@Parameter(hidden = true) @CookieParam(CookieDeSesion.NOMBRE) String sesion) {
+        return Perfil.de(sesionActual.current(sesion));
     }
 
     @POST

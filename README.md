@@ -131,6 +131,8 @@ Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `
 | Propiedad | Variable de entorno | Valor | Para qué |
 |---|---|---|---|
 | `asistencia.vigencia-token` | `ASISTENCIA_VIGENCIA_TOKEN` | `15s` | Cuánto vive un QR. Debe superar la renovación del celular (8 s) con margen |
+| `asistencia.renovacion-qr` | `ASISTENCIA_RENOVACION_QR` | `8s` | Cada cuánto el celular pide un QR nuevo. La app no arranca si la vigencia no la supera en ≥ 5 s |
+| `asistencia.renovacion-fuera-de-red` | `ASISTENCIA_RENOVACION_FUERA_DE_RED` | `5s` | Cada cuánto revisa de nuevo fuera de la red |
 | `asistencia.intervalo-minimo-marcacion` | `ASISTENCIA_INTERVALO_MINIMO_MARCACION` | `60s` | Tiempo mínimo entre dos marcaciones del mismo empleado |
 | `asistencia.ventana-latido` | `ASISTENCIA_VENTANA_LATIDO` | `3m` | Hasta cuándo un latido cuenta como reciente |
 | `asistencia.zona-horaria` | `ASISTENCIA_ZONA_HORARIA` | `America/Guayaquil` | Dónde empieza y termina "hoy" |
@@ -150,7 +152,10 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 
 | Método y ruta | Quién | Autenticación | Respuesta |
 |---|---|---|---|
-| `POST /api/login` | Celular | — | `200` perfil + cookie · `401` |
+| `GET /api/empresas/{code}` | Celular | — (pública) | `200` nombre, logo y color · `404` |
+| `POST /api/login` | Celular | — | `200` perfil + empresa + cookie · `401` · `429` |
+| `GET /api/yo` | Celular | Cookie `sesion` | `200` perfil + empresa (no renueva la sesión) · `401` |
+| `GET /api/version` | Soporte | — | `200` versión desplegada (SHA corto) |
 | `POST /api/salir` | Celular | — | `204` |
 | `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
@@ -303,6 +308,17 @@ Pendiente antes de producción:
 - [ ] Cambiar la llave demo de la tablet y quitar `db/demo` de `quarkus.flyway.locations`.
 - [ ] Aviso a los empleados sobre la foto y tiempo de retención.
 - [ ] Panel para dar de alta empleados y tablets.
+
+## App del empleado (MarcaQR)
+
+- **Identidad:** se instala como *MarcaQR* (`manifest.json`, iconos en `img/pwa/`, maskable con el símbolo dentro de la zona segura). Dentro muestra el nombre, logo y color de la empresa (`GET /api/empresas/{code}`).
+- **Empresa:** sale del enlace (`?empresa=…`) o de la última usada; nunca se elige otra. Si llega el enlace de otra empresa con una sesión abierta, se mantiene la sesión y se avisa.
+- **Datos personales:** no se guardan en el dispositivo; el perfil se pide a `GET /api/yo` en cada apertura.
+- **Estados:** al abrir o volver a primer plano muestra «Actualizando tu credencial…» hasta validar con el servidor. Sin conexión: ni QR ni datos personales, con reintentos espaciados (5, 10, 20, 30 s). En segundo plano no pide tokens ni deja un QR en pantalla.
+- **QR:** el servidor indica cuándo renovarlo (`renovarEnSegundos`); si el siguiente no llega a tiempo, se oculta.
+- **Salir sin conexión:** borra lo local de inmediato y completa el cierre en el servidor al recuperar conexión, antes de restaurar el acceso.
+- **Caché HTTP:** API `no-store`; páginas, JS, CSS, imágenes y manifest `no-cache` (se revalidan).
+- **Versión:** al pie del ingreso (`v·SHA`), para soporte.
 
 ## Soporte
 

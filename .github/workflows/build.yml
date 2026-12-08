@@ -24,8 +24,9 @@ jobs:
           cache: maven
 
       # verify corre las pruebas cuando existan; hoy solo compila y empaqueta (target/quarkus-app)
+      # La versión de la app es el SHA corto: se muestra en la pantalla de ingreso para soporte
       - name: Compilar y empaquetar
-        run: ./mvnw -B verify
+        run: ./mvnw -B verify -Dquarkus.application.version=${GITHUB_SHA::7}
 
       - uses: docker/login-action@v4
         with:

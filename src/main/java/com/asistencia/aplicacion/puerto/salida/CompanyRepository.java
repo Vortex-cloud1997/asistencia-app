@@ -8,5 +8,7 @@ public interface CompanyRepository {
 
     Optional<Company> byCode(String code);
 
+    Optional<Company> byId(Long id);
+
     long countActive();
 }

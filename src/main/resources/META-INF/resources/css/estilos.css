@@ -320,3 +320,42 @@
     clip: rect(0 0 0 0); white-space: nowrap;
   }
 }
+
+/* App del empleado (MarcaQR): el acento puede venir de la empresa; solo afecta a esta pantalla */
+@layer pantallas {
+  .celular {
+    --acento-hover: color-mix(in srgb, var(--acento) 82%, black);
+    --acento-suave: color-mix(in srgb, var(--acento) 14%, white);
+  }
+  .marca-logo { width: 40px; height: 40px; border-radius: 12px; object-fit: contain; flex: none; }
+  .marca-logo--grande { width: 72px; height: 72px; border-radius: 18px; }
+  #vista-cargando, #vista-sin-conexion, #vista-sin-empresa {
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  .estado__titulo { font-family: var(--letra-titulo); font-size: 24px; }
+  .estado__texto { color: var(--texto-2); max-width: 30ch; }
+  .estado__nota { font-size: 13px; }
+  .version { text-align: center; font-size: 11px; }
+}
+
+/* Alerta que pide una acción: más visible que un aviso, sin ser un error */
+@layer componentes {
+  .alerta {
+    display: flex;
+    gap: 12px;
+    padding: 16px;
+    border-radius: var(--radio);
+    border: 1px solid;
+    border-left-width: 6px;
+  }
+  .alerta--advertencia { background: var(--aviso-fondo); color: var(--aviso-texto); border-color: var(--aviso); }
+  .alerta__icono { width: 24px; height: 24px; flex: none; color: var(--aviso); }
+  .alerta__cuerpo { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .alerta__titulo { font-size: 15px; }
+  .alerta__texto { font-size: 14px; }
+  .boton--advertencia { min-height: 40px; margin-top: 4px; background: var(--aviso); color: #fff; }
+  .boton--advertencia:hover { background: color-mix(in srgb, var(--aviso) 85%, black); }
+}
+

@@ -27,14 +27,31 @@ public interface AsistenciaConfig {
 
     Sesion sesion();
 
+    Login login();
+
+    interface Login {
+
+        /** Intentos fallidos permitidos por empresa + código dentro de la ventana. */
+        @WithDefault("5")
+        int maxFallosCuenta();
+
+        /** Intentos fallidos permitidos por IP dentro de la ventana. */
+        @WithDefault("20")
+        int maxFallosIp();
+
+        @WithDefault("15m")
+        Duration ventana();
+    }
+
     interface Sesion {
 
-        /** Duración de la sesión en el celular. */
-        @WithDefault("720h")
-        Duration duracion();
+        /** La sesión vence tras este tiempo sin actividad válida (15 días). */
+        @WithDefault("360h")
+        Duration inactividad();
 
-        /** Sin valor por defecto: si falta, la aplicación no arranca. */
-        String secreto();
+        /** La actividad se registra en la base como mucho una vez por este periodo. */
+        @WithDefault("1h")
+        Duration renovarCada();
 
         /** true = la cookie solo viaja por HTTPS. En desarrollo (http://localhost) va en false. */
         @WithDefault("true")

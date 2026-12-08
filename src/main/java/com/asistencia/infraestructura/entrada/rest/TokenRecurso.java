@@ -6,9 +6,7 @@ import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
-import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -23,31 +21,31 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 public class TokenRecurso {
 
     private final GenerarTokenCasoDeUso generarToken;
-    private final Sesiones sesiones;
+    private final CookieDeSesion cookie;
 
-    public TokenRecurso(GenerarTokenCasoDeUso generarToken, Sesiones sesiones) {
+    public TokenRecurso(GenerarTokenCasoDeUso generarToken, CookieDeSesion cookie) {
         this.generarToken = generarToken;
-        this.sesiones = sesiones;
+        this.cookie = cookie;
     }
 
-    /** El celular lo llama cada pocos segundos; cada llamada también revisa la red. */
+    /** El celular lo llama cada pocos segundos; cada llamada también revisa la red y renueva la sesión. */
     @POST
     @SecurityRequirement(name = SesionRecurso.ESQUEMA)
     @Operation(summary = "Pedir un token de un solo uso",
             description = "Emite un token de vida corta (`asistencia.vigencia-token`) y guarda la IP de origen. También informa el estado de la red: "
                     + "`EN_RED` (coincide con el último latido de la tablet), `FUERA_DE_RED` (no coincide: no se emite token) "
-                    + "o `SIN_REFERENCIA` (no hay latido reciente: se emite igual y decide la validación).")
+                    + "o `SIN_REFERENCIA` (no hay latido reciente: se emite igual y decide la validación). "
+                    + "Cuenta como actividad de la sesión.")
     @APIResponse(responseCode = "200", description = "Token emitido (o estado FUERA_DE_RED sin token)",
             content = @Content(schema = @Schema(implementation = TokenEmitido.class)))
-    @APIResponse(responseCode = "401", description = "Sin sesión o sesión vencida",
+    @APIResponse(responseCode = "401", description = "Sin sesión, o sesión vencida, reemplazada o revocada",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
-    @APIResponse(responseCode = "403", description = "El empleado está desactivado (la sesión sigue abierta pero ya no sirve)",
+    @APIResponse(responseCode = "403", description = "El empleado está desactivado",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
-    public TokenEmitido generar(@Parameter(hidden = true) @CookieParam(Sesiones.COOKIE) String sesion,
-                                @Context HttpServerRequest request) {
-        Long empleadoId = sesiones.leer(sesion).orElseThrow(() -> new WebApplicationException(
-                Response.status(401).type(MediaType.APPLICATION_JSON)
-                        .entity(new ErrorApi("SESION_INVALIDA", "Vuelve a iniciar sesión.")).build()));
-        return generarToken.generar(empleadoId, IpCliente.de(request));
+    public Response generar(@Parameter(hidden = true) @CookieParam(CookieDeSesion.NOMBRE) String sesion,
+                            @Context HttpServerRequest request) {
+        TokenEmitido token = generarToken.generar(sesion, IpCliente.de(request));
+        // Se reenvía la cookie para que su vencimiento acompañe a la actividad de la sesión.
+        return Response.ok(token).cookie(cookie.crear(sesion)).build();
     }
 }

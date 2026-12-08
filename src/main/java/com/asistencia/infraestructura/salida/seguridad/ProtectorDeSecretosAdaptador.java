@@ -6,11 +6,15 @@ import org.mindrot.jbcrypt.BCrypt;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 @ApplicationScoped
 public class ProtectorDeSecretosAdaptador implements ProtectorDeSecretos {
+
+    private static final SecureRandom ALEATORIO = new SecureRandom();
 
     @Override
     public boolean pinCoincide(String pin, String pinHash) {
@@ -33,5 +37,12 @@ public class ProtectorDeSecretosAdaptador implements ProtectorDeSecretos {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("La JVM siempre trae SHA-256", e);
         }
+    }
+
+    @Override
+    public String nuevoSecretoAleatorio() {
+        byte[] bytes = new byte[32];
+        ALEATORIO.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }

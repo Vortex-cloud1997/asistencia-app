@@ -15,6 +15,14 @@ public class AsistenciaExceptionMapper implements ExceptionMapper<AsistenciaExce
         int estado;
         String mensaje;
         switch (e.motivo()) {
+            case DEMASIADOS_INTENTOS -> { estado = 429; mensaje = "Demasiados intentos. Espera unos minutos."; }
+            case SESION_INVALIDA -> { estado = 401; mensaje = "Vuelve a iniciar sesión."; }
+            case SESION_VENCIDA -> { estado = 401; mensaje = "Tu sesión venció por inactividad. Vuelve a ingresar."; }
+            case SESION_REEMPLAZADA -> { estado = 401;
+                mensaje = "Ingresaste desde otro dispositivo. Vuelve a ingresar para usar este."; }
+            case SESION_REVOCADA -> { estado = 401; mensaje = "Tu sesión fue cerrada. Vuelve a ingresar."; }
+            case TOKEN_DE_SESION_CERRADA -> { estado = 422;
+                mensaje = "Este código es de una sesión cerrada. Abre la app de nuevo."; }
             case CREDENCIALES_INVALIDAS -> { estado = 401; mensaje = "Código o PIN incorrectos."; }
             case EQUIPO_NO_AUTORIZADO -> { estado = 401; mensaje = "Este equipo no está registrado."; }
             case FUERA_DE_RED -> { estado = 403; mensaje = "El celular y la tablet no están en la misma red."; }

@@ -12,3 +12,11 @@ WHERE c.code = 'beta' AND e.codigo = '0142'
 INSERT INTO equipo (company_id, nombre, huella_llave)
 SELECT id, 'Tablet beta', 'a78321394be5fec9d4cd3898df68e8b2c2ff87da09da774a47f32e5a5ca6314b'
 FROM company WHERE code = 'beta';
+
+-- Empleados 0901..0910 de demo, uno por prueba de sesión (PIN 1234)
+INSERT INTO empleado (company_id, codigo, nombre, cargo, pin_hash, activo)
+SELECT c.id, '09' || lpad(g::text, 2, '0'), 'Prueba ' || g, 'Pruebas', e.pin_hash, true
+FROM company c
+JOIN empleado e ON e.company_id = c.id AND e.codigo = '0142'
+CROSS JOIN generate_series(1, 10) AS g
+WHERE c.code = 'demo';

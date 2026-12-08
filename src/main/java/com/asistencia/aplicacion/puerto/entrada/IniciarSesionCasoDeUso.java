@@ -4,5 +4,9 @@ import com.asistencia.dominio.modelo.Empleado;
 
 public interface IniciarSesionCasoDeUso {
 
-    Empleado iniciar(String empresa, String codigo, String pin);
+    SesionIniciada iniciar(String empresa, String codigo, String pin, String ip);
+
+    /** {@code tokenSesion} va en la cookie; en la base solo queda su hash. */
+    record SesionIniciada(Empleado empleado, String tokenSesion) {
+    }
 }

@@ -15,5 +15,5 @@ public interface MarcacionRepositorio {
     /** Última marcación del empleado, de cualquier día. */
     Optional<UltimaMarcacion> ultimaDe(Long empleadoId);
 
-    List<RegistroDelDia> registrosEntre(Instant desde, Instant hasta);
+    List<RegistroDelDia> registrosEntre(Long companyId, Instant desde, Instant hasta);
 }

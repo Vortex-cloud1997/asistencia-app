@@ -57,6 +57,7 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
 
         TokenQr token = tokens.porValorParaUsar(solicitud.token())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
+        token.exigirEmpresa(equipo.companyId());
         token.usar(ahora);
 
         if (reglas.validarRed() && !PoliticaDeRed.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
@@ -83,7 +84,7 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
 
         // La validación también cuenta como latido.
         tokens.guardar(token);
-        marcaciones.guardar(new Marcacion(null, empleado.id(), equipo.id(), tipo,
+        marcaciones.guardar(new Marcacion(null, equipo.companyId(), empleado.id(), equipo.id(), tipo,
                 momento, solicitud.ipEquipo(), solicitud.foto()));
         equipo.registrarLatido(solicitud.ipEquipo(), momento);
         equipos.guardar(equipo);

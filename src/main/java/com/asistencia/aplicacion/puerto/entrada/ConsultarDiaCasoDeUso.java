@@ -8,7 +8,7 @@ import java.util.List;
 
 public interface ConsultarDiaCasoDeUso {
 
-    List<RegistroDelDia> consultar(LocalDate fecha);
+    List<RegistroDelDia> consultar(String empresa, LocalDate fecha);
 
     /** Para agrupar por persona usar {@code empleadoId}: el nombre puede repetirse. */
     record RegistroDelDia(Long marcacionId, Long empleadoId, String nombre, String iniciales,

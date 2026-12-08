@@ -9,10 +9,15 @@ const REFRESCAR_HOY_MS = 30_000;
 const $ = (id) => document.getElementById(id);
 let resumenActual = [];
 
+const empresa = new URLSearchParams(location.search).get('empresa');
+
 async function cargar() {
   const fecha = $('fecha').value;
   try {
-    const registros = await api(`api/hoy?fecha=${fecha}`, { metodo: 'GET' });
+    if (!empresa) {
+      throw { mensaje: 'Falta la empresa en el enlace (por ejemplo, hoy.html?empresa=demo).' };
+    }
+    const registros = await api(`api/hoy?empresa=${encodeURIComponent(empresa)}&fecha=${fecha}`, { metodo: 'GET' });
     resumenActual = resumir(registros);
     pintar(resumenActual);
     $('error').hidden = true;

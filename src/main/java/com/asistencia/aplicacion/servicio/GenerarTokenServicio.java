@@ -7,6 +7,7 @@ import com.asistencia.aplicacion.puerto.salida.EquipoRepositorio;
 import com.asistencia.aplicacion.puerto.salida.TokenRepositorio;
 import com.asistencia.dominio.excepcion.AsistenciaException;
 import com.asistencia.dominio.excepcion.AsistenciaException.Motivo;
+import com.asistencia.dominio.modelo.Empleado;
 import com.asistencia.dominio.modelo.Equipo;
 import com.asistencia.dominio.modelo.PoliticaDeRed;
 import com.asistencia.dominio.modelo.TokenQr;
@@ -41,25 +42,26 @@ public class GenerarTokenServicio implements GenerarTokenCasoDeUso {
         Instant ahora = reloj.instant();
 
         // Sin bloqueo: se llama cada pocos segundos y no debe frenar las marcaciones.
-        empleados.porId(empleadoId)
-                .orElseThrow(() -> new AsistenciaException(Motivo.EMPLEADO_INACTIVO))
-                .exigirActivo();
+        Empleado empleado = empleados.porId(empleadoId)
+                .orElseThrow(() -> new AsistenciaException(Motivo.EMPLEADO_INACTIVO));
+        empleado.exigirActivo();
 
-        EstadoRed estado = estadoDeRed(ipOrigen, ahora);
+        EstadoRed estado = estadoDeRed(empleado.companyId(), ipOrigen, ahora);
 
         if (estado == EstadoRed.FUERA_DE_RED) {
             return new TokenEmitido(null, null, estado);
         }
-        TokenQr token = TokenQr.emitir(empleadoId, ipOrigen, ahora, reglas.vigenciaToken());
+        TokenQr token = TokenQr.emitir(empleadoId, empleado.companyId(), ipOrigen, ahora, reglas.vigenciaToken());
         tokens.guardar(token);
         return new TokenEmitido(token.valor(), token.expiraEn(), estado);
     }
 
-    private EstadoRed estadoDeRed(String ipOrigen, Instant ahora) {
+    /** Solo cuentan los equipos de la misma empresa. */
+    private EstadoRed estadoDeRed(Long companyId, String ipOrigen, Instant ahora) {
         if (!reglas.validarRed()) {
             return EstadoRed.EN_RED;   // modo demo
         }
-        List<Equipo> conLatido = equipos.conLatidoDesde(ahora.minus(reglas.ventanaLatido()));
+        List<Equipo> conLatido = equipos.conLatidoDesde(companyId, ahora.minus(reglas.ventanaLatido()));
         if (conLatido.isEmpty()) {
             return EstadoRed.SIN_REFERENCIA;
         }

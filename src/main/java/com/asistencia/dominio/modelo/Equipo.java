@@ -7,13 +7,15 @@ import java.time.Instant;
 public class Equipo {
 
     private final Long id;
+    private final Long companyId;
     private final String nombre;
     private final String huellaLlave;   // SHA-256 de la llave del equipo, nunca la llave
     private String ultimaIp;
     private Instant ultimoLatido;
 
-    public Equipo(Long id, String nombre, String huellaLlave, String ultimaIp, Instant ultimoLatido) {
+    public Equipo(Long id, Long companyId, String nombre, String huellaLlave, String ultimaIp, Instant ultimoLatido) {
         this.id = id;
+        this.companyId = companyId;
         this.nombre = nombre;
         this.huellaLlave = huellaLlave;
         this.ultimaIp = ultimaIp;
@@ -31,6 +33,7 @@ public class Equipo {
     }
 
     public Long id() { return id; }
+    public Long companyId() { return companyId; }
     public String nombre() { return nombre; }
     public String huellaLlave() { return huellaLlave; }
     public String ultimaIp() { return ultimaIp; }

@@ -3,7 +3,7 @@ package com.asistencia.dominio.modelo;
 import com.asistencia.dominio.excepcion.AsistenciaException;
 import com.asistencia.dominio.excepcion.AsistenciaException.Motivo;
 
-public record Empleado(Long id, String codigo, String nombre, String cargo, String pinHash, boolean activo) {
+public record Empleado(Long id, Long companyId, String codigo, String nombre, String cargo, String pinHash, boolean activo) {
 
     /** Una sesión válida no basta: el empleado debe seguir activo. */
     public void exigirActivo() {

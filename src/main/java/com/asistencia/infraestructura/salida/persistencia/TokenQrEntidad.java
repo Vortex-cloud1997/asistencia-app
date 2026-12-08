@@ -12,6 +12,9 @@ public class TokenQrEntidad {
     @Id
     public UUID valor;              // el valor del QR es la clave
 
+    @Column(name = "company_id", nullable = false)
+    public Long companyId;
+
     @Column(name = "empleado_id", nullable = false)
     public Long empleadoId;
 

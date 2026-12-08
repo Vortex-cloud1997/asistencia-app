@@ -12,8 +12,8 @@ import java.util.Optional;
 public class EmpleadoRepositorioJpa implements EmpleadoRepositorio, PanacheRepository<EmpleadoEntidad> {
 
     @Override
-    public Optional<Empleado> porCodigo(String codigo) {
-        return find("codigo", codigo).firstResultOptional().map(EmpleadoRepositorioJpa::aDominio);
+    public Optional<Empleado> porCodigo(Long companyId, String codigo) {
+        return find("companyId = ?1 and codigo = ?2", companyId, codigo).firstResultOptional().map(EmpleadoRepositorioJpa::aDominio);
     }
 
     @Override
@@ -28,6 +28,6 @@ public class EmpleadoRepositorioJpa implements EmpleadoRepositorio, PanacheRepos
     }
 
     static Empleado aDominio(EmpleadoEntidad e) {
-        return new Empleado(e.id, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo);
+        return new Empleado(e.id, e.companyId, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo);
     }
 }

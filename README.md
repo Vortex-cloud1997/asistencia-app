@@ -102,9 +102,9 @@ Decisiones de diseño:
 
 | Qué | Dónde |
 |---|---|
-| Credencial del empleado (celular) | <http://localhost:8080/asistencia/> |
+| Credencial del empleado (celular) | <http://localhost:8080/asistencia/?empresa=demo> |
 | Validador (tablet de la entrada) | <http://localhost:8080/asistencia/validador.html> |
-| Asistencia del día (supervisor) | <http://localhost:8080/asistencia/hoy.html> |
+| Asistencia del día (supervisor) | <http://localhost:8080/asistencia/hoy.html?empresa=demo> |
 | Salud | <http://localhost:8080/asistencia/q/health> |
 | Swagger UI | <http://localhost:8080/asistencia/q/swagger-ui> |
 | OpenAPI (YAML) | <http://localhost:8080/asistencia/q/openapi> |
@@ -122,7 +122,7 @@ ASISTENCIA_VALIDAR_RED=false ./mvnw quarkus:dev -Dquarkus.http.host=0.0.0.0
 
 - `ASISTENCIA_VALIDAR_RED=false` (modo demo): la Mac se ve como `127.0.0.1` y el celular como `192.168.x.x`; sin esto, toda validación daría `FUERA_DE_RED`.
 - `quarkus.http.host=0.0.0.0`: deja que otros equipos de la red lleguen a la Mac.
-- En el celular: `http://<IP-de-la-Mac>:8080/asistencia/`.
+- En el celular: `http://<IP-de-la-Mac>:8080/asistencia/?empresa=demo`.
 
 ## Configuración
 
@@ -154,7 +154,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
 | `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `400` · `401` · `403` · `409` · `413` · `422` |
-| `GET /api/hoy?fecha=AAAA-MM-DD` | Supervisor | ⚠️ Ninguna (prototipo) | `200` lista del día |
+| `GET /api/hoy?empresa=demo&fecha=AAAA-MM-DD` | Supervisor | ⚠️ Ninguna: solo con **una** empresa activa | `200` lista del día · `403` · `404` |
 
 Todos los errores tienen la misma forma:
 
@@ -164,10 +164,12 @@ Todos los errores tienen la misma forma:
 
 | `motivo` | HTTP | Cuándo |
 |---|---|---|
-| `CREDENCIALES_INVALIDAS` | 401 | Código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
+| `CREDENCIALES_INVALIDAS` | 401 | Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie alterada o vencida |
 | `EQUIPO_NO_AUTORIZADO` | 401 | Llave de tablet desconocida |
 | `FUERA_DE_RED` | 403 | El celular y la tablet no están en la misma red |
+| `SUPERVISOR_REQUERIDO` | 403 | `/api/hoy` con más de una empresa activa (falta la autenticación de supervisor) |
+| `EMPRESA_NO_ENCONTRADA` | 404 | `/api/hoy` con una empresa inexistente o inactiva |
 | `EMPLEADO_INACTIVO` | 403 | El empleado fue desactivado: no puede pedir códigos ni marcar, aunque su sesión siga abierta |
 | `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo (`asistencia.intervalo-minimo-marcacion`) |
 | `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
@@ -194,7 +196,7 @@ ASISTENCIA_VIGENCIA_TOKEN=2m ./mvnw quarkus:dev
 
 ```shell
 curl -i -c galleta.txt -H 'Content-Type: application/json' \
-  -d '{"codigo":"0142","pin":"1234"}' \
+  -d '{"empresa":"demo","codigo":"0142","pin":"1234"}' \
   localhost:8080/asistencia/api/login
 ```
 ```
@@ -240,7 +242,7 @@ Repetir el mismo token devuelve `TOKEN_YA_USADO`; esperar más de la vigencia, `
 **5. Marcaciones del día**
 
 ```shell
-curl -s localhost:8080/asistencia/api/hoy
+curl -s 'localhost:8080/asistencia/api/hoy?empresa=demo'
 ```
 ```json
 [{"marcacionId":1,"empleadoId":1,"nombre":"María Fernanda López","iniciales":"MF","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}]
@@ -248,7 +250,7 @@ curl -s localhost:8080/asistencia/api/hoy
 
 ## Datos de prueba
 
-Los carga la migración `db/demo/V1_1__datos_demo.sql`. Hoy `quarkus.flyway.locations` incluye `db/demo` en **todos** los perfiles (también en el lab); en la imagen de un cliente debe quedar solo `db/migration`.
+Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los empleados los carga `db/demo/V1_1__datos_demo.sql`. Hoy `quarkus.flyway.locations` incluye `db/demo` en **todos** los perfiles (también en el lab); en la imagen de un cliente debe quedar solo `db/migration`.
 
 | Código | Empleado | Cargo |
 |---|---|---|
@@ -261,6 +263,14 @@ Los carga la migración `db/demo/V1_1__datos_demo.sql`. Hoy `quarkus.flyway.loca
 
 - **PIN de todos:** `1234`
 - **Llave de la tablet:** `demo-llave-tablet-cambiar-en-produccion`
+
+## Pruebas
+
+```shell
+./mvnw test
+```
+
+`AislamientoEmpresasTest` comprueba con dos empresas (`demo` y `beta`, que repiten el código `0142`) que no se mezclan logins, tokens, tablets, referencia de red ni reportes, y que la base rechaza relaciones entre empresas. Requiere Docker o Podman (Dev Services).
 
 ## Seguridad
 
@@ -275,6 +285,7 @@ Lo que ya hace:
 - **Sesión en cookie firmada con HMAC-SHA256:** `HttpOnly`, `SameSite=Strict` y `Secure` fuera de dev. La firma se compara en tiempo constante.
 - **Mismo error** para código inexistente, PIN errado o empleado inactivo.
 - **La IP se lee de la conexión**, nunca de un dato del cuerpo de la petición.
+- **Aislamiento entre empresas:** cada empleado, tablet, token y marcación pertenece a una empresa; la base impide relaciones entre empresas (llaves foráneas compuestas) y el reporte abierto se bloquea si hay más de una empresa activa.
 
 Pendiente antes de producción:
 
@@ -290,8 +301,10 @@ Pendiente antes de producción:
 
 ```
 src/main/resources/db
-├── migration/          esquema (V1, V2…): va a todos los ambientes
-└── demo/               datos de prueba (V1.1): solo lab y desarrollo
+├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria…): va a todos los ambientes
+└── demo/               empresa demo y sus datos (V1.1, V3.1): solo lab y desarrollo
+
+src/test/resources/db/test   empresa "beta" para las pruebas de aislamiento (V4.1)
 
 src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el mismo Quarkus
 ├── index.html          credencial del empleado (login + Mi QR)

@@ -10,7 +10,10 @@ public class EmpleadoEntidad {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
 
-    @Column(nullable = false, unique = true, length = 10)
+    @Column(name = "company_id", nullable = false)
+    public Long companyId;
+
+    @Column(nullable = false, length = 10)   // único por empresa (V4)
     public String codigo;
 
     @Column(nullable = false, length = 120)

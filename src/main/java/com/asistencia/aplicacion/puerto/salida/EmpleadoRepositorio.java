@@ -6,7 +6,7 @@ import java.util.Optional;
 
 public interface EmpleadoRepositorio {
 
-    Optional<Empleado> porCodigo(String codigo);
+    Optional<Empleado> porCodigo(Long companyId, String codigo);
 
     /** Sin bloqueo. Para registrar marcaciones usar {@link #porIdParaMarcar}. */
     Optional<Empleado> porId(Long id);

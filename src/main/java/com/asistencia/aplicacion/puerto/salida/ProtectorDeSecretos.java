@@ -10,4 +10,7 @@ public interface ProtectorDeSecretos {
      * Es aceptable porque la llave es larga y aleatoria (no aplicaría a un PIN).
      */
     String huellaDeLlave(String llave);
+
+    /** Valor aleatorio impredecible (256 bits), apto para una cookie de sesión. */
+    String nuevoSecretoAleatorio();
 }

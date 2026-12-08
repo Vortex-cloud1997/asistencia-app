@@ -18,6 +18,9 @@ public class TokenQrEntidad {
     @Column(name = "empleado_id", nullable = false)
     public Long empleadoId;
 
+    @Column(name = "session_id", nullable = false)
+    public Long sessionId;
+
     /** Solo lectura: se escribe por {@code empleadoId} para no depender del proxy perezoso. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "empleado_id", insertable = false, updatable = false)

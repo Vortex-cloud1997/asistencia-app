@@ -1,8 +1,10 @@
 package com.asistencia.aplicacion.servicio;
 
 import com.asistencia.aplicacion.ReglasAsistencia;
+import com.asistencia.aplicacion.ReglasSesion;
 import com.asistencia.aplicacion.puerto.entrada.ValidarMarcacionCasoDeUso;
 import com.asistencia.aplicacion.puerto.salida.EmpleadoRepositorio;
+import com.asistencia.aplicacion.puerto.salida.EmployeeSessionRepository;
 import com.asistencia.aplicacion.puerto.salida.EquipoRepositorio;
 import com.asistencia.aplicacion.puerto.salida.MarcacionRepositorio;
 import com.asistencia.aplicacion.puerto.salida.ProtectorDeSecretos;
@@ -33,17 +35,22 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
     private final MarcacionRepositorio marcaciones;
     private final ProtectorDeSecretos secretos;
     private final ReglasAsistencia reglas;
+    private final EmployeeSessionRepository sesiones;
+    private final ReglasSesion reglasSesion;
     private final Clock reloj;
 
     public ValidarMarcacionServicio(TokenRepositorio tokens, EquipoRepositorio equipos,
                                     EmpleadoRepositorio empleados, MarcacionRepositorio marcaciones,
-                                    ProtectorDeSecretos secretos, ReglasAsistencia reglas, Clock reloj) {
+                                    ProtectorDeSecretos secretos, ReglasAsistencia reglas,
+                                    EmployeeSessionRepository sesiones, ReglasSesion reglasSesion, Clock reloj) {
         this.tokens = tokens;
         this.equipos = equipos;
         this.empleados = empleados;
         this.marcaciones = marcaciones;
         this.secretos = secretos;
         this.reglas = reglas;
+        this.sesiones = sesiones;
+        this.reglasSesion = reglasSesion;
         this.reloj = reloj;
     }
 
@@ -68,6 +75,13 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
         Empleado empleado = empleados.porIdParaMarcar(token.empleadoId())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));
         empleado.exigirActivo();
+        // Un QR de una sesión cerrada, reemplazada o vencida ya no sirve.
+        boolean sesionVigente = sesiones.byId(token.sessionId())
+                .map(sesion -> sesion.isUsable(ahora, reglasSesion.inactividad()))
+                .orElse(false);
+        if (!sesionVigente) {
+            throw new AsistenciaException(Motivo.TOKEN_DE_SESION_CERRADA);
+        }
         // Después del bloqueo, para que la hora respete el orden de procesamiento.
         Instant momento = reloj.instant();
         Optional<UltimaMarcacion> ultima = marcaciones.ultimaDe(empleado.id());

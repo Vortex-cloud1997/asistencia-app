@@ -1,16 +1,21 @@
 package com.asistencia.infraestructura.entrada.rest;
 
+import com.asistencia.aplicacion.puerto.entrada.CerrarSesionCasoDeUso;
 import com.asistencia.aplicacion.puerto.entrada.IniciarSesionCasoDeUso;
+import com.asistencia.aplicacion.puerto.entrada.IniciarSesionCasoDeUso.SesionIniciada;
 import com.asistencia.dominio.modelo.Empleado;
+import io.vertx.core.http.HttpServerRequest;
+import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
-import jakarta.ws.rs.core.NewCookie;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeIn;
 import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeType;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
@@ -18,18 +23,22 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 @Path("/api")
 @Tag(name = "Sesión", description = "Ingreso del empleado desde su celular")
 @SecurityScheme(securitySchemeName = SesionRecurso.ESQUEMA, type = SecuritySchemeType.APIKEY,
-        in = SecuritySchemeIn.COOKIE, apiKeyName = Sesiones.COOKIE,
-        description = "Cookie `sesion` firmada (HMAC-SHA256). La deja `POST /api/login`; en Swagger se envía sola después de hacer login.")
+        in = SecuritySchemeIn.COOKIE, apiKeyName = CookieDeSesion.NOMBRE,
+        description = "Cookie `sesion` con un valor aleatorio; la sesión vive en el servidor. La deja `POST /api/login`; "
+                + "en Swagger se envía sola después de hacer login.")
 public class SesionRecurso {
 
     static final String ESQUEMA = "sesionEmpleado";
 
     private final IniciarSesionCasoDeUso iniciarSesion;
-    private final Sesiones sesiones;
+    private final CerrarSesionCasoDeUso cerrarSesion;
+    private final CookieDeSesion cookie;
 
-    public SesionRecurso(IniciarSesionCasoDeUso iniciarSesion, Sesiones sesiones) {
+    public SesionRecurso(IniciarSesionCasoDeUso iniciarSesion, CerrarSesionCasoDeUso cerrarSesion,
+                         CookieDeSesion cookie) {
         this.iniciarSesion = iniciarSesion;
-        this.sesiones = sesiones;
+        this.cerrarSesion = cerrarSesion;
+        this.cookie = cookie;
     }
 
     @Schema(name = "LoginPeticion")
@@ -52,34 +61,29 @@ public class SesionRecurso {
     @Path("/login")
     @Operation(summary = "Iniciar sesión",
             description = "Valida código y PIN dentro de la empresa indicada. Responde el perfil y deja la cookie `sesion` (HttpOnly, SameSite=Strict). "
-                    + "No revisa la red: se puede ingresar desde cualquier lado.")
+                    + "No revisa la red: se puede ingresar desde cualquier lado. Un ingreso válido cierra la sesión anterior "
+                    + "del empleado (una sola sesión activa).")
     @APIResponse(responseCode = "200", description = "Sesión iniciada",
             content = @Content(schema = @Schema(implementation = Perfil.class)))
     @APIResponse(responseCode = "401", description = "Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito)",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
-    public Response login(LoginPeticion peticion) {
-        Empleado empleado = iniciarSesion.iniciar(peticion.empresa(), peticion.codigo(), peticion.pin());
+    @APIResponse(responseCode = "429", description = "Demasiados intentos fallidos",
+            content = @Content(schema = @Schema(implementation = ErrorApi.class)))
+    public Response login(LoginPeticion peticion, @Context HttpServerRequest request) {
+        SesionIniciada sesion = iniciarSesion.iniciar(peticion.empresa(), peticion.codigo(), peticion.pin(),
+                IpCliente.de(request));
+        Empleado empleado = sesion.empleado();
         return Response.ok(new Perfil(empleado.nombre(), empleado.iniciales(), empleado.cargo(), empleado.codigo()))
-                .cookie(cookie(sesiones.crear(empleado.id()), (int) sesiones.segundosDeVida()))
+                .cookie(cookie.crear(sesion.tokenSesion()))
                 .build();
     }
 
     @POST
     @Path("/salir")
-    @Operation(summary = "Cerrar sesión", description = "Borra la cookie `sesion` del navegador.")
+    @Operation(summary = "Cerrar sesión", description = "Revoca la sesión en el servidor y borra la cookie `sesion`.")
     @APIResponse(responseCode = "204", description = "Sesión cerrada")
-    public Response salir() {
-        return Response.noContent().cookie(cookie("", 0)).build();   // maxAge 0 = el navegador la borra
-    }
-
-    private NewCookie cookie(String valor, int maxAge) {
-        return new NewCookie.Builder(Sesiones.COOKIE)
-                .value(valor)
-                .path("/")
-                .httpOnly(true)                       // el JavaScript de la página no la puede leer
-                .secure(sesiones.cookieSegura())      // solo por HTTPS (salvo en dev)
-                .sameSite(NewCookie.SameSite.STRICT)  // mitiga CSRF
-                .maxAge(maxAge)
-                .build();
+    public Response salir(@Parameter(hidden = true) @CookieParam(CookieDeSesion.NOMBRE) String sesion) {
+        cerrarSesion.cerrar(sesion);
+        return Response.noContent().cookie(cookie.borrar()).build();
     }
 }

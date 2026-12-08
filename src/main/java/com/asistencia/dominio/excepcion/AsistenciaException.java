@@ -7,6 +7,12 @@ public class AsistenciaException extends RuntimeException {
 
     public enum Motivo {
         CREDENCIALES_INVALIDAS,
+        DEMASIADOS_INTENTOS,
+        SESION_INVALIDA,
+        SESION_VENCIDA,
+        SESION_REEMPLAZADA,
+        SESION_REVOCADA,
+        TOKEN_DE_SESION_CERRADA,
         TOKEN_NO_EXISTE,
         TOKEN_VENCIDO,
         TOKEN_YA_USADO,

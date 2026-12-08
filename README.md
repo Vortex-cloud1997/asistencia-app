@@ -135,13 +135,14 @@ Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `
 | `asistencia.ventana-latido` | `ASISTENCIA_VENTANA_LATIDO` | `3m` | Hasta cuándo un latido cuenta como reciente |
 | `asistencia.zona-horaria` | `ASISTENCIA_ZONA_HORARIA` | `America/Guayaquil` | Dónde empieza y termina "hoy" |
 | `asistencia.validar-red` | `ASISTENCIA_VALIDAR_RED` | `true` | `false` = **modo demo**: no compara IPs |
-| `asistencia.sesion.secreto` | `ASISTENCIA_SESION_SECRETO` | *(sin defecto)* | Firma de las cookies. **Obligatorio fuera de dev** |
-| `asistencia.sesion.duracion` | `ASISTENCIA_SESION_DURACION` | `720h` | Vida de la sesión en el celular |
+| `asistencia.sesion.inactividad` | `ASISTENCIA_SESION_INACTIVIDAD` | `360h` (15 días) | La sesión vence tras este tiempo sin actividad |
+| `asistencia.sesion.renovar-cada` | `ASISTENCIA_SESION_RENOVAR_CADA` | `1h` | Cada cuánto se registra la actividad en la base |
+| `asistencia.login.max-fallos-cuenta` | `ASISTENCIA_LOGIN_MAX_FALLOS_CUENTA` | `5` | Intentos fallidos por empresa + código en la ventana |
+| `asistencia.login.max-fallos-ip` | `ASISTENCIA_LOGIN_MAX_FALLOS_IP` | `20` | Intentos fallidos por IP en la ventana |
+| `asistencia.login.ventana` | `ASISTENCIA_LOGIN_VENTANA` | `15m` | Ventana del límite de intentos |
 | `asistencia.sesion.cookie-segura` | `ASISTENCIA_SESION_COOKIE_SEGURA` | `true` | Cookie solo por HTTPS (`false` en dev) |
 | `quarkus.http.root-path` | `QUARKUS_HTTP_ROOT_PATH` | `/asistencia` | Prefijo de todas las rutas |
 | `quarkus.flyway.locations` | — (se fija al compilar) | `db/migration,db/demo` | Migraciones a aplicar. **Para un cliente: solo `db/migration`** |
-
-> El secreto de sesión no tiene valor por defecto a propósito: si falta en producción, la app no arranca. Es preferible a firmar con un secreto conocido.
 
 ## API
 
@@ -165,7 +166,12 @@ Todos los errores tienen la misma forma:
 | `motivo` | HTTP | Cuándo |
 |---|---|---|
 | `CREDENCIALES_INVALIDAS` | 401 | Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
-| `SESION_INVALIDA` | 401 | Sin cookie, cookie alterada o vencida |
+| `SESION_INVALIDA` | 401 | Sin cookie o cookie desconocida |
+| `SESION_VENCIDA` | 401 | 15 días sin actividad: hay que ingresar de nuevo |
+| `SESION_REEMPLAZADA` | 401 | El empleado ingresó desde otro dispositivo (una sola sesión activa) |
+| `SESION_REVOCADA` | 401 | Cerró sesión o la revocó soporte |
+| `DEMASIADOS_INTENTOS` | 429 | Superó el límite de intentos fallidos de ingreso |
+| `TOKEN_DE_SESION_CERRADA` | 422 | El QR se pidió con una sesión que ya no está vigente |
 | `EQUIPO_NO_AUTORIZADO` | 401 | Llave de tablet desconocida |
 | `FUERA_DE_RED` | 403 | El celular y la tablet no están en la misma red |
 | `SUPERVISOR_REQUERIDO` | 403 | `/api/hoy` con más de una empresa activa (falta la autenticación de supervisor) |
@@ -270,6 +276,8 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 ./mvnw test
 ```
 
+`SesionesTest` comprueba sesión única (también con ingresos simultáneos), vencimiento por inactividad con un reloj de prueba, salida, revocación por script, QR de una sesión anterior y límite de intentos.
+
 `AislamientoEmpresasTest` comprueba con dos empresas (`demo` y `beta`, que repiten el código `0142`) que no se mezclan logins, tokens, tablets, referencia de red ni reportes, y que la base rechaza relaciones entre empresas. Requiere Docker o Podman (Dev Services).
 
 ## Seguridad
@@ -282,7 +290,8 @@ Lo que ya hace:
 - **Misma red en el mismo instante:** la IP del celular al pedir el QR debe ser la de la tablet al validar.
 - **Foto al marcar,** como evidencia y para disuadir.
 - **PIN con bcrypt** (lento a propósito). **Llave de la tablet con SHA-256** (larga y aleatoria, se busca por su huella).
-- **Sesión en cookie firmada con HMAC-SHA256:** `HttpOnly`, `SameSite=Strict` y `Secure` fuera de dev. La firma se compara en tiempo constante.
+- **Sesión en el servidor:** la cookie solo lleva un valor aleatorio de 256 bits (`HttpOnly`, `SameSite=Strict`, `Secure` fuera de dev); en la base se guarda su hash SHA-256. Una sola sesión activa por empleado, vencimiento a los 15 días sin actividad y revocación inmediata. Los QR quedan atados a la sesión que los pidió.
+- **Límite de intentos de ingreso** por empresa + código y por IP.
 - **Mismo error** para código inexistente, PIN errado o empleado inactivo.
 - **La IP se lee de la conexión**, nunca de un dato del cuerpo de la petición.
 - **Aislamiento entre empresas:** cada empleado, tablet, token y marcación pertenece a una empresa; la base impide relaciones entre empresas (llaves foráneas compuestas) y el reporte abierto se bloquea si hay más de una empresa activa.
@@ -291,11 +300,38 @@ Pendiente antes de producción:
 
 - [ ] Proteger `GET /api/hoy` (rol supervisor).
 - [ ] Verificar que nadie pueda **falsificar `X-Forwarded-For`** desde afuera; configurar `quarkus.http.proxy.trusted-proxies`.
-- [ ] Límite de intentos de login por código e IP.
-- [ ] Versión de sesión para invalidar cookies (cambio de PIN, cerrar sesión en todos los dispositivos).
 - [ ] Cambiar la llave demo de la tablet y quitar `db/demo` de `quarkus.flyway.locations`.
 - [ ] Aviso a los empleados sobre la foto y tiempo de retención.
 - [ ] Panel para dar de alta empleados y tablets.
+
+## Soporte
+
+**Después de un despliegue la app se comporta como la versión anterior.** El navegador puede seguir usando el JavaScript guardado (por ejemplo, `/api/hoy` sin `empresa`). Recargar forzando (⌘⇧R; en el celular, cerrar y abrir la pestaña). Se resolverá con el service worker y la revalidación de caché.
+
+**Revocar el acceso de un empleado** (teléfono perdido o robado):
+
+```sql
+UPDATE employee_session SET revoked_at = now(), revoke_reason = 'ADMIN'
+WHERE revoked_at IS NULL
+  AND employee_id = (SELECT e.id FROM empleado e JOIN company c ON c.id = e.company_id
+                     WHERE c.code = 'demo' AND e.codigo = '0142');
+```
+
+**Restablecer el PIN** (bcrypt compatible con la app) y cerrar su sesión:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto;   -- una sola vez por base
+
+UPDATE empleado SET pin_hash = crypt('5678', gen_salt('bf', 10))
+WHERE codigo = '0142' AND company_id = (SELECT id FROM company WHERE code = 'demo');
+
+UPDATE employee_session SET revoked_at = now(), revoke_reason = 'PIN_CHANGED'
+WHERE revoked_at IS NULL
+  AND employee_id = (SELECT e.id FROM empleado e JOIN company c ON c.id = e.company_id
+                     WHERE c.code = 'demo' AND e.codigo = '0142');
+```
+
+En el lab, cada sentencia se ejecuta con `sudo k3s kubectl -n asistencia exec -it asistencia-postgres-0 -- psql -U asistencia -d asistencia -c "…"`.
 
 ## Estructura del proyecto
 

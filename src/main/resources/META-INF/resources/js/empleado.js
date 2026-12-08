@@ -85,10 +85,14 @@ async function refrescar() {
       siguiente = CADA_NARANJA_MS;
     }
   } catch (error) {
-    if (error.estado === 401) {   // sesión vencida o inválida
+    if (error.estado === 401) {   // sin sesión, vencida, reemplazada o revocada
       pidiendo = false;
       localStorage.removeItem(PERFIL);
       mostrar('login');
+      if (error.motivo !== 'SESION_INVALIDA') {
+        $('error-login').textContent = error.mensaje;
+        $('error-login').hidden = false;
+      }
       return;
     }
     if (error.motivo === 'EMPLEADO_INACTIVO') {   // reintentar no sirve

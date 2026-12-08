@@ -5,7 +5,7 @@ import java.util.UUID;
 
 public interface GenerarTokenCasoDeUso {
 
-    TokenEmitido generar(Long empleadoId, String ipOrigen);
+    TokenEmitido generar(String tokenSesion, String ipOrigen);
 
     /** Aviso para el empleado; la decisión final se toma al validar. */
     enum EstadoRed {

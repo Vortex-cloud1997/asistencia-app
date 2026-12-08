@@ -1,6 +1,7 @@
 package com.asistencia.infraestructura.configuracion;
 
 import com.asistencia.aplicacion.ReglasAsistencia;
+import com.asistencia.aplicacion.ReglasSesion;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Singleton;
 
@@ -16,6 +17,13 @@ public class ConfiguracionAplicacion {
         return new ReglasAsistencia(config.vigenciaToken(), config.ventanaLatido(),
                 ZoneId.of(config.zonaHoraria()), config.validarRed(),
                 config.intervaloMinimoMarcacion());
+    }
+
+    @Produces
+    @Singleton
+    ReglasSesion reglasSesion(AsistenciaConfig config) {
+        return new ReglasSesion(config.sesion().inactividad(), config.sesion().renovarCada(),
+                config.login().maxFallosCuenta(), config.login().maxFallosIp(), config.login().ventana());
     }
 
     /** Inyectable para fijar el tiempo en las pruebas. */

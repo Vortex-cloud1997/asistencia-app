@@ -25,6 +25,13 @@ public interface AsistenciaConfig {
     @WithDefault("60s")
     Duration intervaloMinimoMarcacion();
 
+    /** Cada cuánto el celular pide un QR nuevo. Debe ser menor que la vigencia del token. */
+    @WithDefault("8s")
+    Duration renovacionQr();
+
+    @WithDefault("5s")
+    Duration renovacionFueraDeRed();
+
     Sesion sesion();
 
     Login login();

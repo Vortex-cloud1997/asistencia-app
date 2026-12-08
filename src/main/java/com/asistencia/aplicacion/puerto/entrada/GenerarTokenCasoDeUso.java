@@ -17,7 +17,10 @@ public interface GenerarTokenCasoDeUso {
         SIN_REFERENCIA
     }
 
-    /** {@code token} y {@code expiraEn} son null si el estado es FUERA_DE_RED. */
-    record TokenEmitido(UUID token, Instant expiraEn, EstadoRed estadoRed) {
+    /**
+     * {@code token} y {@code expiraEn} son null si el estado es FUERA_DE_RED.
+     * {@code renovarEnSegundos} es relativo: el celular no depende de su propio reloj.
+     */
+    record TokenEmitido(UUID token, Instant expiraEn, EstadoRed estadoRed, long renovarEnSegundos) {
     }
 }

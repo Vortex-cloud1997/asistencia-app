@@ -16,7 +16,7 @@ public class ConfiguracionAplicacion {
     ReglasAsistencia reglas(AsistenciaConfig config) {
         return new ReglasAsistencia(config.vigenciaToken(), config.ventanaLatido(),
                 ZoneId.of(config.zonaHoraria()), config.validarRed(),
-                config.intervaloMinimoMarcacion());
+                config.intervaloMinimoMarcacion(), config.renovacionQr(), config.renovacionFueraDeRed());
     }
 
     @Produces

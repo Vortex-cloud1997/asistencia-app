@@ -72,11 +72,11 @@ public class GenerarTokenServicio implements GenerarTokenCasoDeUso {
         EstadoRed estado = estadoDeRed(empleado.companyId(), ipOrigen, ahora);
 
         if (estado == EstadoRed.FUERA_DE_RED) {
-            return new TokenEmitido(null, null, estado);
+            return new TokenEmitido(null, null, estado, reglas.renovacionFueraDeRed().toSeconds());
         }
         TokenQr token = TokenQr.emitir(empleado.id(), empleado.companyId(), sesion.id(), ipOrigen, ahora, reglas.vigenciaToken());
         tokens.guardar(token);
-        return new TokenEmitido(token.valor(), token.expiraEn(), estado);
+        return new TokenEmitido(token.valor(), token.expiraEn(), estado, reglas.renovacionQr().toSeconds());
     }
 
     /** Solo cuentan los equipos de la misma empresa. */

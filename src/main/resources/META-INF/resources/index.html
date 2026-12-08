@@ -4,9 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f5f8">
-  <title>Mi credencial · Asistencia</title>
-  <link rel="manifest" href="manifest.webmanifest">
+  <title>MarcaQR</title>
+  <meta name="description" content="Tu credencial con QR para marcar entrada y salida.">
+  <meta name="application-name" content="MarcaQR">
+  <meta name="apple-mobile-web-app-title" content="MarcaQR">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/pwa/apple-touch-icon.png">
   <link rel="stylesheet" href="css/estilos.css">
   <!-- Orden: primero la librería (script clásico), después el módulo que la usa -->
   <script src="vendor/qrcode.js" defer></script>
@@ -15,9 +21,35 @@
 <body>
 <main class="celular">
 
+  <!-- ===== Cargando: interfaz genérica, sin datos personales ===== -->
+  <section id="vista-cargando" aria-labelledby="texto-cargando">
+    <img class="marca-logo marca-logo--grande" src="img/pwa/icon-192.png" alt="">
+    <p id="texto-cargando" class="estado__texto" role="status">Actualizando tu credencial…</p>
+  </section>
+
+  <!-- ===== Sin conexión con el servidor ===== -->
+  <section id="vista-sin-conexion" hidden aria-labelledby="titulo-sin-conexion">
+    <img class="marca-logo marca-logo--grande" src="img/pwa/icon-192.png" alt="">
+    <h1 id="titulo-sin-conexion" class="estado__titulo">Sin conexión</h1>
+    <p class="estado__texto">No pudimos conectar con el servidor. Revisa tu conexión e intenta nuevamente.</p>
+    <p id="aviso-cierre" class="aviso aviso--neutro" hidden>Cerraremos tu sesión en cuanto haya conexión.</p>
+    <button id="reintentar-conexion" class="boton boton--primario" type="button">Reintentar</button>
+    <p id="texto-reintento" class="silencioso estado__nota" role="status"></p>
+  </section>
+
+  <!-- ===== Sin empresa: falta el enlace o no es válido ===== -->
+  <section id="vista-sin-empresa" hidden aria-labelledby="titulo-sin-empresa">
+    <img class="marca-logo marca-logo--grande" src="img/pwa/icon-192.png" alt="">
+    <h1 id="titulo-sin-empresa" class="estado__titulo">MarcaQR</h1>
+    <p id="texto-sin-empresa" class="estado__texto">Abre el enlace que te dio tu empresa para ingresar.</p>
+  </section>
+
   <!-- ===== Login ===== -->
   <section id="vista-login" hidden aria-labelledby="titulo-login">
-    <div class="marca" aria-hidden="true">E</div>
+    <div class="encabezado__marca">
+      <img id="login-logo" class="marca-logo" src="img/pwa/icon-192.png" alt="">
+      <span id="login-empresa" class="encabezado__empresa"></span>
+    </div>
     <div>
       <h1 id="titulo-login" class="login__titulo">Tu credencial de asistencia</h1>
       <p class="login__texto">Ingresa con tu código de empleado y tu PIN de 4 dígitos.</p>
@@ -37,20 +69,33 @@
     </form>
     <p class="aviso aviso--neutro">Para marcar, conéctate al Wi-Fi de la empresa. Con datos móviles no se genera el código.</p>
     <p class="silencioso" style="margin-top:auto;text-align:center;font-size:13px">¿Olvidaste tu PIN? Pídele uno nuevo a tu supervisor.</p>
+    <p id="version" class="version silencioso"></p>
   </section>
 
   <!-- ===== Mi QR ===== -->
   <section id="vista-qr" hidden aria-labelledby="nombre">
     <header class="encabezado">
       <div class="encabezado__marca">
-        <div class="marca" aria-hidden="true">E</div>
+        <img id="qr-logo" class="marca-logo" src="img/pwa/icon-192.png" alt="">
         <div>
-          <div class="encabezado__empresa">[EMPRESA]</div>
+          <div id="encabezado-empresa" class="encabezado__empresa"></div>
           <div id="fecha" class="encabezado__fecha"></div>
         </div>
       </div>
       <time id="reloj" class="reloj"></time>
     </header>
+
+    <div id="aviso-otra-empresa" class="alerta alerta--advertencia" role="alert" hidden>
+      <svg class="alerta__icono" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3 2 21h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M12 10v5M12 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <div class="alerta__cuerpo">
+        <strong class="alerta__titulo">Este enlace es de otra empresa</strong>
+        <span id="texto-otra-empresa" class="alerta__texto"></span>
+        <button id="cambiar-empresa" class="boton boton--advertencia" type="button">Salir para cambiar de empresa</button>
+      </div>
+    </div>
 
     <div class="credencial">
       <div class="credencial__persona">

@@ -19,6 +19,11 @@ public class CompanyRepositoryJpa implements CompanyRepository, PanacheRepositor
     }
 
     @Override
+    public Optional<Company> byId(Long id) {
+        return findByIdOptional(id).map(CompanyRepositoryJpa::toDomain);
+    }
+
+    @Override
     public long countActive() {
         return count("active", true);
     }

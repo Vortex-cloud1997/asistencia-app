@@ -10,10 +10,23 @@ import java.time.ZoneId;
  *
  * @param validarRed false desactiva la comparación de IPs (modo demo)
  * @param intervaloMinimoMarcacion tiempo mínimo entre dos marcaciones del mismo empleado
+ * @param renovacionQr cada cuánto el celular pide un QR nuevo (lo indica el servidor)
+ * @param renovacionFueraDeRed cada cuánto revisa de nuevo cuando está fuera de la red
  */
 public record ReglasAsistencia(Duration vigenciaToken, Duration ventanaLatido,
                                ZoneId zonaHoraria, boolean validarRed,
-                               Duration intervaloMinimoMarcacion) {
+                               Duration intervaloMinimoMarcacion,
+                               Duration renovacionQr, Duration renovacionFueraDeRed) {
+
+    /** Margen mínimo entre la renovación y el vencimiento: cubre la lectura y la red. */
+    private static final Duration MARGEN_QR = Duration.ofSeconds(5);
+
+    public ReglasAsistencia {
+        if (vigenciaToken.compareTo(renovacionQr.plus(MARGEN_QR)) < 0) {
+            throw new IllegalArgumentException("asistencia.vigencia-token debe superar a asistencia.renovacion-qr "
+                    + "en al menos " + MARGEN_QR.toSeconds() + " s");
+        }
+    }
 
     /** Los días se calculan en la zona horaria de la empresa, no en UTC. */
     public Instant inicioDe(LocalDate dia) {

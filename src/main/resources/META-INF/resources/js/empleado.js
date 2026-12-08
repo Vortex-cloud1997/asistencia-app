@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { fechaLarga, relojEn } from './tiempo.js';
 
 const PERFIL = 'asistencia.perfil';
+const EMPRESA = 'asistencia.empresa';
 const CADA_VERDE_MS = 8000;     // antes de que venza el token
 const CADA_NARANJA_MS = 5000;   // fuera de la red se revisa más seguido
 
@@ -22,15 +23,25 @@ function perfilGuardado() {
   }
 }
 
+/** La del enlace (?empresa=) o la última usada. No concede acceso: lo valida el servidor. */
+function empresaActual() {
+  return new URLSearchParams(location.search).get('empresa') ?? localStorage.getItem(EMPRESA);
+}
+
 async function ingresar(evento) {
   evento.preventDefault();
   const boton = evento.submitter;
   boton.disabled = true;
   $('error-login').hidden = true;
   try {
+    const empresa = empresaActual();
+    if (!empresa) {
+      throw { mensaje: 'Abre el enlace que te dio tu empresa para ingresar.' };
+    }
     const perfil = await api('api/login', {
-      cuerpo: { codigo: $('codigo').value.trim(), pin: $('pin').value },
+      cuerpo: { empresa, codigo: $('codigo').value.trim(), pin: $('pin').value },
     });
+    localStorage.setItem(EMPRESA, empresa);
     localStorage.setItem(PERFIL, JSON.stringify(perfil));
     $('pin').value = '';
     entrar(perfil);

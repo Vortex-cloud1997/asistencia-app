@@ -18,8 +18,8 @@ public class EquipoRepositorioJpa implements EquipoRepositorio, PanacheRepositor
     }
 
     @Override
-    public List<Equipo> conLatidoDesde(Instant desde) {
-        return list("ultimoLatido >= ?1", desde).stream().map(EquipoRepositorioJpa::aDominio).toList();
+    public List<Equipo> conLatidoDesde(Long companyId, Instant desde) {
+        return list("companyId = ?1 and ultimoLatido >= ?2", companyId, desde).stream().map(EquipoRepositorioJpa::aDominio).toList();
     }
 
     @Override
@@ -31,6 +31,6 @@ public class EquipoRepositorioJpa implements EquipoRepositorio, PanacheRepositor
     }
 
     private static Equipo aDominio(EquipoEntidad e) {
-        return new Equipo(e.id, e.nombre, e.huellaLlave, e.ultimaIp, e.ultimoLatido);
+        return new Equipo(e.id, e.companyId, e.nombre, e.huellaLlave, e.ultimaIp, e.ultimoLatido);
     }
 }

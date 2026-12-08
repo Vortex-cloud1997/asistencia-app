@@ -12,6 +12,8 @@ public class AsistenciaException extends RuntimeException {
         TOKEN_YA_USADO,
         MARCACION_MUY_SEGUIDA,
         EMPLEADO_INACTIVO,
+        EMPRESA_NO_ENCONTRADA,
+        SUPERVISOR_REQUERIDO,
         FUERA_DE_RED,
         EQUIPO_NO_AUTORIZADO
     }

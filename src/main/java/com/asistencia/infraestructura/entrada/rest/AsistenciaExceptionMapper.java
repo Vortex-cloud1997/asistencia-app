@@ -18,6 +18,8 @@ public class AsistenciaExceptionMapper implements ExceptionMapper<AsistenciaExce
             case CREDENCIALES_INVALIDAS -> { estado = 401; mensaje = "Código o PIN incorrectos."; }
             case EQUIPO_NO_AUTORIZADO -> { estado = 401; mensaje = "Este equipo no está registrado."; }
             case FUERA_DE_RED -> { estado = 403; mensaje = "El celular y la tablet no están en la misma red."; }
+            case SUPERVISOR_REQUERIDO -> { estado = 403; mensaje = "Este reporte requiere autenticación de supervisor."; }
+            case EMPRESA_NO_ENCONTRADA -> { estado = 404; mensaje = "Empresa no encontrada."; }
             case EMPLEADO_INACTIVO -> { estado = 403; mensaje = "Tu usuario está desactivado. Consulta con Recursos Humanos."; }
             case TOKEN_NO_EXISTE -> { estado = 422; mensaje = "Código QR no válido."; }
             case TOKEN_VENCIDO -> { estado = 422; mensaje = "El código venció. Muestra el nuevo."; }

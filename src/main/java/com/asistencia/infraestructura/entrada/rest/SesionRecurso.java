@@ -34,6 +34,7 @@ public class SesionRecurso {
 
     @Schema(name = "LoginPeticion")
     public record LoginPeticion(
+            @Schema(description = "Código público de la empresa (el del enlace)", example = "demo") String empresa,
             @Schema(description = "Código de empleado", example = "0142") String codigo,
             @Schema(description = "PIN de 4 dígitos", example = "1234") String pin) {
     }
@@ -50,14 +51,14 @@ public class SesionRecurso {
     @POST
     @Path("/login")
     @Operation(summary = "Iniciar sesión",
-            description = "Valida código y PIN. Responde el perfil y deja la cookie `sesion` (HttpOnly, SameSite=Strict). "
+            description = "Valida código y PIN dentro de la empresa indicada. Responde el perfil y deja la cookie `sesion` (HttpOnly, SameSite=Strict). "
                     + "No revisa la red: se puede ingresar desde cualquier lado.")
     @APIResponse(responseCode = "200", description = "Sesión iniciada",
             content = @Content(schema = @Schema(implementation = Perfil.class)))
-    @APIResponse(responseCode = "401", description = "Código o PIN incorrectos, o empleado inactivo (mismo error a propósito)",
+    @APIResponse(responseCode = "401", description = "Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito)",
             content = @Content(schema = @Schema(implementation = ErrorApi.class)))
     public Response login(LoginPeticion peticion) {
-        Empleado empleado = iniciarSesion.iniciar(peticion.codigo(), peticion.pin());
+        Empleado empleado = iniciarSesion.iniciar(peticion.empresa(), peticion.codigo(), peticion.pin());
         return Response.ok(new Perfil(empleado.nombre(), empleado.iniciales(), empleado.cargo(), empleado.codigo()))
                 .cookie(cookie(sesiones.crear(empleado.id()), (int) sesiones.segundosDeVida()))
                 .build();

@@ -20,6 +20,7 @@ public class TokenRepositorioJpa implements TokenRepositorio, PanacheRepositoryB
             entidad = new TokenQrEntidad();
             entidad.valor = token.valor();
             entidad.empleadoId = token.empleadoId();
+            entidad.companyId = token.companyId();
             entidad.ipOrigen = token.ipOrigen();
             entidad.creadoEn = token.creadoEn();
             entidad.expiraEn = token.expiraEn();
@@ -32,6 +33,6 @@ public class TokenRepositorioJpa implements TokenRepositorio, PanacheRepositoryB
     public Optional<TokenQr> porValorParaUsar(UUID valor) {
         // SELECT ... FOR UPDATE
         return findByIdOptional(valor, LockModeType.PESSIMISTIC_WRITE).map(e -> new TokenQr(
-                e.valor, e.empleadoId, e.ipOrigen, e.creadoEn, e.expiraEn, e.usadoEn));
+                e.valor, e.empleadoId, e.companyId, e.ipOrigen, e.creadoEn, e.expiraEn, e.usadoEn));
     }
 }

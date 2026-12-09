@@ -16,7 +16,7 @@ import java.time.ZoneId;
 public record ReglasAsistencia(Duration vigenciaToken, Duration ventanaLatido,
                                ZoneId zonaHoraria, boolean validarRed,
                                Duration intervaloMinimoMarcacion, Duration duracionMaximaJornada,
-                               Duration renovacionQr, Duration renovacionFueraDeRed) {
+                               Duration pausaMaximaJornada, Duration renovacionQr, Duration renovacionFueraDeRed) {
 
     /** Margen mínimo entre la renovación y el vencimiento: cubre la lectura y la red. */
     private static final Duration MARGEN_QR = Duration.ofSeconds(5);
@@ -29,6 +29,10 @@ public record ReglasAsistencia(Duration vigenciaToken, Duration ventanaLatido,
         if (duracionMaximaJornada.compareTo(intervaloMinimoMarcacion) <= 0) {
             throw new IllegalArgumentException(
                     "asistencia.duracion-maxima-jornada debe superar a asistencia.intervalo-minimo-marcacion");
+        }
+        if (pausaMaximaJornada.compareTo(duracionMaximaJornada) >= 0) {
+            throw new IllegalArgumentException(
+                    "asistencia.pausa-maxima-jornada debe ser menor que asistencia.duracion-maxima-jornada");
         }
     }
 

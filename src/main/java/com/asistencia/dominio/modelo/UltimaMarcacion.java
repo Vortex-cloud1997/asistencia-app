@@ -16,4 +16,14 @@ public record UltimaMarcacion(TipoMarcacion tipo, Instant fechaHora) {
             throw new AsistenciaException(Motivo.MARCACION_MUY_SEGUIDA);
         }
     }
+
+    /**
+     * Una ENTRADA reciente se cierra con SALIDA, aunque haya pasado la medianoche (turno nocturno).
+     * Pasada la duración máxima se asume que olvidó la salida y empieza otra jornada.
+     */
+    public TipoMarcacion siguiente(Instant momento, Duration duracionMaxima) {
+        boolean entradaAbierta = tipo == TipoMarcacion.ENTRADA
+                && Duration.between(fechaHora, momento).compareTo(duracionMaxima) < 0;
+        return entradaAbierta ? TipoMarcacion.SALIDA : TipoMarcacion.ENTRADA;
+    }
 }

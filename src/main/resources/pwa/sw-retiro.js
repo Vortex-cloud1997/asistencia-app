@@ -1,5 +1,6 @@
 // Procedimiento correctivo (asistencia.pwa.service-worker=false): reemplaza al service worker
-// instalado, borra sus cachés, se desinstala y recarga las páginas abiertas desde la red.
+// instalado, borra sus cachés y se desinstala. No recarga las páginas: al recargar volverían a
+// registrar este mismo worker (bucle). La próxima apertura de la app ya viene de la red.
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -11,8 +12,5 @@ self.addEventListener('activate', (evento) => {
       }
     }
     await self.registration.unregister();
-    for (const cliente of await self.clients.matchAll({ type: 'window' })) {
-      cliente.navigate(cliente.url);
-    }
   })());
 });

@@ -76,7 +76,7 @@ Arquitectura **hexagonal** (puertos y adaptadores). El dominio no depende de nin
 
 Decisiones de diseño:
 
-- **Las reglas viven en el dominio.** "Un token se usa una sola vez y vence" está en `TokenQr.usar()`; "después de una ENTRADA viene una SALIDA" en `TipoMarcacion`; "el empleado debe estar activo" en `Empleado.exigirActivo()`; "intervalo mínimo entre marcaciones" en `UltimaMarcacion.exigirIntervalo()`.
+- **Las reglas viven en el dominio.** "Un token se usa una sola vez y vence" está en `TokenQr.usar()`; "una ENTRADA reciente se cierra con SALIDA, también después de medianoche" en `UltimaMarcacion.siguiente()`; "los tramos separados por una pausa corta forman una jornada, del día de su primera ENTRADA" en `ArmadorDeJornadas`; "el empleado debe estar activo" en `Empleado.exigirActivo()`; "intervalo mínimo entre marcaciones" en `UltimaMarcacion.exigirIntervalo()`.
 - **Concurrencia con bloqueos pesimistas.** Al validar se bloquean la fila del token (`porValorParaUsar`) y la del empleado (`porIdParaMarcar`) hasta el fin de la transacción: un token no se usa dos veces y las marcaciones de un empleado se procesan en orden. La hora de la marcación se toma después del bloqueo.
 - **Las entidades JPA son infraestructura.** `EmpleadoEntidad` ≠ `Empleado`: los adaptadores traducen entre ambas.
 - **Concesión pragmática:** los servicios usan `@ApplicationScoped` y `@Transactional`, que son estándares Jakarta, no de Quarkus.
@@ -134,6 +134,8 @@ Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `
 | `asistencia.renovacion-qr` | `ASISTENCIA_RENOVACION_QR` | `8s` | Cada cuánto el celular pide un QR nuevo. La app no arranca si la vigencia no la supera en ≥ 5 s |
 | `asistencia.renovacion-fuera-de-red` | `ASISTENCIA_RENOVACION_FUERA_DE_RED` | `5s` | Cada cuánto revisa de nuevo fuera de la red |
 | `asistencia.intervalo-minimo-marcacion` | `ASISTENCIA_INTERVALO_MINIMO_MARCACION` | `60s` | Tiempo mínimo entre dos marcaciones del mismo empleado |
+| `asistencia.duracion-maxima-jornada` | `ASISTENCIA_DURACION_MAXIMA_JORNADA` | `16h` | Una ENTRADA más antigua ya no se cierra con SALIDA: se asume que olvidó salir. Debe superar el turno más largo |
+| `asistencia.pausa-maxima-jornada` | `ASISTENCIA_PAUSA_MAXIMA_JORNADA` | `4h` | Una pausa más larga entre SALIDA y ENTRADA empieza otra jornada; una más corta (almuerzo) la continúa. Menor que la duración máxima |
 | `asistencia.ventana-latido` | `ASISTENCIA_VENTANA_LATIDO` | `3m` | Hasta cuándo un latido cuenta como reciente |
 | `asistencia.zona-horaria` | `ASISTENCIA_ZONA_HORARIA` | `America/Guayaquil` | Dónde empieza y termina "hoy" |
 | `asistencia.validar-red` | `ASISTENCIA_VALIDAR_RED` | `true` | `false` = **modo demo**: no compara IPs |
@@ -286,6 +288,12 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 `AislamientoEmpresasTest` comprueba con dos empresas (`demo` y `beta`, que repiten el código `0142`) que no se mezclan logins, tokens, tablets, referencia de red ni reportes, y que la base rechaza relaciones entre empresas. Requiere Docker o Podman (Dev Services).
 
+`AlternanciaTest` recorre el flujo completo (latido, QR, validación) adelantando el reloj: turno nocturno que cruza la medianoche, almuerzo con cuatro marcas y salida olvidada.
+
+`IdentidadTest` cubre la identidad de la empresa en la app; `ServiceWorkerTest` y `ServiceWorkerRetiroTest`, el service worker normal y el procedimiento correctivo.
+
+Pruebas de dominio, sin servidor ni base (milisegundos): `UltimaMarcacionTest` (regla de alternancia y su límite) y `ArmadorDeJornadasTest` (almuerzo, turno nocturno, almuerzo de madrugada, salida olvidada, pausa larga, jornada en curso).
+
 ## Seguridad
 
 Lo que ya hace:
@@ -340,7 +348,7 @@ Instalarla es opcional: en el navegador funciona igual.
 
 **Un teléfono quedó atascado** (no se actualiza, pantalla en blanco): en ese teléfono, ajustes del sitio → *Borrar datos*, y volver a abrir el enlace de la empresa. El empleado solo tendrá que ingresar de nuevo.
 
-**Muchos teléfonos atascados por un service worker defectuoso** (procedimiento correctivo): desplegar con `ASISTENCIA_PWA_SERVICE_WORKER=false`. Cada teléfono, al abrir la app, recibe un `sw.js` que borra la caché de MarcaQR, se desinstala y recarga desde la red. Corregido el problema, volver a `true`.
+**Muchos teléfonos atascados por un service worker defectuoso** (procedimiento correctivo): desplegar con `ASISTENCIA_PWA_SERVICE_WORKER=false`. Cada teléfono, al abrir la app, recibe un `sw.js` que borra la caché de MarcaQR y se desinstala; desde la siguiente apertura todo viene de la red. La sesión del empleado se conserva (está en la cookie, no en la caché). Corregido el problema, volver a `true`. La variable queda en el `deployment.yaml` con `true` para que el interruptor esté a la vista.
 
 **Revocar el acceso de un empleado** (teléfono perdido o robado):
 
@@ -374,7 +382,7 @@ src/main/resources/db
 ├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria…): va a todos los ambientes
 └── demo/               empresa demo y sus datos (V1.1, V3.1): solo lab y desarrollo
 
-src/test/resources/db/test   empresa "beta" para las pruebas de aislamiento (V4.1)
+src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alternancia (V5.1)
 
 src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el mismo Quarkus
 ├── index.html          credencial del empleado (login + Mi QR)
@@ -387,9 +395,11 @@ src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el
 src/main/java/com/asistencia
 ├── dominio
 │   ├── excepcion/        AsistenciaException
-│   └── modelo/           Empleado, Equipo, TokenQr, Marcacion, UltimaMarcacion, TipoMarcacion, PoliticaDeRed
+│   ├── modelo/           Empleado, Equipo, TokenQr, Marcacion, UltimaMarcacion, TipoMarcacion, PoliticaDeRed,
+│   │                     Marca, Tramo, Jornada
+│   └── servicio/         ArmadorDeJornadas (reglas que no pertenecen a una sola entidad)
 ├── aplicacion
-│   ├── ReglasAsistencia  vigencias, zona horaria, modo demo, intervalo mínimo
+│   ├── ReglasAsistencia  vigencias, zona horaria, modo demo, intervalo mínimo, duración y pausa de jornada
 │   ├── puerto/entrada/   casos de uso (interfaces)
 │   ├── puerto/salida/    repositorios y ProtectorDeSecretos (interfaces)
 │   └── servicio/         implementación de los casos de uso

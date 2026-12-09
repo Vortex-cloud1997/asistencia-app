@@ -25,6 +25,14 @@ public interface AsistenciaConfig {
     @WithDefault("60s")
     Duration intervaloMinimoMarcacion();
 
+    /** Pasado este tiempo desde una ENTRADA, la siguiente marca es otra ENTRADA (se asume que olvidó la salida). */
+    @WithDefault("16h")
+    Duration duracionMaximaJornada();
+
+    /** Una pausa más larga entre una SALIDA y la siguiente ENTRADA empieza otra jornada (la corta es el almuerzo). */
+    @WithDefault("4h")
+    Duration pausaMaximaJornada();
+
     /** Cada cuánto el celular pide un QR nuevo. Debe ser menor que la vigencia del token. */
     @WithDefault("8s")
     Duration renovacionQr();

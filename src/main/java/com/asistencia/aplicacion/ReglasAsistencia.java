@@ -15,7 +15,7 @@ import java.time.ZoneId;
  */
 public record ReglasAsistencia(Duration vigenciaToken, Duration ventanaLatido,
                                ZoneId zonaHoraria, boolean validarRed,
-                               Duration intervaloMinimoMarcacion,
+                               Duration intervaloMinimoMarcacion, Duration duracionMaximaJornada,
                                Duration renovacionQr, Duration renovacionFueraDeRed) {
 
     /** Margen mínimo entre la renovación y el vencimiento: cubre la lectura y la red. */
@@ -25,6 +25,10 @@ public record ReglasAsistencia(Duration vigenciaToken, Duration ventanaLatido,
         if (vigenciaToken.compareTo(renovacionQr.plus(MARGEN_QR)) < 0) {
             throw new IllegalArgumentException("asistencia.vigencia-token debe superar a asistencia.renovacion-qr "
                     + "en al menos " + MARGEN_QR.toSeconds() + " s");
+        }
+        if (duracionMaximaJornada.compareTo(intervaloMinimoMarcacion) <= 0) {
+            throw new IllegalArgumentException(
+                    "asistencia.duracion-maxima-jornada debe superar a asistencia.intervalo-minimo-marcacion");
         }
     }
 

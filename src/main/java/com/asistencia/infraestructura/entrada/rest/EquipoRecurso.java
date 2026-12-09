@@ -72,7 +72,8 @@ public class EquipoRecurso {
     @SecurityRequirement(name = ESQUEMA)
     @Operation(summary = "Validar un QR y registrar la marcación",
             description = "Gasta el token, compara la IP del celular (guardada en el token) con la de la tablet en ese instante "
-                    + "y registra ENTRADA o SALIDA según la última marcación del día. Rechaza si el empleado está "
+                    + "y registra ENTRADA o SALIDA: SALIDA si su última marca es una ENTRADA de hace menos de la duración "
+                    + "máxima de jornada (también después de medianoche). Rechaza si el empleado está "
                     + "desactivado o marcó hace menos del intervalo mínimo. También cuenta como latido.")
     @APIResponse(responseCode = "200", description = "Marcación registrada",
             content = @Content(schema = @Schema(implementation = ResultadoMarcacion.class)))

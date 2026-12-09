@@ -23,7 +23,6 @@ import jakarta.transaction.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Optional;
 
 @ApplicationScoped
@@ -88,13 +87,8 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
 
         ultima.ifPresent(u -> u.exigirIntervalo(momento, reglas.intervaloMinimoMarcacion()));
 
-        // La alternancia ENTRADA/SALIDA se reinicia cada día.
-        LocalDate hoy = reglas.diaDe(momento);
-        TipoMarcacion ultimaDeHoy = ultima
-                .filter(u -> reglas.diaDe(u.fechaHora()).equals(hoy))
-                .map(UltimaMarcacion::tipo)
-                .orElse(null);
-        TipoMarcacion tipo = TipoMarcacion.siguienteDespuesDe(ultimaDeHoy);
+        TipoMarcacion tipo = ultima.map(u -> u.siguiente(momento, reglas.duracionMaximaJornada()))
+                .orElse(TipoMarcacion.ENTRADA);
 
         // La validación también cuenta como latido.
         tokens.guardar(token);

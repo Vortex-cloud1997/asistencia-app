@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { fechaLarga, relojEn } from './tiempo.js';
+import { iniciarPwa, revisarActualizacion } from './pwa.js';
 
 const EMPRESA = 'asistencia.empresa';                    // última empresa usada; no concede acceso
 const CIERRE_PENDIENTE = 'asistencia.cierrePendiente';   // salir sin conexión
@@ -19,9 +20,11 @@ let reintentar = () => iniciar();
 // ---------- Utilidades ----------
 function mostrar(vista) {
   vistaActual = vista;
+  document.querySelector('.celular').dataset.vista = vista;
   for (const v of VISTAS) {
     $(`vista-${v}`).hidden = v !== vista;
   }
+  revisarActualizacion();
 }
 
 function nuevoCiclo() {
@@ -89,7 +92,9 @@ async function iniciar() {
       return;
     }
     const perfil = await api('api/yo', { metodo: 'GET' });
-    if (mio === ciclo) entrar(perfil);
+    // En segundo plano (p. ej. recargada por una actualización) no se muestra la credencial:
+    // se queda en «cargando» y visibilitychange la reinicia al volver
+    if (mio === ciclo && !document.hidden) entrar(perfil);
   } catch (error) {
     if (mio !== ciclo) return;
     if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
@@ -319,6 +324,15 @@ $('reintentar-conexion').addEventListener('click', () => { reintentos = 0; reint
 $('fecha').textContent = fechaLarga();
 relojEn($('reloj'));
 
+iniciarPwa({
+  // Se actualiza solo cuando no hay un QR en pantalla ni un PIN a medio escribir
+  esMomentoSeguro: () => vistaActual !== 'qr' && !(vistaActual === 'login' && $('pin').value),
+  antesDeActualizar: () => {
+    nuevoCiclo();
+    limpiarDatosPersonales();
+    mostrar('cargando');
+  },
+});
 guardar('asistencia.perfil', null);   // versiones anteriores guardaban el perfil en el dispositivo
 api('api/version', { metodo: 'GET' })
   .then(({ version }) => { $('version').textContent = `v·${version}`; })

@@ -143,6 +143,7 @@ Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `
 | `asistencia.login.max-fallos-ip` | `ASISTENCIA_LOGIN_MAX_FALLOS_IP` | `20` | Intentos fallidos por IP en la ventana |
 | `asistencia.login.ventana` | `ASISTENCIA_LOGIN_VENTANA` | `15m` | Ventana del límite de intentos |
 | `asistencia.sesion.cookie-segura` | `ASISTENCIA_SESION_COOKIE_SEGURA` | `true` | Cookie solo por HTTPS (`false` en dev) |
+| `asistencia.pwa.service-worker` | `ASISTENCIA_PWA_SERVICE_WORKER` | `true` | `false` = **procedimiento correctivo**: el service worker se desinstala solo en los teléfonos |
 | `quarkus.http.root-path` | `QUARKUS_HTTP_ROOT_PATH` | `/asistencia` | Prefijo de todas las rutas |
 | `quarkus.flyway.locations` | — (se fija al compilar) | `db/migration,db/demo` | Migraciones a aplicar. **Para un cliente: solo `db/migration`** |
 
@@ -319,10 +320,27 @@ Pendiente antes de producción:
 - **Salir sin conexión:** borra lo local de inmediato y completa el cierre en el servidor al recuperar conexión, antes de restaurar el acceso.
 - **Caché HTTP:** API `no-store`; páginas, JS, CSS, imágenes y manifest `no-cache` (se revalidan).
 - **Versión:** al pie del ingreso (`v·SHA`), para soporte.
+- **Service worker (`sw.js`):** guarda solo la interfaz genérica del empleado (lista fija en `ServiceWorkerResource`); la API, el validador y el panel del supervisor siempre van a la red. Su `VERSION` es la huella de esos archivos, así cada cambio llega solo.
+- **Actualización automática:** la versión nueva se descarga en segundo plano y se aplica sola en un momento seguro: al abrir o volver a la app («Actualizando tu credencial…»), en el ingreso o al pasar a segundo plano. Nunca mientras se muestra el QR ni con un PIN a medio escribir.
+- **Despliegues:** compatibles con la versión anterior del frontend, porque durante un rato conviven teléfonos con ambas. Si hay que romper la API, en dos despliegues.
+
+### Instalar MarcaQR en el teléfono
+
+| Teléfono | Cómo |
+|---|---|
+| Android con Google (Chrome) | Abrir el enlace de la empresa → botón **Instalar MarcaQR** (o menú ⋮ → *Instalar aplicación*). Queda con icono y nombre propios |
+| Android sin servicios de Google (Huawei, LeaOS…) | Menú del navegador → *Añadir a pantalla de inicio*. Es un acceso directo: abre en el navegador |
+| iPhone | Solo desde **Safari**: *Compartir* → *Agregar a inicio*. La app muestra esta ayuda una vez (se puede descartar) |
+
+Instalarla es opcional: en el navegador funciona igual.
 
 ## Soporte
 
-**Después de un despliegue la app se comporta como la versión anterior.** El navegador puede seguir usando el JavaScript guardado (por ejemplo, `/api/hoy` sin `empresa`). Recargar forzando (⌘⇧R; en el celular, cerrar y abrir la pestaña). Se resolverá con el service worker y la revalidación de caché.
+**Después de un despliegue la app sigue en la versión anterior.** Es normal mientras el empleado tiene el QR en pantalla: se actualiza sola la próxima vez que abra la app o la deje en segundo plano. Si persiste: cerrar todas las pestañas de MarcaQR y abrir de nuevo.
+
+**Un teléfono quedó atascado** (no se actualiza, pantalla en blanco): en ese teléfono, ajustes del sitio → *Borrar datos*, y volver a abrir el enlace de la empresa. El empleado solo tendrá que ingresar de nuevo.
+
+**Muchos teléfonos atascados por un service worker defectuoso** (procedimiento correctivo): desplegar con `ASISTENCIA_PWA_SERVICE_WORKER=false`. Cada teléfono, al abrir la app, recibe un `sw.js` que borra la caché de MarcaQR, se desinstala y recarga desde la red. Corregido el problema, volver a `true`.
 
 **Revocar el acceso de un empleado** (teléfono perdido o robado):
 

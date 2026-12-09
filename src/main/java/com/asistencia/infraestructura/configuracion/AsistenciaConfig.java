@@ -34,6 +34,15 @@ public interface AsistenciaConfig {
 
     Sesion sesion();
 
+    Pwa pwa();
+
+    interface Pwa {
+
+        /** false = procedimiento correctivo: sw.js se desinstala solo en los teléfonos y borra su caché. */
+        @WithDefault("true")
+        boolean serviceWorker();
+    }
+
     Login login();
 
     interface Login {

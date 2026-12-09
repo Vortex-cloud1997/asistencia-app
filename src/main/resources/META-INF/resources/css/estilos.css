@@ -359,3 +359,9 @@
   .boton--advertencia:hover { background: color-mix(in srgb, var(--aviso) 85%, black); }
 }
 
+/* Ayuda de instalación: solo junto al ingreso y la credencial */
+@layer pantallas {
+  .instalacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; text-align: center; font-size: 13px; }
+  .celular:not([data-vista="login"]):not([data-vista="qr"]) .instalacion { display: none; }
+}
+

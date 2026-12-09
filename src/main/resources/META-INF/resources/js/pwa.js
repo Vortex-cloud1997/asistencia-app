@@ -1,0 +1,109 @@
+/**
+ * Registro del service worker, actualización automática y ayuda de instalación.
+ * La versión nueva se descarga en segundo plano y se aplica sola, pero solo en un momento seguro:
+ * nunca mientras el empleado muestra su QR.
+ */
+const AYUDA_DESCARTADA = 'asistencia.ayudaInstalacionDescartada';
+const $ = (id) => document.getElementById(id);
+
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+
+let registro = null;
+let pendiente = null;      // 'activar': hay versión nueva en espera · 'recargar': otra ventana ya la activó
+let aplicando = false;
+let esSeguro = () => false;
+let antesDeAplicar = () => {};
+
+export function iniciarPwa({ esMomentoSeguro, antesDeActualizar }) {
+  esSeguro = esMomentoSeguro;
+  antesDeAplicar = antesDeActualizar;
+  prepararInstalacion();
+  if (!('serviceWorker' in navigator)) {
+    return;
+  }
+  let habiaControlador = Boolean(navigator.serviceWorker.controller);
+
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    registro = reg;
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      marcar('activar');
+    }
+    reg.addEventListener('updatefound', () => {
+      const nuevo = reg.installing;
+      nuevo?.addEventListener('statechange', () => {
+        if (nuevo.state === 'installed' && navigator.serviceWorker.controller) {
+          marcar('activar');
+        }
+      });
+    });
+    // Al volver a la app se revisa si hay una versión nueva
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) reg.update().catch(() => {});
+    });
+  }).catch(() => { /* sin service worker la app sigue funcionando desde la red */ });
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!habiaControlador) {   // primera instalación: no es una actualización
+      habiaControlador = true;
+      return;
+    }
+    if (aplicando) {
+      location.reload();
+    } else {
+      marcar('recargar');      // otra ventana la activó; esta recarga en su propio momento seguro
+    }
+  });
+}
+
+/** empleado.js lo llama cada vez que cambia de pantalla. */
+export function revisarActualizacion() {
+  if (!pendiente || aplicando || !esSeguro()) {
+    return;
+  }
+  aplicando = true;
+  antesDeAplicar();            // detiene pedidos y muestra «Actualizando tu credencial…»
+  if (pendiente === 'activar' && registro?.waiting) {
+    registro.waiting.postMessage('ACTIVAR');   // recarga en controllerchange
+  } else {
+    location.reload();
+  }
+}
+
+function marcar(tipo) {
+  pendiente = tipo;
+  revisarActualizacion();
+}
+
+// ---------- Instalación opcional ----------
+function prepararInstalacion() {
+  if (instalada()) {
+    return;
+  }
+  let pedido = null;
+  window.addEventListener('beforeinstallprompt', (evento) => {   // Android/Chrome; puede no ocurrir nunca
+    evento.preventDefault();
+    pedido = evento;
+    $('instalar').hidden = false;
+    $('ayuda-instalacion').hidden = false;
+  });
+  $('instalar').addEventListener('click', async () => {
+    if (!pedido) return;
+    pedido.prompt();
+    await pedido.userChoice.catch(() => null);
+    pedido = null;
+    $('ayuda-instalacion').hidden = true;
+  });
+  window.addEventListener('appinstalled', () => { $('ayuda-instalacion').hidden = true; });
+
+  let descartada = false;
+  try { descartada = Boolean(localStorage.getItem(AYUDA_DESCARTADA)); } catch { /* sin almacenamiento */ }
+  if (esIphone() && !descartada) {
+    $('texto-ayuda-iphone').hidden = false;
+    $('ayuda-instalacion').hidden = false;
+  }
+  $('descartar-ayuda').addEventListener('click', () => {
+    try { localStorage.setItem(AYUDA_DESCARTADA, '1'); } catch { /* sin almacenamiento */ }
+    $('ayuda-instalacion').hidden = true;
+  });
+}

@@ -12,6 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="icon" href="img/pwa/icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="img/pwa/apple-touch-icon.png">
   <link rel="stylesheet" href="css/estilos.css">
   <!-- Orden: primero la librería (script clásico), después el módulo que la usa -->
@@ -135,6 +136,14 @@
     </footer>
   </section>
 
+  <!-- ===== Instalación opcional (solo en ingreso y credencial) ===== -->
+  <div id="ayuda-instalacion" class="instalacion" hidden>
+    <button id="instalar" class="boton boton--secundario" type="button" hidden>Instalar MarcaQR</button>
+    <p id="texto-ayuda-iphone" class="silencioso" hidden>
+      Para instalar MarcaQR: toca <strong>Compartir</strong> y luego <strong>Agregar a inicio</strong>.
+    </p>
+    <button id="descartar-ayuda" class="enlace" type="button">Ahora no</button>
+  </div>
 </main>
 </body>
 </html>

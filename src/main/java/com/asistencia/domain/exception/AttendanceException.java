@@ -19,13 +19,17 @@ public class AttendanceException extends RuntimeException {
         MARCACION_MUY_SEGUIDA,
         EMPLEADO_INACTIVO,
         EMPRESA_NO_ENCONTRADA,
-        SUPERVISOR_REQUERIDO,
         FUERA_DE_RED,
         EQUIPO_NO_AUTORIZADO,
         EQUIPO_NO_ENCONTRADO,
         EMPRESA_YA_EXISTE,
         OPERADOR_NO_AUTORIZADO,
-        DATOS_NO_VALIDOS
+        DATOS_NO_VALIDOS,
+        ACCESO_INVALIDO,
+        ENLACE_NO_VALIDO,
+        CONTRASENA_NO_VALIDA,
+        CORREO_YA_REGISTRADO,
+        ADMINISTRADOR_NO_ENCONTRADO
     }
 
     private final Reason motivo;

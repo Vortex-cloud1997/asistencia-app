@@ -365,3 +365,9 @@
   .celular:not([data-vista="login"]):not([data-vista="qr"]) .instalacion { display: none; }
 }
 
+/* Ingreso y activación del panel: tarjeta angosta y centrada */
+@layer pantallas {
+  .ingreso-panel { max-width: 380px; margin: 10vh auto 0; display: flex; flex-direction: column; gap: 16px; }
+  .ingreso-panel .boton { text-align: center; text-decoration: none; }
+}
+

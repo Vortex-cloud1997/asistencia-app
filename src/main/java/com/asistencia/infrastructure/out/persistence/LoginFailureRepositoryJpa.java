@@ -16,7 +16,7 @@ public class LoginFailureRepositoryJpa implements LoginFailureRepository, Panach
     public void record(String companyCode, String employeeCode, String ip, Instant at) {
         LoginFailureEntity entity = new LoginFailureEntity();
         entity.companyCode = acotar(companyCode, 30);
-        entity.employeeCode = acotar(employeeCode, 40);
+        entity.employeeCode = acotar(employeeCode, 254);
         entity.ip = acotar(ip, 45);
         entity.createdAt = at;
         persist(entity);
@@ -26,7 +26,7 @@ public class LoginFailureRepositoryJpa implements LoginFailureRepository, Panach
     @Override
     public long countForAccountSince(String companyCode, String employeeCode, Instant since) {
         return count("companyCode = ?1 and employeeCode = ?2 and createdAt >= ?3",
-                acotar(companyCode, 30), acotar(employeeCode, 40), since);
+                acotar(companyCode, 30), acotar(employeeCode, 254), since);
     }
 
     @Override

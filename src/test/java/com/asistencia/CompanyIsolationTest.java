@@ -9,9 +9,11 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -28,6 +30,9 @@ class CompanyIsolationTest {
 
     @Inject
     DataSource dataSource;
+
+    @Inject
+    TestClock reloj;
 
     @Test
     void elMismoCodigoEnDosEmpresasSonEmpleadosDistintos() {
@@ -72,10 +77,21 @@ class CompanyIsolationTest {
     }
 
     @Test
-    void elReporteAbiertoSeBloqueaConVariasEmpresasActivas() {
-        given().queryParam("empresa", "demo")
-                .get("/api/hoy")
-                .then().statusCode(403).body("motivo", is("SUPERVISOR_REQUERIDO"));
+    void elReporteMuestraSoloLaEmpresaDeLaAdministradora() {
+        reloj.adelantar(Duration.ofMinutes(2));   // respeta el intervalo mínimo si otra prueba ya marcó a Bruno Beta
+        String ipBeta = "198.51.100.30";
+        latido(LLAVE_BETA, ipBeta);
+        validar(LLAVE_BETA, token(sesion("beta", "0142"), ipBeta), ipBeta).then().statusCode(200);
+        String ipDemo = "198.51.100.31";
+        latido(LLAVE_DEMO, ipDemo);
+        validar(LLAVE_DEMO, token(sesion("demo", "0914"), ipDemo), ipDemo).then().statusCode(200);
+        reloj.adelantar(Duration.ofMinutes(2));   // y deja libre a Bruno Beta para las demás pruebas
+
+        String panelBeta = AdminTestSupport.sesionNueva("beta", "aislamiento@beta.test");
+        given().cookie("admin_session", panelBeta).get("/api/admin/daily-report")
+                .then().statusCode(200)
+                .body("nombre", hasItem("Bruno Beta"))
+                .body("nombre", not(hasItem("Prueba 14")));
     }
 
     @Test

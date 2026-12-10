@@ -106,7 +106,7 @@ Decisiones de diseño:
 |---|---|
 | Credencial del empleado (celular) | <http://localhost:8080/asistencia/?empresa=demo> |
 | Validador (tablet de la entrada) | <http://localhost:8080/asistencia/validador.html> |
-| Asistencia del día (supervisor) | <http://localhost:8080/asistencia/hoy.html?empresa=demo> |
+| Panel de la administradora | <http://localhost:8080/asistencia/panel.html> (ingreso con correo y contraseña) |
 | Salud | <http://localhost:8080/asistencia/q/health> |
 | Swagger UI | <http://localhost:8080/asistencia/q/swagger-ui> |
 | OpenAPI (YAML) | <http://localhost:8080/asistencia/q/openapi> |
@@ -148,6 +148,10 @@ Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `
 | `asistencia.login.ventana` | `ASISTENCIA_LOGIN_VENTANA` | `15m` | Ventana del límite de intentos |
 | `asistencia.sesion.cookie-segura` | `ASISTENCIA_SESION_COOKIE_SEGURA` | `true` | Cookie solo por HTTPS (`false` en dev) |
 | `asistencia.pwa.service-worker` | `ASISTENCIA_PWA_SERVICE_WORKER` | `true` | `false` = **procedimiento correctivo**: el service worker se desinstala solo en los teléfonos |
+| `asistencia.public-url` | `ASISTENCIA_PUBLIC_URL` | — (dev: `http://localhost:8080/asistencia`) | Base de los enlaces de activación. Sin ella el enlace sale relativo (`activar.html#…`) |
+| `asistencia.admin.inactivity` | `ASISTENCIA_ADMIN_INACTIVITY` | `8h` | La sesión del panel vence tras este tiempo sin uso |
+| `asistencia.admin.renew-every` | `ASISTENCIA_ADMIN_RENEW_EVERY` | `5m` | Cada cuánto se registra la actividad del panel en la base |
+| `asistencia.admin.link-validity` | `ASISTENCIA_ADMIN_LINK_VALIDITY` | `48h` | Vigencia de un enlace de activación o restablecimiento |
 | `asistencia.operator.key-hash` | `ASISTENCIA_OPERATOR_KEY_HASH` | — (dev y test: huellas de llaves públicas) | Huella SHA-256 de la llave del operador. **Sin configurar, `/api/operator` queda cerrado.** En producción, desde un Secret |
 | `quarkus.http.root-path` | `QUARKUS_HTTP_ROOT_PATH` | `/asistencia` | Prefijo de todas las rutas |
 | `quarkus.flyway.locations` | — (se fija al compilar) | `db/migration,db/demo` | Migraciones a aplicar. **Para un cliente: solo `db/migration`** |
@@ -170,7 +174,14 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `201` tablet con su llave (única vez) · `401` · `404` |
 | `GET /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `200` tablets (sin llaves) · `401` · `404` |
 | `POST /api/operator/devices/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
-| `GET /api/hoy?empresa=demo&fecha=AAAA-MM-DD` | Supervisor | ⚠️ Ninguna: solo con **una** empresa activa | `200` lista del día · `403` · `404` |
+| `POST /api/operator/companies/{code}/administrators` | Operador | Cabecera `X-Operator-Key` | `201` administradora y enlace de activación · `400` · `401` · `404` · `409` |
+| `POST /api/operator/administrators/{id}/access-link` | Operador | Cabecera `X-Operator-Key` | `201` enlace nuevo (activación o restablecimiento) · `401` · `404` |
+| `POST /api/operator/administrators/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
+| `POST /api/admin/activate` | Administradora | Token del enlace | `204` · `400` |
+| `POST /api/admin/login` | Administradora | — | `200` perfil + cookie `admin_session` · `401` · `429` |
+| `GET /api/admin/me` | Administradora | Cookie `admin_session` | `200` perfil y empresa · `401` |
+| `POST /api/admin/logout` | Administradora | — | `204` |
+| `GET /api/admin/daily-report?date=AAAA-MM-DD` | Administradora | Cookie `admin_session` | `200` marcaciones del día de **su** empresa · `401` |
 
 Todos los errores tienen la misma forma:
 
@@ -193,8 +204,12 @@ Todos los errores tienen la misma forma:
 | `EQUIPO_NO_ENCONTRADO` | 404 | Desactivar una tablet inexistente |
 | `DATOS_NO_VALIDOS` | 400 | Código de empresa, nombre o color con formato no válido |
 | `FUERA_DE_RED` | 403 | El celular y la tablet no están en la misma red |
-| `SUPERVISOR_REQUERIDO` | 403 | `/api/hoy` con más de una empresa activa (falta la autenticación de supervisor) |
-| `EMPRESA_NO_ENCONTRADA` | 404 | `/api/hoy` con una empresa inexistente o inactiva; operador con un código inexistente |
+| `EMPRESA_NO_ENCONTRADA` | 404 | Operador con un código de empresa inexistente |
+| `ACCESO_INVALIDO` | 401 | Panel: correo o contraseña incorrectos, cuenta sin activar o desactivada (mismo error a propósito) |
+| `ENLACE_NO_VALIDO` | 400 | Enlace de acceso usado, vencido, anulado o desconocido (mismo error a propósito) |
+| `CONTRASENA_NO_VALIDA` | 400 | Contraseña de menos de 10 caracteres (o más de 72 bytes, el límite de bcrypt) |
+| `CORREO_YA_REGISTRADO` | 409 | Ya existe una administradora con ese correo (único en todo el sistema) |
+| `ADMINISTRADOR_NO_ENCONTRADO` | 404 | Operador con un id de administradora inexistente |
 | `EMPLEADO_INACTIVO` | 403 | El empleado fue desactivado: no puede pedir códigos ni marcar, aunque su sesión siga abierta |
 | `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo (`asistencia.intervalo-minimo-marcacion`) |
 | `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
@@ -264,10 +279,12 @@ curl -s -H 'X-Llave-Equipo: demo-llave-tablet-cambiar-en-produccion' \
 
 Repetir el mismo token devuelve `TOKEN_YA_USADO`; esperar más de la vigencia, `TOKEN_VENCIDO`. Validar otro token del mismo empleado antes de 60 s devuelve `MARCACION_MUY_SEGUIDA`.
 
-**5. Marcaciones del día**
+**5. Marcaciones del día** (requiere la sesión del panel; ver «Alta de una empresa nueva» para crear una administradora)
 
 ```shell
-curl -s 'localhost:8080/asistencia/api/hoy?empresa=demo'
+curl -s -c panel.txt -H 'Content-Type: application/json' \
+  -d '{"email":"contadora@empresa.com","password":"su-contraseña"}' localhost:8080/asistencia/api/admin/login
+curl -s -b panel.txt 'localhost:8080/asistencia/api/admin/daily-report?date=2026-12-03'
 ```
 ```json
 [{"marcacionId":1,"empleadoId":1,"nombre":"María Fernanda López","iniciales":"MF","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}]
@@ -301,6 +318,8 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 `OperatorTest` cubre la llave del operador (sin llave, llave errónea), alta de empresa (repetida, código no válido) y el ciclo de una tablet: su llave nueva sirve para el latido hasta que se desactiva. `OperatorNotConfiguredTest` comprueba que sin huella configurada ninguna llave abre `/api/operator`.
 
+`AdministratorTest` cubre el panel: activación con enlace (de un solo uso, vencido, contraseña corta que no gasta el enlace), ingreso con el mismo error para todo fallo, correo único y normalizado, vencimiento a las 8 h, restablecer y desactivar cortan el acceso, y límite de intentos. En `CompanyIsolationTest`, la administradora de una empresa solo ve las marcaciones de la suya.
+
 `PunchAlternationTest` recorre el flujo completo (latido, QR, validación) adelantando el reloj: turno nocturno que cruza la medianoche, almuerzo con cuatro marcas y salida olvidada.
 
 `CompanyIdentityTest` cubre la identidad de la empresa en la app; `ServiceWorkerTest` y `ServiceWorkerRetirementTest`, el service worker normal y el procedimiento correctivo.
@@ -317,6 +336,8 @@ Lo que ya hace:
 - **Misma red en el mismo instante:** la IP del celular al pedir el QR debe ser la de la tablet al validar.
 - **Foto al marcar,** como evidencia y para disuadir.
 - **PIN con bcrypt** (lento a propósito). **Llave de la tablet con SHA-256** (larga y aleatoria, se busca por su huella). Una tablet perdida se **desactiva** y su llave deja de servir al instante; sus marcaciones se conservan.
+- **Panel de la administradora:** correo y contraseña (bcrypt, mínimo 10 caracteres), sesión en el servidor con cookie propia `admin_session` (`HttpOnly`, `SameSite=Strict`, `Secure`) que vence a las 8 h sin uso, mismo límite de intentos y mismo error para todo fallo. La empresa sale de la sesión: no se puede pedir el reporte de otra.
+- **Enlaces de acceso de un solo uso** (48 h): solo se guarda su hash, el token va tras `#` (no viaja al servidor al abrir la página) y la página lo quita de la barra de direcciones. Cada enlace nuevo anula los anteriores; definir la contraseña cierra las sesiones abiertas. Nadie más que la administradora conoce su contraseña.
 - **Llave del operador:** el servidor solo conoce su huella, compara en tiempo constante y, sin huella configurada, rechaza todo. No da acceso a empleados ni marcaciones. Cada alta queda en el log, nunca la llave.
 - **Sesión en el servidor:** la cookie solo lleva un valor aleatorio de 256 bits (`HttpOnly`, `SameSite=Strict`, `Secure` fuera de dev); en la base se guarda su hash SHA-256. Una sola sesión activa por empleado, vencimiento a los 15 días sin actividad y revocación inmediata. Los QR quedan atados a la sesión que los pidió.
 - **Límite de intentos de ingreso** por empresa + código y por IP.
@@ -326,7 +347,6 @@ Lo que ya hace:
 
 Pendiente antes de producción:
 
-- [ ] Proteger `GET /api/hoy` (rol supervisor).
 - [ ] Verificar que nadie pueda **falsificar `X-Forwarded-For`** desde afuera; configurar `quarkus.http.proxy.trusted-proxies`.
 - [ ] Registrar las tablets reales con el operador y quitar `db/demo` de `quarkus.flyway.locations` (la llave demo es pública).
 - [ ] Aviso a los empleados sobre la foto y tiempo de retención.
@@ -342,7 +362,7 @@ Pendiente antes de producción:
 - **Salir sin conexión:** borra lo local de inmediato y completa el cierre en el servidor al recuperar conexión, antes de restaurar el acceso.
 - **Caché HTTP:** API `no-store`; páginas, JS, CSS, imágenes y manifest `no-cache` (se revalidan).
 - **Versión:** al pie del ingreso (`v·SHA`), para soporte.
-- **Service worker (`sw.js`):** guarda solo la interfaz genérica del empleado (lista fija en `ServiceWorkerResource`); la API, el validador y el panel del supervisor siempre van a la red. Su `VERSION` es la huella de esos archivos, así cada cambio llega solo.
+- **Service worker (`sw.js`):** guarda solo la interfaz genérica del empleado (lista fija en `ServiceWorkerResource`); la API, el validador y el panel siempre van a la red. Su `VERSION` es la huella de esos archivos, así cada cambio llega solo.
 - **Actualización automática:** la versión nueva se descarga en segundo plano y se aplica sola en un momento seguro: al abrir o volver a la app («Actualizando tu credencial…»), en el ingreso o al pasar a segundo plano. Nunca mientras se muestra el QR ni con un PIN a medio escribir.
 - **Despliegues:** compatibles con la versión anterior del frontend, porque durante un rato conviven teléfonos con ambas. Si hay que romper la API, en dos despliegues.
 
@@ -377,6 +397,15 @@ curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" -H 'Content-Type: application/json'
 # 2. Tablet: la respuesta trae la llave UNA sola vez → configúrala en validador.html de esa tablet
 curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" -H 'Content-Type: application/json' \
   -d '{"name":"Tablet entrada"}' "$API/companies/vmdental/devices"
+
+# 3. Administradora (p. ej. la contadora): la respuesta trae su enlace de activación (48 h).
+#    Envíaselo por un canal de confianza; ella define su contraseña y entra a panel.html
+curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" -H 'Content-Type: application/json' \
+  -d '{"name":"Ana Contadora","email":"contadora@vmdental.com"}' "$API/companies/vmdental/administrators"
+
+# Olvidó la contraseña o venció el enlace: uno nuevo (anula los anteriores) · desactivarla
+curl -s -X POST -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/administrators/5/access-link"
+curl -s -X POST -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/administrators/5/deactivate"
 
 # Ver tablets · desactivar una perdida (su llave deja de servir al instante)
 curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/companies/vmdental/devices"
@@ -423,7 +452,7 @@ En el lab, cada sentencia se ejecuta con `sudo k3s kubectl -n asistencia exec -i
 
 ```
 src/main/resources/db
-├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria, V5 sesiones, V6 tablet activa): va a todos los ambientes
+├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria, V5 sesiones, V6 tablet activa, V7 administradoras): va a todos los ambientes
 └── demo/               empresa demo y sus datos (V1.1, V3.1): solo lab y desarrollo
 
 src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alternancia (V5.1)
@@ -431,7 +460,8 @@ src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alte
 src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el mismo Quarkus
 ├── index.html          credencial del empleado (login + Mi QR)
 ├── validador.html      quiosco de la tablet
-├── hoy.html            panel del supervisor
+├── panel.html          panel de la administradora (ingreso, reporte del día)
+├── activar.html        definir la contraseña con el enlace de acceso
 ├── css/estilos.css     tokens y componentes (un solo color de acento)
 ├── js/                 módulos ES: api.js, tiempo.js y uno por pantalla
 └── vendor/             qrcode-generator y qr-scanner (MIT), copiados sin CDN
@@ -468,11 +498,12 @@ src/main/java/com/asistencia
 - [x] Persistencia, seguridad y configuración
 - [x] API REST con sesión, latido y validación
 - [x] OpenAPI y Swagger UI
-- [x] Páginas: Mi QR, login, validador y "Hoy"
+- [x] Páginas: Mi QR, login, validador, panel y activación
 - [x] Imagen y pipeline (GitHub Actions → ghcr.io)
 - [x] Despliegue en K3s con ArgoCD
 - [x] Migraciones con Flyway
 - [x] Concurrencia e integridad de marcaciones (bloqueos, intervalo mínimo, empleado activo)
-- [ ] Proteger `/api/hoy` (rol supervisor) y mostrar el código de empleado en el panel y el CSV
+- [x] Panel protegido: administradoras con enlace de activación, sesión y reporte de su empresa
+- [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

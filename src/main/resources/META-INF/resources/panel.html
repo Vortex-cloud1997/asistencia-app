@@ -3,22 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Asistencia de hoy · Supervisor</title>
+  <title>Panel · Asistencia</title>
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/estilos.css">
-  <script type="module" src="js/hoy.js"></script>
+  <script type="module" src="js/panel.js"></script>
 </head>
 <body>
 <main class="panel">
+  <!-- ===== Cargando: se valida la sesión con el servidor ===== -->
+  <section id="vista-cargando" class="ingreso-panel">
+    <p class="silencioso">Cargando…</p>
+  </section>
+
+  <!-- ===== Ingreso de la administradora ===== -->
+  <section id="vista-ingreso" class="ingreso-panel" hidden aria-labelledby="titulo-ingreso">
+    <img class="marca-logo" src="img/pwa/icon-192.png" alt="">
+    <div>
+      <h1 id="titulo-ingreso" class="login__titulo">Panel de asistencia</h1>
+      <p class="login__texto">Ingresa con tu correo y tu contraseña.</p>
+    </div>
+    <form id="form-ingreso" class="login__form" novalidate>
+      <div class="campo">
+        <label for="correo">Correo</label>
+        <input id="correo" name="correo" type="email" autocomplete="username" required>
+      </div>
+      <div class="campo">
+        <label for="contrasena">Contraseña</label>
+        <input id="contrasena" name="contrasena" type="password" autocomplete="current-password" required>
+      </div>
+      <p id="error-ingreso" class="aviso aviso--peligro" role="alert" hidden></p>
+      <button class="boton boton--primario" type="submit">Ingresar</button>
+    </form>
+    <p class="silencioso" style="font-size:13px">¿Olvidaste tu contraseña? Pide a soporte un enlace nuevo.</p>
+  </section>
+
+  <!-- ===== Panel: solo con sesión ===== -->
+  <section id="vista-panel" hidden>
   <header class="panel__cabecera">
     <div class="encabezado__marca">
-      <div class="marca" aria-hidden="true">E</div>
+      <div id="marca" class="marca" aria-hidden="true"></div>
       <div>
-        <h1 class="panel__titulo">Asistencia del día</h1>
+        <h1 class="panel__titulo">Asistencia del día · <span id="empresa"></span></h1>
         <p id="subtitulo" class="silencioso"></p>
       </div>
     </div>
     <div class="panel__acciones">
+      <span id="administradora" class="silencioso"></span>
+      <button id="salir" class="boton boton--secundario" type="button">Salir</button>
       <div class="campo">
         <label for="fecha">Fecha</label>
         <input id="fecha" type="date">
@@ -44,6 +75,7 @@
     <p id="vacio" class="vacio" hidden>Todavía no hay marcaciones este día.</p>
   </div>
   <p id="error" class="aviso aviso--peligro" role="alert" hidden></p>
+  </section>
 </main>
 </body>
 </html>

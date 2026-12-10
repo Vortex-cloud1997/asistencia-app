@@ -1,6 +1,7 @@
 package com.asistencia.infrastructure.out.security;
 
 import com.asistencia.application.port.out.SecretProtector;
+import com.asistencia.domain.model.Employee;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.mindrot.jbcrypt.BCrypt;
 
@@ -26,6 +27,20 @@ public class SecretProtectorAdapter implements SecretProtector {
         } catch (IllegalArgumentException hashMalFormado) {
             return false;   // hash dañado: rechazar en vez de fallar con 500
         }
+    }
+
+    @Override
+    public String hashPin(String pin) {
+        return BCrypt.hashpw(pin, BCrypt.gensalt(10));
+    }
+
+    @Override
+    public String nuevoPinTemporal() {
+        String pin;
+        do {
+            pin = String.format("%04d", ALEATORIO.nextInt(10_000));
+        } while (Employee.esObvio(pin));
+        return pin;
     }
 
     @Override

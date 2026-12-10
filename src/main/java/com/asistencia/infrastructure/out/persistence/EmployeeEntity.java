@@ -27,4 +27,7 @@ public class EmployeeEntity {
 
     @Column(nullable = false)
     public boolean activo = true;
+
+    @Column(name = "pin_temporal", nullable = false)
+    public boolean pinTemporal;
 }

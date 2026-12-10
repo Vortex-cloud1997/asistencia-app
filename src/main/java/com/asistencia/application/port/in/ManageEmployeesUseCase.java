@@ -1,0 +1,30 @@
+package com.asistencia.application.port.in;
+
+import java.util.List;
+
+/**
+ * Módulo base Empleados del panel. Todas las operaciones van acotadas a la empresa de la administradora:
+ * un empleado de otra empresa responde igual que uno inexistente.
+ */
+public interface ManageEmployeesUseCase {
+
+    List<EmployeeSummary> listar(Long companyId);
+
+    /** El PIN temporal solo viaja en esta respuesta; en la base queda su bcrypt. */
+    CreatedEmployee crear(Long companyId, String codigo, String nombre, String cargo);
+
+    TemporaryPin restablecerPin(Long companyId, Long employeeId);
+
+    void desactivar(Long companyId, Long employeeId);
+
+    void reactivar(Long companyId, Long employeeId);
+
+    record EmployeeSummary(Long id, String code, String name, String position, boolean active, boolean pinPending) {
+    }
+
+    record CreatedEmployee(Long id, String code, String name, String temporaryPin) {
+    }
+
+    record TemporaryPin(String temporaryPin) {
+    }
+}

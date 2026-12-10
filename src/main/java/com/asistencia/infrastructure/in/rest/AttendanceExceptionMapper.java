@@ -44,6 +44,12 @@ public class AttendanceExceptionMapper implements ExceptionMapper<AttendanceExce
                 mensaje = "La contraseña debe tener al menos " + Administrator.CONTRASENA_MINIMA + " caracteres."; }
             case CORREO_YA_REGISTRADO -> { estado = 409; mensaje = "Ya existe una administradora con ese correo."; }
             case ADMINISTRADOR_NO_ENCONTRADO -> { estado = 404; mensaje = "Administradora no encontrada."; }
+            case PIN_TEMPORAL -> { estado = 403; mensaje = "Define tu PIN antes de mostrar tu código."; }
+            case PIN_NO_VALIDO -> { estado = 400;
+                mensaje = "El PIN debe tener 4 dígitos, distinto del temporal y no ser obvio (como 0000 o 1234)."; }
+            case PIN_YA_DEFINIDO -> { estado = 409; mensaje = "Tu PIN ya está definido."; }
+            case CODIGO_YA_REGISTRADO -> { estado = 409; mensaje = "Ya existe un empleado con ese código en la empresa."; }
+            case EMPLEADO_NO_ENCONTRADO -> { estado = 404; mensaje = "Empleado no encontrado."; }
             default -> { estado = 400; mensaje = "Solicitud no válida."; }
         }
         return Response.status(estado)

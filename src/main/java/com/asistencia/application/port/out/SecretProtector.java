@@ -11,6 +11,12 @@ public interface SecretProtector {
      */
     String huellaDeLlave(String llave);
 
+    /** Hash bcrypt de un PIN (mismo costo que los existentes, para que el ingreso siga siendo rápido). */
+    String hashPin(String pin);
+
+    /** PIN aleatorio de 4 dígitos que no es obvio (ni 0000 ni 1234). */
+    String nuevoPinTemporal();
+
     /** Hash bcrypt de una contraseña del panel. */
     String hashContrasena(String contrasena);
 

@@ -53,6 +53,7 @@ async function ingresar(evento) {
 
 function entrar({ name, company }) {
   $('empresa').textContent = company.name;
+  mostrarSeccion('asistencia');
   $('marca').textContent = company.name.charAt(0).toUpperCase();
   $('administradora').textContent = name;
   $('fecha').value = hoyIso();
@@ -66,9 +67,125 @@ function entrar({ name, company }) {
   }, REFRESCAR_HOY_MS);
 }
 
+// ---------- Pestañas ----------
+function mostrarSeccion(seccion) {
+  for (const pestana of document.querySelectorAll('.pestana')) {
+    const activa = pestana.dataset.seccion === seccion;
+    pestana.setAttribute('aria-selected', String(activa));
+    $(`seccion-${pestana.dataset.seccion}`).hidden = !activa;
+  }
+  if (seccion === 'empleados') {
+    cargarEmpleados();
+  }
+}
+
+// ---------- Empleados (módulo base) ----------
+async function cargarEmpleados() {
+  try {
+    const empleados = await api('api/admin/employees', { metodo: 'GET' });
+    $('filas-empleados').replaceChildren(...empleados.map(filaEmpleado));
+    $('vacio-empleados').hidden = empleados.length > 0;
+    $('error-empleados').hidden = true;
+  } catch (error) {
+    errorEmpleados(error);
+  }
+}
+
+function filaEmpleado({ id, code, name, position, active, pinPending }) {
+  const tr = document.createElement('tr');
+  const estado = celda();
+  estado.firstChild.append(crear('span', active ? 'chip chip--exito' : 'chip chip--neutro', active ? 'Activo' : 'De baja'));
+  if (active && pinPending) {
+    estado.firstChild.append(' ', crear('span', 'chip chip--ambar', 'PIN por definir'));
+  }
+  const acciones = celda();
+  if (active) {
+    acciones.firstChild.append(
+      accion('Restablecer PIN', () => restablecerPin(id, name)),
+      ' ',
+      accion('Dar de baja', () => darDeBaja(id, name)));
+  } else {
+    acciones.firstChild.append(accion('Reactivar', () => reactivar(id)));
+  }
+  tr.append(texto(code), texto(name), texto(position ?? '—'), estado, acciones);
+  return tr;
+}
+
+function accion(etiqueta, alPulsar) {
+  const boton = crear('button', 'boton boton--secundario', etiqueta);
+  boton.type = 'button';
+  boton.addEventListener('click', alPulsar);
+  return boton;
+}
+
+async function darDeAlta(evento) {
+  evento.preventDefault();
+  try {
+    const creado = await api('api/admin/employees', {
+      cuerpo: { code: $('nuevo-codigo').value, name: $('nuevo-nombre').value, position: $('nuevo-cargo').value },
+    });
+    evento.target.reset();
+    mostrarPin(`PIN temporal de ${creado.name} (${creado.code})`, creado.temporaryPin);
+    cargarEmpleados();
+  } catch (error) {
+    errorEmpleados(error);
+  }
+}
+
+async function restablecerPin(id, nombre) {
+  if (!confirm(`¿Restablecer el PIN de ${nombre}? Su sesión en el celular se cerrará.`)) return;
+  try {
+    const { temporaryPin } = await api(`api/admin/employees/${id}/reset-pin`);
+    mostrarPin(`Nuevo PIN temporal de ${nombre}`, temporaryPin);
+    cargarEmpleados();
+  } catch (error) {
+    errorEmpleados(error);
+  }
+}
+
+async function darDeBaja(id, nombre) {
+  if (!confirm(`¿Dar de baja a ${nombre}? No podrá ingresar ni marcar; su historial se conserva.`)) return;
+  await accionSimple(`api/admin/employees/${id}/deactivate`);
+}
+
+async function reactivar(id) {
+  await accionSimple(`api/admin/employees/${id}/reactivate`);
+}
+
+async function accionSimple(ruta) {
+  try {
+    await api(ruta);
+    cargarEmpleados();
+  } catch (error) {
+    errorEmpleados(error);
+  }
+}
+
+function mostrarPin(titulo, pin) {
+  $('titulo-pin').textContent = titulo;
+  $('pin-temporal').textContent = pin;
+  $('aviso-pin').hidden = false;
+  $('error-empleados').hidden = true;
+}
+
+function errorEmpleados(error) {
+  if (error.estado === 401) {
+    prepararIngreso(error.mensaje);
+    return;
+  }
+  $('error-empleados').textContent = error.mensaje;
+  $('error-empleados').hidden = false;
+}
+
 async function salir() {
   await api('api/admin/logout').catch(() => {});
+  ocultarPin();
   prepararIngreso();
+}
+
+function ocultarPin() {
+  $('pin-temporal').textContent = '';   // que no quede en pantalla
+  $('aviso-pin').hidden = true;
 }
 
 async function cargar() {
@@ -181,4 +298,9 @@ $('fecha').addEventListener('change', cargar);
 $('exportar').addEventListener('click', exportar);
 $('form-ingreso').addEventListener('submit', ingresar);
 $('salir').addEventListener('click', salir);
+$('form-empleado').addEventListener('submit', darDeAlta);
+$('cerrar-pin').addEventListener('click', ocultarPin);
+for (const pestana of document.querySelectorAll('.pestana')) {
+  pestana.addEventListener('click', () => mostrarSeccion(pestana.dataset.seccion));
+}
 iniciar();

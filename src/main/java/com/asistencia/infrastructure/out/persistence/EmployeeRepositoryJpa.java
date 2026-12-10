@@ -6,6 +6,7 @@ import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
 
+import java.util.List;
 import java.util.Optional;
 
 @ApplicationScoped
@@ -27,7 +28,33 @@ public class EmployeeRepositoryJpa implements EmployeeRepository, PanacheReposit
         return findByIdOptional(id, LockModeType.PESSIMISTIC_WRITE).map(EmployeeRepositoryJpa::aDominio);
     }
 
+    @Override
+    public List<Employee> deEmpresa(Long companyId) {
+        return list("companyId = ?1 order by codigo", companyId).stream().map(EmployeeRepositoryJpa::aDominio).toList();
+    }
+
+    @Override
+    public Employee guardar(Employee empleado) {
+        if (empleado.id() == null) {
+            EmployeeEntity entidad = new EmployeeEntity();
+            entidad.companyId = empleado.companyId();
+            entidad.codigo = empleado.codigo();
+            entidad.nombre = empleado.nombre();
+            entidad.cargo = empleado.cargo();
+            entidad.pinHash = empleado.pinHash();
+            entidad.activo = empleado.activo();
+            entidad.pinTemporal = empleado.pinTemporal();
+            persist(entidad);
+            return aDominio(entidad);
+        }
+        EmployeeEntity entidad = findById(empleado.id());
+        entidad.pinHash = empleado.pinHash();
+        entidad.activo = empleado.activo();
+        entidad.pinTemporal = empleado.pinTemporal();
+        return aDominio(entidad);
+    }
+
     static Employee aDominio(EmployeeEntity e) {
-        return new Employee(e.id, e.companyId, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo);
+        return new Employee(e.id, e.companyId, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo, e.pinTemporal);
     }
 }

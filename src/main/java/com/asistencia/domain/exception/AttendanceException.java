@@ -29,7 +29,12 @@ public class AttendanceException extends RuntimeException {
         ENLACE_NO_VALIDO,
         CONTRASENA_NO_VALIDA,
         CORREO_YA_REGISTRADO,
-        ADMINISTRADOR_NO_ENCONTRADO
+        ADMINISTRADOR_NO_ENCONTRADO,
+        PIN_TEMPORAL,
+        PIN_NO_VALIDO,
+        PIN_YA_DEFINIDO,
+        CODIGO_YA_REGISTRADO,
+        EMPLEADO_NO_ENCONTRADO
     }
 
     private final Reason motivo;

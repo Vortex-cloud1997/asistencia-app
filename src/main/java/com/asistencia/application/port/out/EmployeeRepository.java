@@ -2,6 +2,7 @@ package com.asistencia.application.port.out;
 
 import com.asistencia.domain.model.Employee;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface EmployeeRepository {
@@ -16,4 +17,10 @@ public interface EmployeeRepository {
      * marcaciones en orden. Toda ruta que registre marcaciones debe usarlo.
      */
     Optional<Employee> porIdParaMarcar(Long id);
+
+    /** Todos los empleados de la empresa, activos o no, ordenados por código. */
+    List<Employee> deEmpresa(Long companyId);
+
+    /** Inserta si no tiene id; si lo tiene, actualiza PIN y estado (código, nombre y cargo no cambian aquí). */
+    Employee guardar(Employee employee);
 }

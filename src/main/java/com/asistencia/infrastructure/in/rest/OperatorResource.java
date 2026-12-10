@@ -3,6 +3,9 @@ package com.asistencia.infrastructure.in.rest;
 import com.asistencia.application.port.in.CreateCompanyUseCase;
 import com.asistencia.application.port.in.CreateCompanyUseCase.CreatedCompany;
 import com.asistencia.application.port.in.CreateCompanyUseCase.NewCompany;
+import com.asistencia.application.port.in.ManageAdministratorsUseCase;
+import com.asistencia.application.port.in.ManageAdministratorsUseCase.CreatedAdministrator;
+import com.asistencia.application.port.in.ManageAdministratorsUseCase.IssuedLink;
 import com.asistencia.application.port.in.ManageDevicesUseCase;
 import com.asistencia.application.port.in.ManageDevicesUseCase.DeviceSummary;
 import com.asistencia.application.port.in.ManageDevicesUseCase.RegisteredDevice;
@@ -43,13 +46,20 @@ public class OperatorResource {
 
     private final CreateCompanyUseCase createCompany;
     private final ManageDevicesUseCase devices;
+    private final ManageAdministratorsUseCase administrators;
 
-    public OperatorResource(CreateCompanyUseCase createCompany, ManageDevicesUseCase devices) {
+    public OperatorResource(CreateCompanyUseCase createCompany, ManageDevicesUseCase devices,
+                            ManageAdministratorsUseCase administrators) {
         this.createCompany = createCompany;
         this.devices = devices;
+        this.administrators = administrators;
     }
 
     public record NameRequest(@Schema(example = "Tablet entrada principal") String name) {
+    }
+
+    public record NewAdministratorRequest(@Schema(example = "Ana Contadora") String name,
+                                          @Schema(example = "contadora@empresa.com") String email) {
     }
 
     @POST
@@ -85,6 +95,47 @@ public class OperatorResource {
     @APIResponse(responseCode = "404", description = "Empresa no encontrada")
     public List<DeviceSummary> listDevices(@PathParam("code") String code) {
         return devices.list(code);
+    }
+
+    @POST
+    @Path("/companies/{code}/administrators")
+    @Operation(summary = "Crear administradora",
+            description = "Sin contraseña: la respuesta trae un enlace de activación de un solo uso. Entrégaselo por un "
+                    + "canal de confianza; nadie más conoce la contraseña que ella defina.")
+    @APIResponse(responseCode = "201", description = "Administradora creada",
+            content = @Content(schema = @Schema(implementation = CreatedAdministrator.class)))
+    @APIResponse(responseCode = "400", description = "Nombre o correo no válidos")
+    @APIResponse(responseCode = "404", description = "Empresa no encontrada")
+    @APIResponse(responseCode = "409", description = "Ya existe una administradora con ese correo")
+    public Response createAdministrator(@PathParam("code") String code, NewAdministratorRequest request) {
+        CreatedAdministrator created = administrators.crear(code, request == null ? null : request.name(),
+                request == null ? null : request.email());
+        Log.infof("Operador: administradora %d creada en %s", created.id(), code);
+        return Response.status(Response.Status.CREATED).entity(created).build();
+    }
+
+    @POST
+    @Path("/administrators/{id}/access-link")
+    @Operation(summary = "Nuevo enlace de acceso",
+            description = "Activación si aún no tiene contraseña; restablecimiento si ya la tiene. Anula los enlaces anteriores.")
+    @APIResponse(responseCode = "201", description = "Enlace emitido",
+            content = @Content(schema = @Schema(implementation = IssuedLink.class)))
+    @APIResponse(responseCode = "404", description = "Administradora no encontrada")
+    public Response newAccessLink(@PathParam("id") Long id) {
+        IssuedLink link = administrators.nuevoEnlace(id);
+        Log.infof("Operador: enlace de acceso emitido para la administradora %d", id);
+        return Response.status(Response.Status.CREATED).entity(link).build();
+    }
+
+    @POST
+    @Path("/administrators/{id}/deactivate")
+    @Operation(summary = "Desactivar administradora", description = "Cierra sus sesiones y anula sus enlaces.")
+    @APIResponse(responseCode = "204", description = "Administradora desactivada")
+    @APIResponse(responseCode = "404", description = "Administradora no encontrada")
+    public Response deactivateAdministrator(@PathParam("id") Long id) {
+        administrators.desactivar(id);
+        Log.infof("Operador: administradora %d desactivada", id);
+        return Response.noContent().build();
     }
 
     @POST

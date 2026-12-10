@@ -1,6 +1,7 @@
 package com.asistencia.infrastructure.in.rest;
 
 import com.asistencia.domain.exception.AttendanceException;
+import com.asistencia.domain.model.Administrator;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -26,7 +27,6 @@ public class AttendanceExceptionMapper implements ExceptionMapper<AttendanceExce
             case CREDENCIALES_INVALIDAS -> { estado = 401; mensaje = "Código o PIN incorrectos."; }
             case EQUIPO_NO_AUTORIZADO -> { estado = 401; mensaje = "Este equipo no está registrado."; }
             case FUERA_DE_RED -> { estado = 403; mensaje = "El celular y la tablet no están en la misma red."; }
-            case SUPERVISOR_REQUERIDO -> { estado = 403; mensaje = "Este reporte requiere autenticación de supervisor."; }
             case EMPRESA_NO_ENCONTRADA -> { estado = 404; mensaje = "Empresa no encontrada."; }
             case EMPLEADO_INACTIVO -> { estado = 403; mensaje = "Tu usuario está desactivado. Consulta con Recursos Humanos."; }
             case TOKEN_NO_EXISTE -> { estado = 422; mensaje = "Código QR no válido."; }
@@ -38,6 +38,12 @@ public class AttendanceExceptionMapper implements ExceptionMapper<AttendanceExce
             case EQUIPO_NO_ENCONTRADO -> { estado = 404; mensaje = "Equipo no encontrado."; }
             case EMPRESA_YA_EXISTE -> { estado = 409; mensaje = "Ya existe una empresa con ese código."; }
             case DATOS_NO_VALIDOS -> { estado = 400; mensaje = "Revisa los datos enviados."; }
+            case ACCESO_INVALIDO -> { estado = 401; mensaje = "Correo o contraseña incorrectos."; }
+            case ENLACE_NO_VALIDO -> { estado = 400; mensaje = "El enlace no es válido o ya venció. Pide uno nuevo."; }
+            case CONTRASENA_NO_VALIDA -> { estado = 400;
+                mensaje = "La contraseña debe tener al menos " + Administrator.CONTRASENA_MINIMA + " caracteres."; }
+            case CORREO_YA_REGISTRADO -> { estado = 409; mensaje = "Ya existe una administradora con ese correo."; }
+            case ADMINISTRADOR_NO_ENCONTRADO -> { estado = 404; mensaje = "Administradora no encontrada."; }
             default -> { estado = 400; mensaje = "Solicitud no válida."; }
         }
         return Response.status(estado)

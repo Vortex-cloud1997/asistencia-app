@@ -1,5 +1,6 @@
 package com.asistencia.infrastructure.config;
 
+import com.asistencia.application.AdminRules;
 import com.asistencia.application.AttendanceRules;
 import com.asistencia.application.SessionRules;
 import jakarta.enterprise.inject.Produces;
@@ -25,6 +26,13 @@ public class AppConfigProducers {
     SessionRules reglasSesion(AttendanceConfig config) {
         return new SessionRules(config.sesion().inactividad(), config.sesion().renovarCada(),
                 config.login().maxFallosCuenta(), config.login().maxFallosIp(), config.login().ventana());
+    }
+
+    @Produces
+    @Singleton
+    AdminRules reglasAdmin(AttendanceConfig config) {
+        return new AdminRules(config.admin().inactivity(), config.admin().renewEvery(), config.admin().linkValidity(),
+                config.publicUrl().map(String::strip).filter(u -> !u.isEmpty()));
     }
 
     /** Inyectable para fijar el tiempo en las pruebas. */

@@ -45,6 +45,26 @@ public interface AttendanceConfig {
 
     Operator operator();
 
+    /** Base pública para armar enlaces de acceso, p. ej. https://dominio/asistencia (asistencia.public-url). */
+    Optional<String> publicUrl();
+
+    Admin admin();
+
+    interface Admin {
+
+        /** Sin uso durante este tiempo, la sesión del panel vence. */
+        @WithDefault("8h")
+        Duration inactivity();
+
+        /** La actividad se registra en la base como mucho con esta frecuencia. */
+        @WithDefault("5m")
+        Duration renewEvery();
+
+        /** Vigencia de un enlace de activación o restablecimiento. */
+        @WithDefault("48h")
+        Duration linkValidity();
+    }
+
     interface Operator {
 
         /** SHA-256 (hex) de la llave del operador. Sin configurar, /api/operator queda cerrado. */

@@ -29,6 +29,16 @@ public class SecretProtectorAdapter implements SecretProtector {
     }
 
     @Override
+    public String hashContrasena(String contrasena) {
+        return BCrypt.hashpw(contrasena, BCrypt.gensalt(12));
+    }
+
+    @Override
+    public boolean contrasenaCoincide(String contrasena, String hash) {
+        return pinCoincide(contrasena, hash);   // misma verificación bcrypt, tolerante a hashes dañados
+    }
+
+    @Override
     public String huellaDeLlave(String llave) {
         try {
             byte[] huella = MessageDigest.getInstance("SHA-256")

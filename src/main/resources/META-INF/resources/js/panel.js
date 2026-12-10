@@ -6,22 +6,82 @@ const HORA_ENTRADA = 8 * 60;   // 08:00, en minutos
 const TOLERANCIA_MIN = 5;
 const REFRESCAR_HOY_MS = 30_000;
 
+const VISTAS = ['cargando', 'ingreso', 'panel'];
+
 const $ = (id) => document.getElementById(id);
 let resumenActual = [];
+let refresco = null;
 
-const empresa = new URLSearchParams(location.search).get('empresa');
+function mostrar(vista) {
+  for (const v of VISTAS) {
+    $(`vista-${v}`).hidden = v !== vista;
+  }
+}
+
+// ---------- Sesión: la empresa sale de la sesión del servidor, nunca del enlace ----------
+async function iniciar() {
+  try {
+    entrar(await api('api/admin/me', { metodo: 'GET' }));
+  } catch (error) {
+    prepararIngreso(error.estado === 401 ? null : error.mensaje);
+  }
+}
+
+function prepararIngreso(mensaje = null) {
+  clearInterval(refresco);
+  resumenActual = [];
+  $('filas').replaceChildren();
+  $('error-ingreso').textContent = mensaje ?? '';
+  $('error-ingreso').hidden = !mensaje;
+  mostrar('ingreso');
+  $('correo').focus();
+}
+
+async function ingresar(evento) {
+  evento.preventDefault();
+  try {
+    const perfil = await api('api/admin/login', {
+      cuerpo: { email: $('correo').value, password: $('contrasena').value },
+    });
+    $('contrasena').value = '';
+    entrar(perfil);
+  } catch (error) {
+    $('error-ingreso').textContent = error.mensaje;
+    $('error-ingreso').hidden = false;
+  }
+}
+
+function entrar({ name, company }) {
+  $('empresa').textContent = company.name;
+  $('marca').textContent = company.name.charAt(0).toUpperCase();
+  $('administradora').textContent = name;
+  $('fecha').value = hoyIso();
+  mostrar('panel');
+  cargar();
+  clearInterval(refresco);
+  refresco = setInterval(() => {
+    if ($('fecha').value === hoyIso()) {
+      cargar();   // solo el día actual cambia
+    }
+  }, REFRESCAR_HOY_MS);
+}
+
+async function salir() {
+  await api('api/admin/logout').catch(() => {});
+  prepararIngreso();
+}
 
 async function cargar() {
-  const fecha = $('fecha').value;
   try {
-    if (!empresa) {
-      throw { mensaje: 'Falta la empresa en el enlace (por ejemplo, hoy.html?empresa=demo).' };
-    }
-    const registros = await api(`api/hoy?empresa=${encodeURIComponent(empresa)}&fecha=${fecha}`, { metodo: 'GET' });
+    const registros = await api(`api/admin/daily-report?date=${$('fecha').value}`, { metodo: 'GET' });
     resumenActual = resumir(registros);
     pintar(resumenActual);
     $('error').hidden = true;
   } catch (error) {
+    if (error.estado === 401) {
+      prepararIngreso(error.mensaje);   // sesión vencida o revocada
+      return;
+    }
     $('error').textContent = error.mensaje;
     $('error').hidden = false;
   }
@@ -116,13 +176,9 @@ function exportar() {
   URL.revokeObjectURL(enlace.href);
 }
 
-$('fecha').value = hoyIso();
 $('subtitulo').textContent = `Horario de entrada 08:00 · tolerancia ${TOLERANCIA_MIN} min`;
 $('fecha').addEventListener('change', cargar);
 $('exportar').addEventListener('click', exportar);
-cargar();
-setInterval(() => {
-  if ($('fecha').value === hoyIso()) {
-    cargar();   // solo el día actual cambia
-  }
-}, REFRESCAR_HOY_MS);
+$('form-ingreso').addEventListener('submit', ingresar);
+$('salir').addEventListener('click', salir);
+iniciar();

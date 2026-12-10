@@ -20,7 +20,7 @@ public class LoginFailureEntity {
     @Column(name = "company_code", nullable = false, length = 30)
     public String companyCode;
 
-    @Column(name = "employee_code", nullable = false, length = 40)
+    @Column(name = "employee_code", nullable = false, length = 254)   // código de empleado o correo del panel
     public String employeeCode;
 
     @Column(nullable = false, length = 45)

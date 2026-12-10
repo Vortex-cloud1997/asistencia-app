@@ -11,6 +11,11 @@ public interface SecretProtector {
      */
     String huellaDeLlave(String llave);
 
+    /** Hash bcrypt de una contraseña del panel. */
+    String hashContrasena(String contrasena);
+
+    boolean contrasenaCoincide(String contrasena, String hash);
+
     /** Valor aleatorio impredecible (256 bits), apto para una cookie de sesión. */
     String nuevoSecretoAleatorio();
 }

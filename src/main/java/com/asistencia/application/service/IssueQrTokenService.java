@@ -63,6 +63,7 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
         Employee empleado = empleados.porId(sesion.employeeId())
                 .orElseThrow(() -> new AttendanceException(Reason.EMPLEADO_INACTIVO));
         empleado.exigirActivo();
+        empleado.exigirPinDefinitivo();
 
         // Pedir el QR es la actividad que mantiene viva la sesión.
         if (sesion.touch(ahora, reglasSesion.renovarCada())) {

@@ -74,6 +74,28 @@
   </section>
 
   <!-- ===== Mi QR ===== -->
+  <!-- ===== Primer ingreso con PIN temporal: el empleado elige el suyo ===== -->
+  <section id="vista-pin" hidden aria-labelledby="titulo-pin">
+    <div>
+      <h1 id="titulo-pin" class="login__titulo">Define tu PIN</h1>
+      <p class="login__texto">Ingresaste con un PIN temporal. Elige tus propios 4 dígitos: solo tú los conocerás.</p>
+    </div>
+    <form id="form-pin" class="login__form" novalidate>
+      <div class="campo">
+        <label for="pin-nuevo">PIN nuevo</label>
+        <input id="pin-nuevo" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required>
+      </div>
+      <div class="campo">
+        <label for="pin-confirmacion">Repite el PIN</label>
+        <input id="pin-confirmacion" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required>
+      </div>
+      <p id="error-pin" class="aviso aviso--peligro" role="alert" hidden></p>
+      <button class="boton boton--primario" type="submit">Guardar PIN</button>
+    </form>
+    <p class="silencioso" style="font-size:13px">Evita PINs obvios como 0000 o 1234.</p>
+    <button id="salir-pin" class="enlace" type="button">Salir</button>
+  </section>
+
   <section id="vista-qr" hidden aria-labelledby="nombre">
     <header class="encabezado">
       <div class="encabezado__marca">

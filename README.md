@@ -166,6 +166,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/login` | Celular | — | `200` perfil + empresa + cookie · `401` · `429` |
 | `GET /api/yo` | Celular | Cookie `sesion` | `200` perfil + empresa (no renueva la sesión) · `401` |
 | `GET /api/version` | Soporte | — | `200` versión desplegada (SHA corto) |
+| `POST /api/pin` | Celular | Cookie `sesion` | `204` PIN propio definido (solo con PIN temporal) · `400` · `401` · `409` |
 | `POST /api/salir` | Celular | — | `204` |
 | `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
@@ -181,6 +182,10 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/login` | Administradora | — | `200` perfil + cookie `admin_session` · `401` · `429` |
 | `GET /api/admin/me` | Administradora | Cookie `admin_session` | `200` perfil y empresa · `401` |
 | `POST /api/admin/logout` | Administradora | — | `204` |
+| `GET /api/admin/employees` | Administradora | Cookie `admin_session` | `200` empleados de su empresa (sin PIN) · `401` |
+| `POST /api/admin/employees` | Administradora | Cookie `admin_session` | `201` empleado y PIN temporal (única vez) · `400` · `401` · `409` |
+| `POST /api/admin/employees/{id}/reset-pin` | Administradora | Cookie `admin_session` | `200` PIN temporal nuevo; cierra su sesión · `401` · `404` |
+| `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | Administradora | Cookie `admin_session` | `204` · `401` · `404` |
 | `GET /api/admin/daily-report?date=AAAA-MM-DD` | Administradora | Cookie `admin_session` | `200` marcaciones del día de **su** empresa · `401` |
 
 Todos los errores tienen la misma forma:
@@ -210,6 +215,11 @@ Todos los errores tienen la misma forma:
 | `CONTRASENA_NO_VALIDA` | 400 | Contraseña de menos de 10 caracteres (o más de 72 bytes, el límite de bcrypt) |
 | `CORREO_YA_REGISTRADO` | 409 | Ya existe una administradora con ese correo (único en todo el sistema) |
 | `ADMINISTRADOR_NO_ENCONTRADO` | 404 | Operador con un id de administradora inexistente |
+| `PIN_TEMPORAL` | 403 | Ingresó con un PIN temporal: debe definir el suyo (`POST /api/pin`) antes de pedir un QR |
+| `PIN_NO_VALIDO` | 400 | El PIN nuevo no tiene 4 dígitos, es igual al temporal o es obvio (`0000`, `1234`, `4321`…) |
+| `PIN_YA_DEFINIDO` | 409 | `POST /api/pin` sin PIN temporal (para cambiarlo, restablecer desde el panel) |
+| `CODIGO_YA_REGISTRADO` | 409 | Alta de un empleado con un código ya usado en la empresa |
+| `EMPLEADO_NO_ENCONTRADO` | 404 | Panel: empleado inexistente o de otra empresa (mismo error a propósito) |
 | `EMPLEADO_INACTIVO` | 403 | El empleado fue desactivado: no puede pedir códigos ni marcar, aunque su sesión siga abierta |
 | `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo (`asistencia.intervalo-minimo-marcacion`) |
 | `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
@@ -282,9 +292,9 @@ Repetir el mismo token devuelve `TOKEN_YA_USADO`; esperar más de la vigencia, `
 **5. Marcaciones del día** (requiere la sesión del panel; ver «Alta de una empresa nueva» para crear una administradora)
 
 ```shell
-curl -s -c panel.txt -H 'Content-Type: application/json' \
+curl -s -c /tmp/panel.txt -H 'Content-Type: application/json' \
   -d '{"email":"contadora@empresa.com","password":"su-contraseña"}' localhost:8080/asistencia/api/admin/login
-curl -s -b panel.txt 'localhost:8080/asistencia/api/admin/daily-report?date=2026-12-03'
+curl -s -b /tmp/panel.txt 'localhost:8080/asistencia/api/admin/daily-report?date=2026-12-03'
 ```
 ```json
 [{"marcacionId":1,"empleadoId":1,"nombre":"María Fernanda López","iniciales":"MF","tipo":"ENTRADA","fechaHora":"2026-12-03T20:21:10.914705Z"}]
@@ -318,6 +328,8 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 `OperatorTest` cubre la llave del operador (sin llave, llave errónea), alta de empresa (repetida, código no válido) y el ciclo de una tablet: su llave nueva sirve para el latido hasta que se desactiva. `OperatorNotConfiguredTest` comprueba que sin huella configurada ninguna llave abre `/api/operator`.
 
+`EmployeesTest` cubre el módulo Empleados: alta con PIN temporal, QR bloqueado hasta definir el PIN propio (obvio o igual al temporal se rechaza), restablecer cierra la sesión del celular, baja y reactivación conservando el PIN, código único y validado, y aislamiento entre empresas.
+
 `AdministratorTest` cubre el panel: activación con enlace (de un solo uso, vencido, contraseña corta que no gasta el enlace), ingreso con el mismo error para todo fallo, correo único y normalizado, vencimiento a las 8 h, restablecer y desactivar cortan el acceso, y límite de intentos. En `CompanyIsolationTest`, la administradora de una empresa solo ve las marcaciones de la suya.
 
 `PunchAlternationTest` recorre el flujo completo (latido, QR, validación) adelantando el reloj: turno nocturno que cruza la medianoche, almuerzo con cuatro marcas y salida olvidada.
@@ -335,7 +347,7 @@ Lo que ya hace:
 - **Empleado desactivado** no puede pedir códigos ni marcar, aunque su sesión siga abierta.
 - **Misma red en el mismo instante:** la IP del celular al pedir el QR debe ser la de la tablet al validar.
 - **Foto al marcar,** como evidencia y para disuadir.
-- **PIN con bcrypt** (lento a propósito). **Llave de la tablet con SHA-256** (larga y aleatoria, se busca por su huella). Una tablet perdida se **desactiva** y su llave deja de servir al instante; sus marcaciones se conservan.
+- **PIN con bcrypt** (lento a propósito). **PIN temporal + cambio obligatorio:** el panel genera un PIN al azar (nunca obvio) al dar de alta o restablecer; el servidor no entrega QR hasta que el empleado define el suyo, así nadie más conoce el definitivo. **Llave de la tablet con SHA-256** (larga y aleatoria, se busca por su huella). Una tablet perdida se **desactiva** y su llave deja de servir al instante; sus marcaciones se conservan.
 - **Panel de la administradora:** correo y contraseña (bcrypt, mínimo 10 caracteres), sesión en el servidor con cookie propia `admin_session` (`HttpOnly`, `SameSite=Strict`, `Secure`) que vence a las 8 h sin uso, mismo límite de intentos y mismo error para todo fallo. La empresa sale de la sesión: no se puede pedir el reporte de otra.
 - **Enlaces de acceso de un solo uso** (48 h): solo se guarda su hash, el token va tras `#` (no viaja al servidor al abrir la página) y la página lo quita de la barra de direcciones. Cada enlace nuevo anula los anteriores; definir la contraseña cierra las sesiones abiertas. Nadie más que la administradora conoce su contraseña.
 - **Llave del operador:** el servidor solo conoce su huella, compara en tiempo constante y, sin huella configurada, rechaza todo. No da acceso a empleados ni marcaciones. Cada alta queda en el log, nunca la llave.
@@ -350,12 +362,13 @@ Pendiente antes de producción:
 - [ ] Verificar que nadie pueda **falsificar `X-Forwarded-For`** desde afuera; configurar `quarkus.http.proxy.trusted-proxies`.
 - [ ] Registrar las tablets reales con el operador y quitar `db/demo` de `quarkus.flyway.locations` (la llave demo es pública).
 - [ ] Aviso a los empleados sobre la foto y tiempo de retención.
-- [ ] Panel para dar de alta empleados (las tablets ya se registran con el operador).
+- [ ] Carga masiva de empleados desde Excel (esperando un ejemplo del cliente). El alta individual ya está en el panel.
 
 ## App del empleado (MarcaQR)
 
 - **Identidad:** se instala como *MarcaQR* (`manifest.json`, iconos en `img/pwa/`, maskable con el símbolo dentro de la zona segura). Dentro muestra el nombre, logo y color de la empresa (`GET /api/empresas/{code}`).
 - **Empresa:** sale del enlace (`?empresa=…`) o de la última usada; nunca se elige otra. Si llega el enlace de otra empresa con una sesión abierta, se mantiene la sesión y se avisa.
+- **Primer ingreso:** con el PIN temporal que entregó la administradora; la app pide definir un PIN propio antes de mostrar el QR. Lo mismo tras un restablecimiento.
 - **Datos personales:** no se guardan en el dispositivo; el perfil se pide a `GET /api/yo` en cada apertura.
 - **Estados:** al abrir o volver a primer plano muestra «Actualizando tu credencial…» hasta validar con el servidor. Sin conexión: ni QR ni datos personales, con reintentos espaciados (5, 10, 20, 30 s). En segundo plano no pide tokens ni deja un QR en pantalla.
 - **QR:** el servidor indica cuándo renovarlo (`renovarEnSegundos`); si el siguiente no llega a tiempo, se oculta.
@@ -423,24 +436,10 @@ sudo k3s kubectl -n asistencia create secret generic asistencia-operador \
 
 En desarrollo la llave es `operador-llave-desarrollo` (pública, solo `%dev`).
 
-**Revocar el acceso de un empleado** (teléfono perdido o robado):
+**Empleados** (alta, PIN olvidado, teléfono perdido, baja): desde el panel, pestaña **Empleados**. *Restablecer PIN* genera uno temporal y cierra la sesión del celular; *Dar de baja* impide ingresar y marcar. Solo como último recurso, por SQL (revocar sesiones):
 
 ```sql
 UPDATE employee_session SET revoked_at = now(), revoke_reason = 'ADMIN'
-WHERE revoked_at IS NULL
-  AND employee_id = (SELECT e.id FROM empleado e JOIN company c ON c.id = e.company_id
-                     WHERE c.code = 'demo' AND e.codigo = '0142');
-```
-
-**Restablecer el PIN** (bcrypt compatible con la app) y cerrar su sesión:
-
-```sql
-CREATE EXTENSION IF NOT EXISTS pgcrypto;   -- una sola vez por base
-
-UPDATE empleado SET pin_hash = crypt('5678', gen_salt('bf', 10))
-WHERE codigo = '0142' AND company_id = (SELECT id FROM company WHERE code = 'demo');
-
-UPDATE employee_session SET revoked_at = now(), revoke_reason = 'PIN_CHANGED'
 WHERE revoked_at IS NULL
   AND employee_id = (SELECT e.id FROM empleado e JOIN company c ON c.id = e.company_id
                      WHERE c.code = 'demo' AND e.codigo = '0142');
@@ -452,7 +451,7 @@ En el lab, cada sentencia se ejecuta con `sudo k3s kubectl -n asistencia exec -i
 
 ```
 src/main/resources/db
-├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria, V5 sesiones, V6 tablet activa, V7 administradoras): va a todos los ambientes
+├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria, V5 sesiones, V6 tablet activa, V7 administradoras, V8 PIN temporal): va a todos los ambientes
 └── demo/               empresa demo y sus datos (V1.1, V3.1): solo lab y desarrollo
 
 src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alternancia (V5.1)
@@ -460,7 +459,7 @@ src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alte
 src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el mismo Quarkus
 ├── index.html          credencial del empleado (login + Mi QR)
 ├── validador.html      quiosco de la tablet
-├── panel.html          panel de la administradora (ingreso, reporte del día)
+├── panel.html          panel de la administradora (ingreso, asistencia del día, empleados)
 ├── activar.html        definir la contraseña con el enlace de acceso
 ├── css/estilos.css     tokens y componentes (un solo color de acento)
 ├── js/                 módulos ES: api.js, tiempo.js y uno por pantalla

@@ -7,7 +7,7 @@ const CIERRE_PENDIENTE = 'asistencia.cierrePendiente';   // salir sin conexión
 const LOGO_MARCAQR = 'img/pwa/icon-192.png';
 const MARGEN_OCULTAR_S = 4;          // la vigencia supera a la renovación en ≥ 5 s (lo exige el servidor)
 const ESPERAS_REINTENTO_S = [5, 10, 20, 30];
-const VISTAS = ['cargando', 'sin-conexion', 'sin-empresa', 'login', 'qr'];
+const VISTAS = ['cargando', 'sin-conexion', 'sin-empresa', 'login', 'pin', 'qr'];
 
 const $ = (id) => document.getElementById(id);
 let vistaActual = 'cargando';
@@ -187,8 +187,46 @@ function entrar(perfil) {
   }
 
   reintentos = 0;
+  if (perfil.cambiarPin) {   // PIN temporal: el servidor no entrega QR hasta que defina el suyo
+    errorEnPin(null);
+    mostrar('pin');
+    return;
+  }
   mostrar('qr');
   refrescar();
+}
+
+function errorEnPin(mensaje) {
+  $('error-pin').textContent = mensaje ?? '';
+  $('error-pin').hidden = !mensaje;
+}
+
+async function definirPin(evento) {
+  evento.preventDefault();
+  const pin = $('pin-nuevo').value;
+  if (!/^\d{4}$/.test(pin)) {
+    errorEnPin('El PIN debe tener 4 dígitos.');
+    return;
+  }
+  if (pin !== $('pin-confirmacion').value) {
+    errorEnPin('Los PIN no coinciden.');
+    return;
+  }
+  const boton = evento.submitter;
+  boton.disabled = true;
+  try {
+    await api('api/pin', { cuerpo: { pin } });
+    $('form-pin').reset();
+    iniciar();   // vuelve a pedir el perfil: ya sin PIN temporal, muestra el QR
+  } catch (error) {
+    if (error.estado === 401) {
+      await prepararLogin(error.mensaje);
+    } else {
+      errorEnPin(error.estado === 0 ? 'No pudimos conectar con el servidor. Intenta nuevamente.' : error.mensaje);
+    }
+  } finally {
+    boton.disabled = false;
+  }
 }
 
 async function salir() {
@@ -221,7 +259,9 @@ async function refrescar() {
     programar(respuesta.renovarEnSegundos);
   } catch (error) {
     if (mio !== ciclo) return;
-    if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
+    if (error.motivo === 'PIN_TEMPORAL') {
+      iniciar();   // le restablecieron el PIN con la sesión abierta: debe definir uno nuevo
+    } else if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
       await prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
     } else {
       sinConexion(iniciar);
@@ -317,6 +357,8 @@ navigator.connection?.addEventListener('change', () => {   // solo Chrome
 });
 
 $('form-login').addEventListener('submit', ingresar);
+$('form-pin').addEventListener('submit', definirPin);
+$('salir-pin').addEventListener('click', salir);
 $('salir').addEventListener('click', salir);
 $('cambiar-empresa').addEventListener('click', salir);   // al salir, se presenta la empresa del enlace
 $('reintentar').addEventListener('click', refrescar);
@@ -326,7 +368,8 @@ relojEn($('reloj'));
 
 iniciarPwa({
   // Se actualiza solo cuando no hay un QR en pantalla ni un PIN a medio escribir
-  esMomentoSeguro: () => vistaActual !== 'qr' && !(vistaActual === 'login' && $('pin').value),
+  esMomentoSeguro: () => vistaActual !== 'qr' && !(vistaActual === 'login' && $('pin').value)
+    && !(vistaActual === 'pin' && $('pin-nuevo').value),
   antesDeActualizar: () => {
     nuevoCiclo();
     limpiarDatosPersonales();

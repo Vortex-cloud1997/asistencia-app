@@ -38,43 +38,98 @@
   </section>
 
   <!-- ===== Panel: solo con sesión ===== -->
-  <section id="vista-panel" hidden>
-  <header class="panel__cabecera">
-    <div class="encabezado__marca">
-      <div id="marca" class="marca" aria-hidden="true"></div>
-      <div>
-        <h1 class="panel__titulo">Asistencia del día · <span id="empresa"></span></h1>
+  <section id="vista-panel" class="seccion" hidden>
+    <header class="panel__cabecera">
+      <div class="encabezado__marca">
+        <div id="marca" class="marca" aria-hidden="true"></div>
+        <h1 class="panel__titulo"><span id="empresa"></span></h1>
+      </div>
+      <div class="panel__acciones">
+        <span id="administradora" class="silencioso"></span>
+        <button id="salir" class="boton boton--secundario" type="button">Salir</button>
+      </div>
+    </header>
+
+    <nav class="pestanas" role="tablist" aria-label="Secciones del panel">
+      <button class="pestana" role="tab" type="button" data-seccion="asistencia" aria-selected="true">Asistencia</button>
+      <button class="pestana" role="tab" type="button" data-seccion="empleados" aria-selected="false">Empleados</button>
+    </nav>
+
+    <!-- ===== Asistencia del día ===== -->
+    <section id="seccion-asistencia" class="seccion" role="tabpanel" aria-label="Asistencia">
+      <div class="panel__cabecera">
         <p id="subtitulo" class="silencioso"></p>
+        <div class="panel__acciones">
+          <div class="campo">
+            <label for="fecha">Fecha</label>
+            <input id="fecha" type="date">
+          </div>
+          <button id="exportar" class="boton boton--primario" type="button">Exportar CSV</button>
+        </div>
       </div>
-    </div>
-    <div class="panel__acciones">
-      <span id="administradora" class="silencioso"></span>
-      <button id="salir" class="boton boton--secundario" type="button">Salir</button>
-      <div class="campo">
-        <label for="fecha">Fecha</label>
-        <input id="fecha" type="date">
+
+      <section class="indicadores" aria-label="Resumen">
+        <div class="indicador"><div class="indicador__nombre">Presentes</div><div id="k-presentes" class="indicador__valor">–</div></div>
+        <div class="indicador"><div class="indicador__nombre">A tiempo</div><div id="k-a-tiempo" class="indicador__valor" style="color:var(--exito)">–</div></div>
+        <div class="indicador"><div class="indicador__nombre">Atrasos</div><div id="k-atrasos" class="indicador__valor" style="color:var(--ambar-texto)">–</div></div>
+        <div class="indicador"><div class="indicador__nombre">Ya salieron</div><div id="k-salieron" class="indicador__valor">–</div></div>
+      </section>
+
+      <div class="tabla-caja">
+        <table>
+          <thead>
+            <tr><th scope="col">Empleado</th><th scope="col">Entrada</th><th scope="col">Salida</th><th scope="col">Estado</th></tr>
+          </thead>
+          <tbody id="filas"></tbody>
+        </table>
+        <p id="vacio" class="vacio" hidden>Todavía no hay marcaciones este día.</p>
       </div>
-      <button id="exportar" class="boton boton--primario" type="button">Exportar CSV</button>
-    </div>
-  </header>
+      <p id="error" class="aviso aviso--peligro" role="alert" hidden></p>
+    </section>
 
-  <section class="indicadores" aria-label="Resumen">
-    <div class="indicador"><div class="indicador__nombre">Presentes</div><div id="k-presentes" class="indicador__valor">–</div></div>
-    <div class="indicador"><div class="indicador__nombre">A tiempo</div><div id="k-a-tiempo" class="indicador__valor" style="color:var(--exito)">–</div></div>
-    <div class="indicador"><div class="indicador__nombre">Atrasos</div><div id="k-atrasos" class="indicador__valor" style="color:var(--ambar-texto)">–</div></div>
-    <div class="indicador"><div class="indicador__nombre">Ya salieron</div><div id="k-salieron" class="indicador__valor">–</div></div>
-  </section>
+    <!-- ===== Empleados (módulo base) ===== -->
+    <section id="seccion-empleados" class="seccion" role="tabpanel" aria-label="Empleados" hidden>
+      <form id="form-empleado" class="panel__acciones" novalidate>
+        <div class="campo">
+          <label for="nuevo-codigo">Código</label>
+          <input id="nuevo-codigo" maxlength="10" autocomplete="off" required>
+        </div>
+        <div class="campo">
+          <label for="nuevo-nombre">Nombre completo</label>
+          <input id="nuevo-nombre" maxlength="120" autocomplete="off" required>
+        </div>
+        <div class="campo">
+          <label for="nuevo-cargo">Cargo (opcional)</label>
+          <input id="nuevo-cargo" maxlength="80" autocomplete="off">
+        </div>
+        <button class="boton boton--primario" type="submit">Dar de alta</button>
+      </form>
 
-  <div class="tabla-caja">
-    <table>
-      <thead>
-        <tr><th scope="col">Empleado</th><th scope="col">Entrada</th><th scope="col">Salida</th><th scope="col">Estado</th></tr>
-      </thead>
-      <tbody id="filas"></tbody>
-    </table>
-    <p id="vacio" class="vacio" hidden>Todavía no hay marcaciones este día.</p>
-  </div>
-  <p id="error" class="aviso aviso--peligro" role="alert" hidden></p>
+      <!-- PIN temporal: se muestra una sola vez -->
+      <div id="aviso-pin" class="alerta alerta--advertencia" role="alert" hidden>
+        <svg class="alerta__icono" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3 2 21h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M12 10v5M12 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <div class="alerta__cuerpo">
+          <strong id="titulo-pin" class="alerta__titulo"></strong>
+          <span class="pin-temporal" id="pin-temporal"></span>
+          <span class="alerta__texto">Anótalo y entrégaselo en persona: no se volverá a mostrar. En su primer ingreso deberá elegir su propio PIN.</span>
+          <button id="cerrar-pin" class="boton boton--advertencia" type="button">Ya lo anoté</button>
+        </div>
+      </div>
+
+      <p id="error-empleados" class="aviso aviso--peligro" role="alert" hidden></p>
+      <div class="tabla-caja">
+        <table>
+          <thead>
+            <tr><th scope="col">Código</th><th scope="col">Empleado</th><th scope="col">Cargo</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+          </thead>
+          <tbody id="filas-empleados"></tbody>
+        </table>
+        <p id="vacio-empleados" class="vacio" hidden>Todavía no hay empleados.</p>
+      </div>
+    </section>
   </section>
 </main>
 </body>

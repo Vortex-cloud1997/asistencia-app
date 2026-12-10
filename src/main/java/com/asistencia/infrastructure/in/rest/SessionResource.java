@@ -1,5 +1,6 @@
 package com.asistencia.infrastructure.in.rest;
 
+import com.asistencia.application.port.in.ChangeTemporaryPinUseCase;
 import com.asistencia.application.port.in.LogoutUseCase;
 import com.asistencia.application.port.in.CompanyBrandingUseCase.CompanyBranding;
 import com.asistencia.application.port.in.CurrentSessionUseCase;
@@ -37,13 +38,16 @@ public class SessionResource {
     private final LoginUseCase iniciarSesion;
     private final LogoutUseCase cerrarSesion;
     private final CurrentSessionUseCase sesionActual;
+    private final ChangeTemporaryPinUseCase definirPin;
     private final SessionCookie cookie;
 
     public SessionResource(LoginUseCase iniciarSesion, LogoutUseCase cerrarSesion,
-                         CurrentSessionUseCase sesionActual, SessionCookie cookie) {
+                           CurrentSessionUseCase sesionActual, ChangeTemporaryPinUseCase definirPin,
+                           SessionCookie cookie) {
         this.iniciarSesion = iniciarSesion;
         this.cerrarSesion = cerrarSesion;
         this.sesionActual = sesionActual;
+        this.definirPin = definirPin;
         this.cookie = cookie;
     }
 
@@ -61,12 +65,19 @@ public class SessionResource {
             @Schema(example = "MF") String iniciales,
             @Schema(example = "Asistente contable") String cargo,
             @Schema(example = "0142") String codigo,
-            CompanyBranding empresa) {
+            CompanyBranding empresa,
+            @Schema(description = "true si ingresó con un PIN temporal: debe definir el suyo antes de ver su QR")
+            boolean cambiarPin) {
 
         static Profile de(SessionProfile perfil) {
             return new Profile(perfil.empleado().nombre(), perfil.empleado().iniciales(), perfil.empleado().cargo(),
-                    perfil.empleado().codigo(), perfil.empresa());
+                    perfil.empleado().codigo(), perfil.empresa(), perfil.empleado().pinTemporal());
         }
+    }
+
+    @Schema(name = "PinNuevo")
+    public record PinChangeRequest(@Schema(description = "4 dígitos, distinto del temporal y no obvio", example = "7395")
+                                   String pin) {
     }
 
     @POST
@@ -101,6 +112,24 @@ public class SessionResource {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     public Profile yo(@Parameter(hidden = true) @CookieParam(SessionCookie.NOMBRE) String sesion) {
         return Profile.de(sesionActual.current(sesion));
+    }
+
+    @POST
+    @Path("/pin")
+    @SecurityRequirement(name = ESQUEMA)
+    @Operation(summary = "Definir el PIN propio",
+            description = "Solo con un PIN temporal (alta o restablecimiento desde el panel). Mientras tanto no se entrega QR.")
+    @APIResponse(responseCode = "204", description = "PIN definido")
+    @APIResponse(responseCode = "400", description = "PIN no válido: 4 dígitos, distinto del temporal y no obvio",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @APIResponse(responseCode = "401", description = "Sin sesión, o sesión vencida o revocada",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @APIResponse(responseCode = "409", description = "El PIN ya estaba definido",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    public Response pin(@Parameter(hidden = true) @CookieParam(SessionCookie.NOMBRE) String sesion,
+                        PinChangeRequest peticion) {
+        definirPin.definir(sesion, peticion == null ? null : peticion.pin());
+        return Response.noContent().build();
     }
 
     @POST

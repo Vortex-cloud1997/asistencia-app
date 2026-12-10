@@ -1,0 +1,103 @@
+package com.asistencia.application.service;
+
+import com.asistencia.application.AttendanceRules;
+import com.asistencia.application.SessionRules;
+import com.asistencia.application.port.in.RecordPunchUseCase;
+import com.asistencia.application.port.out.EmployeeRepository;
+import com.asistencia.application.port.out.EmployeeSessionRepository;
+import com.asistencia.application.port.out.DeviceRepository;
+import com.asistencia.application.port.out.PunchRepository;
+import com.asistencia.application.port.out.SecretProtector;
+import com.asistencia.application.port.out.QrTokenRepository;
+import com.asistencia.domain.exception.AttendanceException;
+import com.asistencia.domain.exception.AttendanceException.Reason;
+import com.asistencia.domain.model.Employee;
+import com.asistencia.domain.model.Device;
+import com.asistencia.domain.model.Punch;
+import com.asistencia.domain.model.NetworkPolicy;
+import com.asistencia.domain.model.PunchType;
+import com.asistencia.domain.model.QrToken;
+import com.asistencia.domain.model.LastPunch;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+
+@ApplicationScoped
+public class RecordPunchService implements RecordPunchUseCase {
+
+    private final QrTokenRepository tokens;
+    private final DeviceRepository equipos;
+    private final EmployeeRepository empleados;
+    private final PunchRepository marcaciones;
+    private final SecretProtector secretos;
+    private final AttendanceRules reglas;
+    private final EmployeeSessionRepository sesiones;
+    private final SessionRules reglasSesion;
+    private final Clock reloj;
+
+    public RecordPunchService(QrTokenRepository tokens, DeviceRepository equipos,
+                                    EmployeeRepository empleados, PunchRepository marcaciones,
+                                    SecretProtector secretos, AttendanceRules reglas,
+                                    EmployeeSessionRepository sesiones, SessionRules reglasSesion, Clock reloj) {
+        this.tokens = tokens;
+        this.equipos = equipos;
+        this.empleados = empleados;
+        this.marcaciones = marcaciones;
+        this.secretos = secretos;
+        this.reglas = reglas;
+        this.sesiones = sesiones;
+        this.reglasSesion = reglasSesion;
+        this.reloj = reloj;
+    }
+
+    @Override
+    @Transactional
+    public PunchResult validar(PunchRequest solicitud) {
+        Instant ahora = reloj.instant();
+
+        Device equipo = equipos.porHuellaLlave(secretos.huellaDeLlave(solicitud.llaveEquipo()))
+                .orElseThrow(() -> new AttendanceException(Reason.EQUIPO_NO_AUTORIZADO));
+        equipo.exigirActivo();
+
+        QrToken token = tokens.porValorParaUsar(solicitud.token())
+                .orElseThrow(() -> new AttendanceException(Reason.TOKEN_NO_EXISTE));
+        token.exigirEmpresa(equipo.companyId());
+        token.usar(ahora);
+
+        if (reglas.validarRed() && !NetworkPolicy.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
+            throw new AttendanceException(Reason.FUERA_DE_RED);
+        }
+
+        // El bloqueo serializa las marcaciones del empleado (evita dos ENTRADA seguidas).
+        Employee empleado = empleados.porIdParaMarcar(token.empleadoId())
+                .orElseThrow(() -> new AttendanceException(Reason.TOKEN_NO_EXISTE));
+        empleado.exigirActivo();
+        // Un QR de una sesión cerrada, reemplazada o vencida ya no sirve.
+        boolean sesionVigente = sesiones.byId(token.sessionId())
+                .map(sesion -> sesion.isUsable(ahora, reglasSesion.inactividad()))
+                .orElse(false);
+        if (!sesionVigente) {
+            throw new AttendanceException(Reason.TOKEN_DE_SESION_CERRADA);
+        }
+        // Después del bloqueo, para que la hora respete el orden de procesamiento.
+        Instant momento = reloj.instant();
+        Optional<LastPunch> ultima = marcaciones.ultimaDe(empleado.id());
+
+        ultima.ifPresent(u -> u.exigirIntervalo(momento, reglas.intervaloMinimoMarcacion()));
+
+        PunchType tipo = ultima.map(u -> u.siguiente(momento, reglas.duracionMaximaJornada()))
+                .orElse(PunchType.ENTRADA);
+
+        // La validación también cuenta como latido.
+        tokens.guardar(token);
+        marcaciones.guardar(new Punch(null, equipo.companyId(), empleado.id(), equipo.id(), tipo,
+                momento, solicitud.ipEquipo(), solicitud.foto()));
+        equipo.registrarLatido(solicitud.ipEquipo(), momento);
+        equipos.guardar(equipo);
+
+        return new PunchResult(empleado.nombre(), empleado.iniciales(), empleado.cargo(), tipo, momento);
+    }
+}

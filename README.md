@@ -54,31 +54,33 @@ Arquitectura **hexagonal** (puertos y adaptadores). El dominio no depende de nin
 
 ```
         ENTRADA                                        SALIDA
-  ┌───────────────────┐                     ┌──────────────────────────┐
-  │ REST (Quarkus)    │                     │ PostgreSQL (Panache/JPA) │
-  │ SesionRecurso     │                     │ bcrypt · SHA-256         │
-  │ TokenRecurso      │                     │ Configuración · Clock    │
-  │ EquipoRecurso     │                     └────────────▲─────────────┘
-  │ DiaRecurso        │                                  │ implementan
-  └─────────┬─────────┘                                  │
+  ┌─────────────────────┐                   ┌──────────────────────────┐
+  │ REST (Quarkus)      │                   │ PostgreSQL (Panache/JPA) │
+  │ SessionResource     │                   │ bcrypt · SHA-256         │
+  │ QrTokenResource     │                   │ Configuración · Clock    │
+  │ DeviceResource      │                   └────────────▲─────────────┘
+  │ DailyReportResource │                                │ implementan
+  │ OperatorResource    │                                │
+  └─────────┬───────────┘                                │
             │ llaman                                     │
   ┌─────────▼────────────────────────────────────────────┴─────────┐
   │ APLICACIÓN                                                     │
-  │  puerto/entrada → 5 casos de uso      puerto/salida → 5 puertos│
-  │  servicio       → sus implementaciones                         │
-  │  ┌──────────────────────────────────────────────────────────┐ │
-  │  │ DOMINIO (Java puro)                                      │ │
-  │  │ Empleado · Equipo · TokenQr · Marcacion · TipoMarcacion  │ │
-  │  │ UltimaMarcacion · PoliticaDeRed · AsistenciaException    │ │
-  │  └──────────────────────────────────────────────────────────┘ │
+  │  port/in  → casos de uso          port/out → repositorios      │
+  │  service  → sus implementaciones                               │
+  │  ┌──────────────────────────────────────────────────────────┐  │
+  │  │ DOMINIO (Java puro)                                      │  │
+  │  │ Employee · Device · QrToken · Punch · PunchType          │  │
+  │  │ LastPunch · Workday · WorkPeriod · NetworkPolicy         │  │
+  │  │ WorkdayAssembler · AttendanceException                   │  │
+  │  └──────────────────────────────────────────────────────────┘  │
   └────────────────────────────────────────────────────────────────┘
 ```
 
 Decisiones de diseño:
 
-- **Las reglas viven en el dominio.** "Un token se usa una sola vez y vence" está en `TokenQr.usar()`; "una ENTRADA reciente se cierra con SALIDA, también después de medianoche" en `UltimaMarcacion.siguiente()`; "los tramos separados por una pausa corta forman una jornada, del día de su primera ENTRADA" en `ArmadorDeJornadas`; "el empleado debe estar activo" en `Empleado.exigirActivo()`; "intervalo mínimo entre marcaciones" en `UltimaMarcacion.exigirIntervalo()`.
+- **Las reglas viven en el dominio.** "Un token se usa una sola vez y vence" está en `QrToken.usar()`; "una ENTRADA reciente se cierra con SALIDA, también después de medianoche" en `LastPunch.siguiente()`; "los tramos separados por una pausa corta forman una jornada, del día de su primera ENTRADA" en `WorkdayAssembler`; "el empleado debe estar activo" en `Employee.exigirActivo()`; "intervalo mínimo entre marcaciones" en `LastPunch.exigirIntervalo()`.
 - **Concurrencia con bloqueos pesimistas.** Al validar se bloquean la fila del token (`porValorParaUsar`) y la del empleado (`porIdParaMarcar`) hasta el fin de la transacción: un token no se usa dos veces y las marcaciones de un empleado se procesan en orden. La hora de la marcación se toma después del bloqueo.
-- **Las entidades JPA son infraestructura.** `EmpleadoEntidad` ≠ `Empleado`: los adaptadores traducen entre ambas.
+- **Las entidades JPA son infraestructura.** `EmployeeEntity` ≠ `Employee`: los adaptadores traducen entre ambas.
 - **Concesión pragmática:** los servicios usan `@ApplicationScoped` y `@Transactional`, que son estándares Jakarta, no de Quarkus.
 - **Los records de la capa de aplicación no llevan anotaciones de OpenAPI**, para que esa capa no dependa de nada. Si la documentación necesita más detalle, se crean DTOs propios del adaptador REST.
 
@@ -293,17 +295,17 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 ./mvnw test
 ```
 
-`SesionesTest` comprueba sesión única (también con ingresos simultáneos), vencimiento por inactividad con un reloj de prueba, salida, revocación por script, QR de una sesión anterior y límite de intentos.
+`SessionTest` comprueba sesión única (también con ingresos simultáneos), vencimiento por inactividad con un reloj de prueba, salida, revocación por script, QR de una sesión anterior y límite de intentos.
 
-`AislamientoEmpresasTest` comprueba con dos empresas (`demo` y `beta`, que repiten el código `0142`) que no se mezclan logins, tokens, tablets, referencia de red ni reportes, y que la base rechaza relaciones entre empresas. Requiere Docker o Podman (Dev Services).
+`CompanyIsolationTest` comprueba con dos empresas (`demo` y `beta`, que repiten el código `0142`) que no se mezclan logins, tokens, tablets, referencia de red ni reportes, y que la base rechaza relaciones entre empresas. Requiere Docker o Podman (Dev Services).
 
 `OperatorTest` cubre la llave del operador (sin llave, llave errónea), alta de empresa (repetida, código no válido) y el ciclo de una tablet: su llave nueva sirve para el latido hasta que se desactiva. `OperatorNotConfiguredTest` comprueba que sin huella configurada ninguna llave abre `/api/operator`.
 
-`AlternanciaTest` recorre el flujo completo (latido, QR, validación) adelantando el reloj: turno nocturno que cruza la medianoche, almuerzo con cuatro marcas y salida olvidada.
+`PunchAlternationTest` recorre el flujo completo (latido, QR, validación) adelantando el reloj: turno nocturno que cruza la medianoche, almuerzo con cuatro marcas y salida olvidada.
 
-`IdentidadTest` cubre la identidad de la empresa en la app; `ServiceWorkerTest` y `ServiceWorkerRetiroTest`, el service worker normal y el procedimiento correctivo.
+`CompanyIdentityTest` cubre la identidad de la empresa en la app; `ServiceWorkerTest` y `ServiceWorkerRetirementTest`, el service worker normal y el procedimiento correctivo.
 
-Pruebas de dominio, sin servidor ni base (milisegundos): `UltimaMarcacionTest` (regla de alternancia y su límite) y `ArmadorDeJornadasTest` (almuerzo, turno nocturno, almuerzo de madrugada, salida olvidada, pausa larga, jornada en curso).
+Pruebas de dominio, sin servidor ni base (milisegundos): `LastPunchTest` (regla de alternancia y su límite) y `WorkdayAssemblerTest` (almuerzo, turno nocturno, almuerzo de madrugada, salida olvidada, pausa larga, jornada en curso).
 
 ## Seguridad
 
@@ -435,29 +437,29 @@ src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el
 └── vendor/             qrcode-generator y qr-scanner (MIT), copiados sin CDN
 
 src/main/java/com/asistencia
-├── dominio
-│   ├── excepcion/        AsistenciaException
-│   ├── modelo/           Empleado, Equipo, TokenQr, Marcacion, UltimaMarcacion, TipoMarcacion, PoliticaDeRed,
-│   │                     Marca, Tramo, Jornada
-│   └── servicio/         ArmadorDeJornadas (reglas que no pertenecen a una sola entidad)
-├── aplicacion
-│   ├── ReglasAsistencia  vigencias, zona horaria, modo demo, intervalo mínimo, duración y pausa de jornada
-│   ├── puerto/entrada/   casos de uso (interfaces)
-│   ├── puerto/salida/    repositorios y ProtectorDeSecretos (interfaces)
-│   └── servicio/         implementación de los casos de uso
-└── infraestructura
-    ├── configuracion/    AsistenciaConfig, productores de ReglasAsistencia y Clock
-    ├── entrada/rest/     recursos REST, sesiones, errores
-    └── salida/
-        ├── persistencia/ entidades JPA y repositorios Panache
-        └── seguridad/    bcrypt y SHA-256
+├── domain
+│   ├── exception/        AttendanceException
+│   ├── model/            Company, Employee, EmployeeSession, Device, QrToken, Punch, LastPunch,
+│   │                     PunchType, PunchTime, WorkPeriod, Workday, NetworkPolicy
+│   └── service/          WorkdayAssembler (reglas que no pertenecen a una sola entidad)
+├── application
+│   ├── AttendanceRules   vigencias, zona horaria, modo demo, intervalo mínimo, duración y pausa de jornada
+│   ├── port/in/          casos de uso (interfaces)
+│   ├── port/out/         repositorios y SecretProtector (interfaces)
+│   └── service/          implementación de los casos de uso
+└── infrastructure
+    ├── config/           AttendanceConfig, productores de AttendanceRules y Clock
+    ├── in/rest/          recursos REST, sesiones, operador, errores
+    └── out/
+        ├── persistence/  entidades JPA y repositorios Panache
+        └── security/     bcrypt y SHA-256
 ```
 
 ## Convenciones
 
 - **Ramas:** `main` protegida; todo cambio entra por rama y PR (`feat/…`, `fix/…`, `docs/…`).
 - **Commits:** [Conventional Commits](https://www.conventionalcommits.org/) en español: `feat:`, `fix:`, `docs:`, `chore:`.
-- **Idioma del código:** inglés para clases, métodos, variables y lo que se agregue a la API (rutas, cabeceras y campos JSON nuevos). Se mantienen sin cambios el contrato público existente (rutas, campos JSON y códigos `motivo`) y los nombres de tablas y columnas. En español: textos para el usuario, comentarios, documentación y commits. El código existente en español se migra en un PR dedicado, solo de renombres.
+- **Idioma del código:** paquetes y clases (incluidos records, enums e interfaces) en inglés. Métodos, variables y nombres de pruebas en español, como el negocio. No se renombran el contrato público (rutas, cabeceras, campos JSON y códigos `motivo`, ni los valores `ENTRADA`/`SALIDA`), la configuración (`asistencia.*`) ni las tablas y columnas. También en español: textos para el usuario, comentarios, documentación y commits. Excepción: lo nuevo de la API del operador (`/api/operator`, `X-Operator-Key`) ya nació en inglés.
 - **Frontend:** rutas relativas siempre (`api/qr/token`, no `/api/qr/token`), para funcionar con o sin prefijo.
 
 ## Hoja de ruta

@@ -11,4 +11,7 @@ public interface CompanyRepository {
     Optional<Company> byId(Long id);
 
     long countActive();
+
+    /** Inserta una empresa nueva y la devuelve con su id. */
+    Company insert(Company company);
 }

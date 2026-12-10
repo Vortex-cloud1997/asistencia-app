@@ -60,6 +60,7 @@ public class ValidarMarcacionServicio implements ValidarMarcacionCasoDeUso {
 
         Equipo equipo = equipos.porHuellaLlave(secretos.huellaDeLlave(solicitud.llaveEquipo()))
                 .orElseThrow(() -> new AsistenciaException(Motivo.EQUIPO_NO_AUTORIZADO));
+        equipo.exigirActivo();
 
         TokenQr token = tokens.porValorParaUsar(solicitud.token())
                 .orElseThrow(() -> new AsistenciaException(Motivo.TOKEN_NO_EXISTE));

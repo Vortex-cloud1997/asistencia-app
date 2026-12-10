@@ -10,8 +10,14 @@ public interface EquipoRepositorio {
 
     Optional<Equipo> porHuellaLlave(String huellaLlave);
 
-    /** Equipos de la empresa cuyo último latido llegó después de "desde". */
+    Optional<Equipo> porId(Long id);
+
+    /** Todos los equipos de la empresa, activos o no, en orden de registro. */
+    List<Equipo> deEmpresa(Long companyId);
+
+    /** Equipos ACTIVOS de la empresa cuyo último latido llegó después de "desde". */
     List<Equipo> conLatidoDesde(Long companyId, Instant desde);
 
-    void guardar(Equipo equipo);
+    /** Inserta si no tiene id; si lo tiene, actualiza latido y estado. Devuelve el equipo con su id. */
+    Equipo guardar(Equipo equipo);
 }

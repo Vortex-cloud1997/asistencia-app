@@ -21,7 +21,11 @@ public class AsistenciaException extends RuntimeException {
         EMPRESA_NO_ENCONTRADA,
         SUPERVISOR_REQUERIDO,
         FUERA_DE_RED,
-        EQUIPO_NO_AUTORIZADO
+        EQUIPO_NO_AUTORIZADO,
+        EQUIPO_NO_ENCONTRADO,
+        EMPRESA_YA_EXISTE,
+        OPERADOR_NO_AUTORIZADO,
+        DATOS_NO_VALIDOS
     }
 
     private final Motivo motivo;

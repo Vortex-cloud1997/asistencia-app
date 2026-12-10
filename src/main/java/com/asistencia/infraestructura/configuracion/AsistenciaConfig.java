@@ -4,6 +4,7 @@ import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
 
 import java.time.Duration;
+import java.util.Optional;
 
 @ConfigMapping(prefix = "asistencia")
 public interface AsistenciaConfig {
@@ -41,6 +42,14 @@ public interface AsistenciaConfig {
     Duration renovacionFueraDeRed();
 
     Sesion sesion();
+
+    Operator operator();
+
+    interface Operator {
+
+        /** SHA-256 (hex) de la llave del operador. Sin configurar, /api/operator queda cerrado. */
+        Optional<String> keyHash();
+    }
 
     Pwa pwa();
 

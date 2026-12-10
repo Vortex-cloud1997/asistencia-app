@@ -146,6 +146,7 @@ Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `
 | `asistencia.login.ventana` | `ASISTENCIA_LOGIN_VENTANA` | `15m` | Ventana del límite de intentos |
 | `asistencia.sesion.cookie-segura` | `ASISTENCIA_SESION_COOKIE_SEGURA` | `true` | Cookie solo por HTTPS (`false` en dev) |
 | `asistencia.pwa.service-worker` | `ASISTENCIA_PWA_SERVICE_WORKER` | `true` | `false` = **procedimiento correctivo**: el service worker se desinstala solo en los teléfonos |
+| `asistencia.operator.key-hash` | `ASISTENCIA_OPERATOR_KEY_HASH` | — (dev y test: huellas de llaves públicas) | Huella SHA-256 de la llave del operador. **Sin configurar, `/api/operator` queda cerrado.** En producción, desde un Secret |
 | `quarkus.http.root-path` | `QUARKUS_HTTP_ROOT_PATH` | `/asistencia` | Prefijo de todas las rutas |
 | `quarkus.flyway.locations` | — (se fija al compilar) | `db/migration,db/demo` | Migraciones a aplicar. **Para un cliente: solo `db/migration`** |
 
@@ -163,6 +164,10 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
 | `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `400` · `401` · `403` · `409` · `413` · `422` |
+| `POST /api/operator/companies` | Operador | Cabecera `X-Operator-Key` | `201` empresa · `400` · `401` · `409` |
+| `POST /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `201` tablet con su llave (única vez) · `401` · `404` |
+| `GET /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `200` tablets (sin llaves) · `401` · `404` |
+| `POST /api/operator/devices/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
 | `GET /api/hoy?empresa=demo&fecha=AAAA-MM-DD` | Supervisor | ⚠️ Ninguna: solo con **una** empresa activa | `200` lista del día · `403` · `404` |
 
 Todos los errores tienen la misma forma:
@@ -180,10 +185,14 @@ Todos los errores tienen la misma forma:
 | `SESION_REVOCADA` | 401 | Cerró sesión o la revocó soporte |
 | `DEMASIADOS_INTENTOS` | 429 | Superó el límite de intentos fallidos de ingreso |
 | `TOKEN_DE_SESION_CERRADA` | 422 | El QR se pidió con una sesión que ya no está vigente |
-| `EQUIPO_NO_AUTORIZADO` | 401 | Llave de tablet desconocida |
+| `EQUIPO_NO_AUTORIZADO` | 401 | Llave de tablet desconocida o tablet desactivada |
+| `OPERADOR_NO_AUTORIZADO` | 401 | Falta la llave del operador, no coincide, o el servidor no tiene huella configurada |
+| `EMPRESA_YA_EXISTE` | 409 | Alta de empresa con un código ya usado |
+| `EQUIPO_NO_ENCONTRADO` | 404 | Desactivar una tablet inexistente |
+| `DATOS_NO_VALIDOS` | 400 | Código de empresa, nombre o color con formato no válido |
 | `FUERA_DE_RED` | 403 | El celular y la tablet no están en la misma red |
 | `SUPERVISOR_REQUERIDO` | 403 | `/api/hoy` con más de una empresa activa (falta la autenticación de supervisor) |
-| `EMPRESA_NO_ENCONTRADA` | 404 | `/api/hoy` con una empresa inexistente o inactiva |
+| `EMPRESA_NO_ENCONTRADA` | 404 | `/api/hoy` con una empresa inexistente o inactiva; operador con un código inexistente |
 | `EMPLEADO_INACTIVO` | 403 | El empleado fue desactivado: no puede pedir códigos ni marcar, aunque su sesión siga abierta |
 | `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo (`asistencia.intervalo-minimo-marcacion`) |
 | `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
@@ -288,6 +297,8 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 `AislamientoEmpresasTest` comprueba con dos empresas (`demo` y `beta`, que repiten el código `0142`) que no se mezclan logins, tokens, tablets, referencia de red ni reportes, y que la base rechaza relaciones entre empresas. Requiere Docker o Podman (Dev Services).
 
+`OperatorTest` cubre la llave del operador (sin llave, llave errónea), alta de empresa (repetida, código no válido) y el ciclo de una tablet: su llave nueva sirve para el latido hasta que se desactiva. `OperatorNotConfiguredTest` comprueba que sin huella configurada ninguna llave abre `/api/operator`.
+
 `AlternanciaTest` recorre el flujo completo (latido, QR, validación) adelantando el reloj: turno nocturno que cruza la medianoche, almuerzo con cuatro marcas y salida olvidada.
 
 `IdentidadTest` cubre la identidad de la empresa en la app; `ServiceWorkerTest` y `ServiceWorkerRetiroTest`, el service worker normal y el procedimiento correctivo.
@@ -303,7 +314,8 @@ Lo que ya hace:
 - **Empleado desactivado** no puede pedir códigos ni marcar, aunque su sesión siga abierta.
 - **Misma red en el mismo instante:** la IP del celular al pedir el QR debe ser la de la tablet al validar.
 - **Foto al marcar,** como evidencia y para disuadir.
-- **PIN con bcrypt** (lento a propósito). **Llave de la tablet con SHA-256** (larga y aleatoria, se busca por su huella).
+- **PIN con bcrypt** (lento a propósito). **Llave de la tablet con SHA-256** (larga y aleatoria, se busca por su huella). Una tablet perdida se **desactiva** y su llave deja de servir al instante; sus marcaciones se conservan.
+- **Llave del operador:** el servidor solo conoce su huella, compara en tiempo constante y, sin huella configurada, rechaza todo. No da acceso a empleados ni marcaciones. Cada alta queda en el log, nunca la llave.
 - **Sesión en el servidor:** la cookie solo lleva un valor aleatorio de 256 bits (`HttpOnly`, `SameSite=Strict`, `Secure` fuera de dev); en la base se guarda su hash SHA-256. Una sola sesión activa por empleado, vencimiento a los 15 días sin actividad y revocación inmediata. Los QR quedan atados a la sesión que los pidió.
 - **Límite de intentos de ingreso** por empresa + código y por IP.
 - **Mismo error** para código inexistente, PIN errado o empleado inactivo.
@@ -314,9 +326,9 @@ Pendiente antes de producción:
 
 - [ ] Proteger `GET /api/hoy` (rol supervisor).
 - [ ] Verificar que nadie pueda **falsificar `X-Forwarded-For`** desde afuera; configurar `quarkus.http.proxy.trusted-proxies`.
-- [ ] Cambiar la llave demo de la tablet y quitar `db/demo` de `quarkus.flyway.locations`.
+- [ ] Registrar las tablets reales con el operador y quitar `db/demo` de `quarkus.flyway.locations` (la llave demo es pública).
 - [ ] Aviso a los empleados sobre la foto y tiempo de retención.
-- [ ] Panel para dar de alta empleados y tablets.
+- [ ] Panel para dar de alta empleados (las tablets ya se registran con el operador).
 
 ## App del empleado (MarcaQR)
 
@@ -350,6 +362,36 @@ Instalarla es opcional: en el navegador funciona igual.
 
 **Muchos teléfonos atascados por un service worker defectuoso** (procedimiento correctivo): desplegar con `ASISTENCIA_PWA_SERVICE_WORKER=false`. Cada teléfono, al abrir la app, recibe un `sw.js` que borra la caché de MarcaQR y se desinstala; desde la siguiente apertura todo viene de la red. La sesión del empleado se conserva (está en la cookie, no en la caché). Corregido el problema, volver a `true`. La variable queda en el `deployment.yaml` con `true` para que el interruptor esté a la vista.
 
+**Alta de una empresa nueva** (operador). Desde tu equipo, con tu llave de operador en una variable para no dejarla en el historial:
+
+```bash
+read -rs LLAVE_OPERADOR   # pega la llave y Enter (no se muestra)
+API=https://p20.nebulosa-ruffe.ts.net/asistencia/api/operator
+
+# 1. Empresa (el código es el ?empresa= del enlace de los empleados)
+curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" -H 'Content-Type: application/json' \
+  -d '{"code":"vmdental","name":"VM Dental","primaryColor":"#0043BD"}' "$API/companies"
+
+# 2. Tablet: la respuesta trae la llave UNA sola vez → configúrala en validador.html de esa tablet
+curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" -H 'Content-Type: application/json' \
+  -d '{"name":"Tablet entrada"}' "$API/companies/vmdental/devices"
+
+# Ver tablets · desactivar una perdida (su llave deja de servir al instante)
+curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/companies/vmdental/devices"
+curl -s -X POST -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/devices/7/deactivate"
+```
+
+**Crear o rotar la llave del operador** (en el servidor): generar una llave, guardarla en tu gestor de contraseñas y poner solo su huella en el Secret; luego reiniciar el pod (`kubectl rollout restart deployment/asistencia-app`):
+
+```bash
+LLAVE=$(openssl rand -hex 32); echo "$LLAVE"          # guárdala en tu gestor y limpia la pantalla
+HUELLA=$(printf %s "$LLAVE" | sha256sum | cut -d' ' -f1)   # en macOS: shasum -a 256
+sudo k3s kubectl -n asistencia create secret generic asistencia-operador \
+  --from-literal=ASISTENCIA_OPERATOR_KEY_HASH="$HUELLA" --dry-run=client -o yaml | sudo k3s kubectl apply -f -
+```
+
+En desarrollo la llave es `operador-llave-desarrollo` (pública, solo `%dev`).
+
 **Revocar el acceso de un empleado** (teléfono perdido o robado):
 
 ```sql
@@ -379,7 +421,7 @@ En el lab, cada sentencia se ejecuta con `sudo k3s kubectl -n asistencia exec -i
 
 ```
 src/main/resources/db
-├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria…): va a todos los ambientes
+├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria, V5 sesiones, V6 tablet activa): va a todos los ambientes
 └── demo/               empresa demo y sus datos (V1.1, V3.1): solo lab y desarrollo
 
 src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alternancia (V5.1)
@@ -415,6 +457,7 @@ src/main/java/com/asistencia
 
 - **Ramas:** `main` protegida; todo cambio entra por rama y PR (`feat/…`, `fix/…`, `docs/…`).
 - **Commits:** [Conventional Commits](https://www.conventionalcommits.org/) en español: `feat:`, `fix:`, `docs:`, `chore:`.
+- **Idioma del código:** inglés para clases, métodos, variables y lo que se agregue a la API (rutas, cabeceras y campos JSON nuevos). Se mantienen sin cambios el contrato público existente (rutas, campos JSON y códigos `motivo`) y los nombres de tablas y columnas. En español: textos para el usuario, comentarios, documentación y commits. El código existente en español se migra en un PR dedicado, solo de renombres.
 - **Frontend:** rutas relativas siempre (`api/qr/token`, no `/api/qr/token`), para funcionar con o sin prefijo.
 
 ## Hoja de ruta

@@ -26,4 +26,7 @@ public class EquipoEntidad {
 
     @Column(name = "ultimo_latido")
     public Instant ultimoLatido;
+
+    @Column(nullable = false)
+    public boolean activo = true;
 }

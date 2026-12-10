@@ -30,6 +30,7 @@ public class RegistrarLatidoServicio implements RegistrarLatidoCasoDeUso {
         // Sin llave válida no hay latido: evita registrar una IP ajena como la de la empresa.
         Equipo equipo = equipos.porHuellaLlave(secretos.huellaDeLlave(llaveEquipo))
                 .orElseThrow(() -> new AsistenciaException(Motivo.EQUIPO_NO_AUTORIZADO));
+        equipo.exigirActivo();
         equipo.registrarLatido(ip, reloj.instant());
         equipos.guardar(equipo);
     }

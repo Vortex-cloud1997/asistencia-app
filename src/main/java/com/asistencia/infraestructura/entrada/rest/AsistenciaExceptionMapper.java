@@ -34,6 +34,10 @@ public class AsistenciaExceptionMapper implements ExceptionMapper<AsistenciaExce
             case TOKEN_YA_USADO -> { estado = 422; mensaje = "Este código ya se usó."; }
             case MARCACION_MUY_SEGUIDA -> { estado = 409;
                 mensaje = "Ya registraste tu marcación hace un momento. Espera un minuto para volver a marcar."; }
+            case OPERADOR_NO_AUTORIZADO -> { estado = 401; mensaje = "Llave de operador no válida."; }
+            case EQUIPO_NO_ENCONTRADO -> { estado = 404; mensaje = "Equipo no encontrado."; }
+            case EMPRESA_YA_EXISTE -> { estado = 409; mensaje = "Ya existe una empresa con ese código."; }
+            case DATOS_NO_VALIDOS -> { estado = 400; mensaje = "Revisa los datos enviados."; }
             default -> { estado = 400; mensaje = "Solicitud no válida."; }
         }
         return Response.status(estado)

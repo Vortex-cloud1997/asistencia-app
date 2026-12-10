@@ -28,6 +28,18 @@ public class CompanyRepositoryJpa implements CompanyRepository, PanacheRepositor
         return count("active", true);
     }
 
+    @Override
+    public Company insert(Company company) {
+        CompanyEntity entidad = new CompanyEntity();
+        entidad.code = company.code();
+        entidad.name = company.name();
+        entidad.logoPath = company.logoPath();
+        entidad.primaryColor = company.primaryColor();
+        entidad.active = company.active();
+        persist(entidad);
+        return toDomain(entidad);
+    }
+
     private static Company toDomain(CompanyEntity e) {
         return new Company(e.id, e.code, e.name, e.logoPath, e.primaryColor, e.active);
     }

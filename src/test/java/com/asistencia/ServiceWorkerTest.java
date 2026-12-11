@@ -32,11 +32,13 @@ class ServiceWorkerTest {
         given().get("/sw.js")
                 .then().body(allOf(
                         containsString("\"index.html\""),
-                        containsString("\"js/empleado.js\""),
+                        containsString("\"js/empleado/main.js\""),
+                        containsString("\"js/shared/api.js\""),
                         not(containsString("\"validador.html\"")),
                         not(containsString("\"panel.html\"")),
                         not(containsString("\"activar.html\"")),
-                        not(containsString("\"js/validador.js\"")),
+                        not(containsString("js/validador/")),
+                        not(containsString("js/panel/")),
                         not(containsString("\"api/"))));
     }
 }

@@ -1,0 +1,282 @@
+import { problemaDePin } from './model.js';
+
+const MARGEN_OCULTAR_S = 4;           // la vigencia supera a la renovación en ≥ 5 s (lo exige el servidor)
+const ESPERAS_REINTENTO_S = [5, 10, 20, 30];
+const SIN_CONEXION = 'No pudimos conectar con el servidor. Intenta nuevamente.';
+const ENLACE_NO_VALIDO = 'El enlace de tu empresa no es válido. Pide uno nuevo.';
+
+/** Tiempo real; las pruebas pasan uno falso. */
+const RELOJ = { despues: (f, ms) => setTimeout(f, ms), cancelar: (id) => clearTimeout(id) };
+
+/**
+ * Máquina de estados de la credencial: cargando → login / pin / qr / sin-conexion / sin-empresa.
+ * Cada cambio de pantalla abre un «ciclo» nuevo: las respuestas que llegan de un ciclo anterior se descartan.
+ */
+export class EmpleadoPresenter {
+  vistaActual = 'cargando';
+  ciclo = 0;
+  temporizador = null;   // próxima renovación o reintento
+  ocultador = null;      // oculta el QR si no llega uno nuevo a tiempo
+  reintentos = 0;
+  reintentar = () => this.iniciarSesion();
+
+  /** @param pwa { iniciar({ esMomentoSeguro, antesDeActualizar }), revisar() } */
+  constructor(vista, modelo, pwa, reloj = RELOJ) {
+    this.vista = vista;
+    this.modelo = modelo;
+    this.pwa = pwa;
+    this.reloj = reloj;
+  }
+
+  iniciar() {
+    const v = this.vista;
+    v.alIngresar((codigo, pin) => this.ingresar(codigo, pin));
+    v.alDefinirPin((pin, confirmacion) => this.definirPin(pin, confirmacion));
+    v.alSalir(() => this.salir());   // también «cambiar de empresa»: al salir se presenta la del enlace
+    v.alReintentarQr(() => this.refrescar());
+    v.alReintentarConexion(() => this.reintentarAhora());
+    v.alCambiarVisibilidad((oculta) => this.cambioDeVisibilidad(oculta));
+    v.alConectar(() => {
+      if (this.vistaActual === 'sin-conexion') this.reintentarAhora();
+    });
+    v.alDesconectar(() => {
+      if (this.vistaActual === 'qr') this.sinConexion(() => this.iniciarSesion());
+    });
+    v.alCambiarRed(() => {   // solo Chrome
+      if (this.vistaActual === 'qr') this.refrescar();
+    });
+    v.iniciarReloj();
+
+    this.pwa.iniciar({
+      esMomentoSeguro: () => this.esMomentoSeguro(),
+      antesDeActualizar: () => this.vaciarPantalla(),
+    });
+    this.modelo.olvidarPerfilAntiguo();
+    this.modelo.version().then(({ version }) => v.mostrarVersion(version)).catch(() => {});
+    return this.iniciarSesion();
+  }
+
+  // ---------- Utilidades del ciclo ----------
+  mostrar(vista) {
+    this.vistaActual = vista;
+    this.vista.mostrar(vista);
+    this.pwa.revisar();
+  }
+
+  nuevoCiclo() {
+    this.ciclo++;
+    this.reloj.cancelar(this.temporizador);
+    this.reloj.cancelar(this.ocultador);
+    return this.ciclo;
+  }
+
+  /** Sin datos personales ni QR en pantalla. */
+  vaciarPantalla() {
+    this.nuevoCiclo();
+    this.vista.limpiarDatosPersonales();
+    this.mostrar('cargando');
+  }
+
+  /** Se actualiza solo cuando no hay un QR en pantalla ni un PIN a medio escribir. */
+  esMomentoSeguro() {
+    return this.vistaActual !== 'qr'
+      && !(this.vistaActual === 'login' && this.vista.hayPinEscrito())
+      && !(this.vistaActual === 'pin' && this.vista.hayPinNuevoEscrito());
+  }
+
+  reintentarAhora() {
+    this.reintentos = 0;
+    this.reintentar();
+  }
+
+  // ---------- Inicio, regreso y conexión ----------
+  /** Valida con el servidor antes de mostrar datos personales o un QR. */
+  async iniciarSesion() {
+    const mio = this.nuevoCiclo();
+    this.vista.limpiarDatosPersonales();
+    this.mostrar('cargando');
+    try {
+      if (this.modelo.cierrePendiente) {
+        await this.modelo.salir();   // completa un cierre hecho sin conexión
+        this.modelo.cierrePendiente = false;
+        if (mio === this.ciclo) await this.prepararLogin();
+        return;
+      }
+      const perfil = await this.modelo.perfil();
+      // En segundo plano (p. ej. recargada por una actualización) no se muestra la credencial:
+      // se queda en «cargando» y el regreso a la app la reinicia
+      if (mio === this.ciclo && !this.vista.estaOculta()) this.entrar(perfil);
+    } catch (error) {
+      if (mio !== this.ciclo) return;
+      if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
+        await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
+      } else {
+        this.sinConexion(() => this.iniciarSesion());
+      }
+    }
+  }
+
+  sinConexion(accion) {
+    this.nuevoCiclo();
+    this.vista.limpiarDatosPersonales();
+    this.reintentar = accion;
+    const espera = ESPERAS_REINTENTO_S[Math.min(this.reintentos, ESPERAS_REINTENTO_S.length - 1)];
+    this.reintentos++;
+    this.vista.prepararSinConexion({ cierrePendiente: this.modelo.cierrePendiente, espera });
+    this.mostrar('sin-conexion');
+    this.temporizador = this.reloj.despues(() => this.reintentar(), espera * 1000);
+  }
+
+  cambioDeVisibilidad(oculta) {
+    if (oculta) {
+      // En segundo plano no se piden tokens ni queda un QR en pantalla
+      if (this.vistaActual === 'qr') this.vaciarPantalla();
+    } else if (this.vistaActual === 'cargando' || this.vistaActual === 'sin-conexion') {
+      this.reintentos = 0;
+      this.iniciarSesion();
+    }
+  }
+
+  // ---------- Ingreso ----------
+  /** Presenta el ingreso de la empresa del enlace o de la última usada; nunca elige otra. */
+  async prepararLogin(mensaje = null) {
+    const mio = this.nuevoCiclo();
+    this.vista.limpiarDatosPersonales();
+    const codigo = this.modelo.empresaDelEnlace ?? this.modelo.empresaGuardada;
+    if (!codigo) {
+      this.vista.aplicarIdentidad(null);
+      this.mostrar('sin-empresa');
+      return;
+    }
+    try {
+      const empresa = await this.modelo.empresa(codigo);
+      if (mio !== this.ciclo) return;
+      this.vista.aplicarIdentidad(empresa);
+      this.modelo.empresaGuardada = empresa.code;
+      this.reintentos = 0;
+      this.vista.mostrarErrorLogin(mensaje);
+      this.mostrar('login');
+    } catch (error) {
+      if (mio !== this.ciclo) return;
+      if (error.estado === 404) {
+        if (codigo === this.modelo.empresaGuardada) this.modelo.empresaGuardada = null;
+        this.vista.aplicarIdentidad(null);
+        this.vista.mostrarTextoSinEmpresa(ENLACE_NO_VALIDO);
+        this.mostrar('sin-empresa');
+      } else {
+        this.sinConexion(() => this.prepararLogin(mensaje));
+      }
+    }
+  }
+
+  async ingresar(codigo, pin) {
+    this.vista.mostrarErrorLogin(null);
+    try {
+      const perfil = await this.modelo.ingresar(codigo, pin);
+      this.modelo.cierrePendiente = false;   // el nuevo ingreso ya reemplazó a la sesión anterior
+      this.vista.limpiarPin();
+      this.entrar(perfil);
+    } catch (error) {
+      this.vista.mostrarErrorLogin(error.estado === 0 ? SIN_CONEXION : error.mensaje);
+    }
+  }
+
+  entrar(perfil) {
+    this.nuevoCiclo();
+    this.vista.aplicarIdentidad(perfil.empresa);
+    this.modelo.empresaGuardada = perfil.empresa.code;
+    this.vista.mostrarPerfil(perfil);
+
+    // Un enlace de otra empresa no mezcla identidades: se mantiene la sesión abierta
+    const enlace = this.modelo.empresaDelEnlace;
+    const otra = Boolean(enlace) && enlace !== perfil.empresa.code;
+    this.vista.mostrarAvisoOtraEmpresa(otra
+      ? `Tienes una sesión abierta en ${perfil.empresa.name}. Para ingresar a otra empresa, primero sal.`
+      : null);
+
+    this.reintentos = 0;
+    if (perfil.cambiarPin) {   // PIN temporal: el servidor no entrega QR hasta que defina el suyo
+      this.vista.mostrarErrorPin(null);
+      this.mostrar('pin');
+      return;
+    }
+    this.mostrar('qr');
+    this.refrescar();
+  }
+
+  async definirPin(pin, confirmacion) {
+    const problema = problemaDePin(pin, confirmacion);
+    if (problema) {
+      this.vista.mostrarErrorPin(problema);
+      return;
+    }
+    try {
+      await this.modelo.definirPin(pin);
+      this.vista.reiniciarFormPin();
+      this.iniciarSesion();   // vuelve a pedir el perfil: ya sin PIN temporal, muestra el QR
+    } catch (error) {
+      if (error.estado === 401) {
+        await this.prepararLogin(error.mensaje);
+      } else {
+        this.vista.mostrarErrorPin(error.estado === 0 ? SIN_CONEXION : error.mensaje);
+      }
+    }
+  }
+
+  async salir() {
+    this.nuevoCiclo();
+    this.vista.limpiarDatosPersonales();
+    this.modelo.cierrePendiente = true;
+    this.mostrar('cargando');
+    try {
+      await this.modelo.salir();
+      this.modelo.cierrePendiente = false;
+      await this.prepararLogin();
+    } catch {
+      this.sinConexion(() => this.iniciarSesion());   // iniciarSesion() completa el cierre antes que nada
+    }
+  }
+
+  // ---------- QR ----------
+  /** Cada pedido de token también revisa la red; el servidor indica cuándo pedir el siguiente. */
+  async refrescar() {
+    if (this.vista.estaOculta() || this.vistaActual !== 'qr') {
+      return;
+    }
+    this.reloj.cancelar(this.temporizador);
+    const mio = this.ciclo;
+    try {
+      const respuesta = await this.modelo.token();
+      if (mio !== this.ciclo) return;
+      this.reintentos = 0;
+      this.pintar(respuesta);
+      this.programar(respuesta.renovarEnSegundos);
+    } catch (error) {
+      if (mio !== this.ciclo) return;
+      if (error.motivo === 'PIN_TEMPORAL') {
+        this.iniciarSesion();   // le restablecieron el PIN con la sesión abierta: debe definir uno nuevo
+      } else if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
+        await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
+      } else {
+        this.sinConexion(() => this.iniciarSesion());
+      }
+    }
+  }
+
+  programar(segundos) {
+    this.vista.mostrarRenovacion(segundos);
+    this.temporizador = this.reloj.despues(() => this.refrescar(), segundos * 1000);
+  }
+
+  pintar({ token, estadoRed, renovarEnSegundos }) {
+    this.reloj.cancelar(this.ocultador);
+    this.vista.mostrarEstadoRed(estadoRed);
+    if (estadoRed === 'FUERA_DE_RED') {
+      this.vista.ocultarQr();
+      return;
+    }
+    this.vista.mostrarQr(token);
+    // Si el siguiente no llega a tiempo, no se queda en pantalla un QR vencido
+    this.ocultador = this.reloj.despues(() => this.vista.ocultarQr(), (renovarEnSegundos + MARGEN_OCULTAR_S) * 1000);
+  }
+}

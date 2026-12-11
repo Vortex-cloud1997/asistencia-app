@@ -56,7 +56,7 @@ export function iniciarPwa({ esMomentoSeguro, antesDeActualizar }) {
   });
 }
 
-/** empleado.js lo llama cada vez que cambia de pantalla. */
+/** El presentador del empleado lo llama cada vez que cambia de pantalla. */
 export function revisarActualizacion() {
   if (!pendiente || aplicando || !esSeguro()) {
     return;

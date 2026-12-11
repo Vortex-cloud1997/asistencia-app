@@ -1,0 +1,74 @@
+package com.asistencia.core.infrastructure.out.persistence;
+
+import com.asistencia.core.application.port.in.DailyReportUseCase.DailyRecord;
+import com.asistencia.core.application.port.out.PunchRepository;
+import com.asistencia.core.domain.model.Employee;
+import com.asistencia.core.domain.model.LastPunch;
+import com.asistencia.core.domain.model.Punch;
+import com.asistencia.core.domain.model.PunchType;
+import io.quarkus.hibernate.orm.panache.PanacheRepository;
+import jakarta.enterprise.context.ApplicationScoped;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+@ApplicationScoped
+public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<PunchEntity> {
+
+    @Override
+    public Punch guardar(Punch m) {
+        PunchEntity entidad = new PunchEntity();
+        entidad.companyId = m.companyId();
+        entidad.empleadoId = m.empleadoId();
+        entidad.equipoId = m.equipoId();
+        entidad.tipo = m.tipo();
+        entidad.fechaHora = m.fechaHora();
+        entidad.ip = m.ip();
+        entidad.foto = m.foto();
+        persist(entidad);
+        return new Punch(entidad.id, m.companyId(), m.empleadoId(), m.equipoId(), m.tipo(), m.fechaHora(), m.ip(), m.foto());
+    }
+
+    @Override
+    public Optional<LastPunch> ultimaDe(Long empleadoId) {
+        // Sin la foto. Usa el índice ix_marcacion_empleado_fecha.
+        return getEntityManager().createQuery(
+                        "select new com.asistencia.core.domain.model.LastPunch(m.tipo, m.fechaHora) "
+                                + "from PunchEntity m where m.empleadoId = :empleadoId "
+                                + "order by m.fechaHora desc", LastPunch.class)
+                .setParameter("empleadoId", empleadoId)
+                .setMaxResults(1)
+                .getResultStream()
+                .findFirst();
+    }
+
+    @Override
+    public List<DailyRecord> registrosEntre(Long companyId, Instant desde, Instant hasta) {
+        // Proyección: nunca lee los bytes de las fotos (≈30 KB cada una), solo si existen
+        return getEntityManager().createQuery(
+                        "select m.id, m.empleadoId, e.nombre, m.tipo, m.fechaHora, "
+                                + "case when m.foto is null then false else true end "
+                                + "from PunchEntity m join m.empleado e "
+                                + "where m.companyId = :companyId and m.fechaHora >= :desde and m.fechaHora < :hasta "
+                                + "order by m.fechaHora", Object[].class)
+                .setParameter("companyId", companyId)
+                .setParameter("desde", desde)
+                .setParameter("hasta", hasta)
+                .getResultStream()
+                .map(f -> new DailyRecord((Long) f[0], (Long) f[1], (String) f[2], Employee.inicialesDe((String) f[2]),
+                        (PunchType) f[3], (Instant) f[4], (Boolean) f[5]))
+                .toList();
+    }
+
+    @Override
+    public Optional<byte[]> fotoDe(Long marcacionId, Long companyId) {
+        return getEntityManager().createQuery(
+                        "select m.foto from PunchEntity m where m.id = :id and m.companyId = :companyId", byte[].class)
+                .setParameter("id", marcacionId)
+                .setParameter("companyId", companyId)
+                .getResultStream()
+                .filter(foto -> foto != null)
+                .findFirst();
+    }
+}

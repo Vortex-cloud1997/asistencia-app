@@ -1,0 +1,123 @@
+# Arquitectura y buenas prácticas
+
+Guía para decidir **dónde va cada cosa**. Las reglas de dependencias no dependen de la buena memoria:
+las comprueba `ArchitectureTest` (ArchUnit) en cada build.
+
+## 1. La idea en una analogía
+
+Un edificio con tres pisos:
+
+- **`shared`** es el **cimiento**: tuberías, cables, cerraduras. Sirve para cualquier edificio y no
+  sabe quién vive arriba.
+- **`core`** es la **estructura** del edificio de asistencia: empresas, empleados, sesiones, QR,
+  marcaciones, administradoras y reportes. La usan todos los departamentos.
+- **`mode/*`** son los **departamentos**: cada forma de marcar (tablet, escritorio) vive en el suyo.
+  Se puede quitar un departamento sin que se caiga el edificio.
+
+## 2. Zonas y reglas de dependencia
+
+```
+   mode.tablet ─┐
+                ├──▶ core ──▶ shared
+   mode.desk  ──┘
+```
+
+| Zona | Puede usar | Nunca usa |
+|---|---|---|
+| `shared` | Java y frameworks | `core`, `mode` |
+| `core` | `shared` | `mode` |
+| `mode.tablet` | `core`, `shared` | `mode.desk` |
+| `mode.desk` | `core`, `shared` | `mode.tablet` |
+
+**Por qué importa:** el producto se entrega por partes (por ejemplo, una copia con licencia que solo
+lleva `shared` + `core` + `mode/desk`). Si las fronteras se respetan, separar es borrar una carpeta.
+
+## 3. Capas hexagonales (dentro de cada zona)
+
+```
+  infrastructure ──▶ application ──▶ domain
+   (adaptadores)      (casos de uso)   (reglas del negocio)
+```
+
+| Capa | Qué contiene | Reglas |
+|---|---|---|
+| `domain/model` | Entidades y objetos de valor (`Employee`, `QrToken`, `LastPunch`) | **Java puro**: sin `jakarta`, Quarkus, Hibernate ni Vert.x. Las reglas del negocio viven aquí como métodos (`QrToken.usar()`, `Employee.exigirActivo()`) |
+| `domain/service` | Reglas que no pertenecen a una sola entidad (`WorkdayAssembler`) | Java puro |
+| `domain/error` | El enum de errores de la zona (`CoreError`, `TabletError`) | Implementa `ErrorCode` de `shared` |
+| `application/port/in` | Un caso de uso = una interfaz (`LoginUseCase`), con sus records de entrada y salida | Sin anotaciones de OpenAPI ni de JAX-RS |
+| `application/port/out` | Lo que el caso de uso necesita del mundo (`EmployeeRepository`, `SecretProtector`) | Interfaces, en el idioma del negocio |
+| `application/service` | La implementación de cada caso de uso | Solo habla con puertos. Concesión pragmática: `@ApplicationScoped` y `@Transactional` (estándares Jakarta) |
+| `application/*Rules` | Parámetros de negocio ya validados (`AttendanceRules`, `TabletRules`) | Records inmutables |
+| `infrastructure/in/rest` | Recursos REST, filtros, cookies | Traducen HTTP ↔ caso de uso. Nada de reglas de negocio aquí |
+| `infrastructure/out/persistence` | Entidades JPA (`*Entity`) y repositorios Panache (`*RepositoryJpa`) | `EmployeeEntity` ≠ `Employee`: el adaptador traduce |
+| `infrastructure/out/security` | Adaptadores de seguridad (`SecretProtectorAdapter`) | Delegan en las utilidades de `shared` |
+| `infrastructure/config` | `@ConfigMapping` y productores CDI de las `*Rules` | |
+
+## 4. ¿Dónde va esto? (decisión rápida)
+
+1. **¿Sirve en cualquier proyecto, sin hablar de asistencia?** (hash, cookies seguras, IP del cliente,
+   formato de errores) → `shared`.
+2. **¿Lo usan todos los modos de marcar?** (empleados, sesiones, QR, marcaciones, reporte) → `core`.
+3. **¿Solo existe en una forma de marcar?** (tablets, latido, red; o ubicación del escritorio) → `mode/<modo>`.
+4. Dentro de la zona: **¿es una regla del negocio?** → `domain`. **¿Orquesta pasos?** → `application/service`.
+   **¿Habla con HTTP, la base o una librería?** → `infrastructure`.
+
+**Cuándo NO hacer algo genérico:** si hoy lo usa un solo lugar y "generalizarlo" obliga a inventar
+parámetros que nadie pide. Se lleva a `shared` cuando aparece el segundo uso real (la regla de tres,
+con dos ya basta si el código es idéntico).
+
+## 5. Errores
+
+- Cada zona tiene **su propio enum** que implementa `ErrorCode`: nombre estable (viaja como `motivo`),
+  **categoría** y mensaje para el usuario.
+- El dominio dice **qué pasó** (`NOT_FOUND`, `CONFLICT`…), no el código HTTP. `DomainExceptionMapper`
+  (en `shared`) decide el HTTP según la categoría.
+- Se lanza siempre `new DomainException(CoreError.X)` o `new DomainException(TabletError.X)`.
+- **No se renombra** un código existente: el frontend decide por él.
+
+| Categoría | HTTP |
+|---|---|
+| `INVALID_INPUT` | 400 |
+| `UNAUTHENTICATED` | 401 |
+| `FORBIDDEN` | 403 |
+| `NOT_FOUND` | 404 |
+| `CONFLICT` | 409 |
+| `UNPROCESSABLE` | 422 |
+| `TOO_MANY_REQUESTS` | 429 |
+
+## 6. Configuración
+
+- Las propiedades siguen bajo `asistencia.*` (y las variables `ASISTENCIA_*`): **nunca se renombran**,
+  porque los despliegues dependen de ellas.
+- Cada zona recibe sus reglas como un record (`AttendanceRules`, `TabletRules`) producido en su
+  `infrastructure/config`. Los servicios nunca leen la configuración directamente.
+- Pendiente: hoy `AttendanceConfig` (en `core`) todavía declara las propiedades de la tablet
+  (`validar-red`, `ventana-latido`, `renovacion-fuera-de-red`). Moverlas a un `@ConfigMapping` propio
+  del modo tablet queda para un PR aparte, con pruebas.
+
+## 7. Cómo agregar un modo nuevo
+
+1. Crear `mode/<modo>/{domain,application,infrastructure}`.
+2. Su enum de errores en `mode/<modo>/domain/error`.
+3. Sus reglas en `mode/<modo>/application/<Modo>Rules` y su productor en `infrastructure/config`.
+4. Reutilizar del núcleo: `QrToken`, `LastPunch`, sesiones, repositorios.
+5. Agregar sus reglas de frontera en `ArchitectureTest` (que no use otros modos).
+
+## 8. Nombres e idioma
+
+- **Paquetes y clases:** en inglés.
+- **Métodos, variables y pruebas de `core` y `mode`:** en español, como el negocio.
+- **`shared`:** todo en inglés (también métodos), porque es genérico y reutilizable fuera del proyecto.
+- **Nunca se renombra el contrato público:** rutas, cabeceras, campos JSON, códigos `motivo`,
+  propiedades `asistencia.*`, tablas y columnas.
+- Sufijos: `*UseCase` (puerto de entrada), `*Repository` (puerto de salida), `*Service`
+  (caso de uso), `*Resource` (REST), `*Entity` (JPA), `*RepositoryJpa` (adaptador), `*Rules`,
+  `*Error` (enum de errores).
+
+## 9. Lista para cada PR
+
+- [ ] `./mvnw verify` pasa (incluye `ArchitectureTest`).
+- [ ] Lo nuevo está en la zona y la capa correctas (sección 4).
+- [ ] Sin reglas de negocio en recursos REST ni en repositorios.
+- [ ] Los errores nuevos están en el enum de su zona, con categoría y mensaje.
+- [ ] No se renombró nada del contrato público.

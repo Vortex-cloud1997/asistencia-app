@@ -22,14 +22,11 @@ public class PunchEntity {
     @Column(name = "equipo_id", nullable = false)
     public Long equipoId;
 
-    /** Relaciones de solo lectura: dan la llave foránea y el "join fetch" del día. */
+    /** Relación de solo lectura: da el "join" con el nombre del empleado en el reporte. El equipo se
+     *  guarda solo como id: la marcación es del núcleo y no conoce la tabla de equipos del modo tablet. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "empleado_id", insertable = false, updatable = false)
     public EmployeeEntity empleado;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "equipo_id", insertable = false, updatable = false)
-    public DeviceEntity equipo;
 
     @Enumerated(EnumType.STRING)    // reordenar el enum no altera los datos
     @Column(nullable = false, length = 10)

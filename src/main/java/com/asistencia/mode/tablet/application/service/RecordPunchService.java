@@ -2,22 +2,23 @@ package com.asistencia.mode.tablet.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
 import com.asistencia.core.application.SessionRules;
-import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
-import com.asistencia.mode.tablet.application.port.out.DeviceRepository;
 import com.asistencia.core.application.port.out.PunchRepository;
-import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.application.port.out.QrTokenRepository;
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.application.port.out.SecretProtector;
+import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
-import com.asistencia.mode.tablet.domain.model.Device;
+import com.asistencia.core.domain.model.LastPunch;
 import com.asistencia.core.domain.model.Punch;
-import com.asistencia.mode.tablet.domain.model.NetworkPolicy;
 import com.asistencia.core.domain.model.PunchType;
 import com.asistencia.core.domain.model.QrToken;
-import com.asistencia.core.domain.model.LastPunch;
+import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase;
+import com.asistencia.mode.tablet.application.port.out.DeviceRepository;
+import com.asistencia.mode.tablet.domain.error.TabletError;
+import com.asistencia.mode.tablet.domain.model.Device;
+import com.asistencia.mode.tablet.domain.model.NetworkPolicy;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
@@ -59,28 +60,28 @@ public class RecordPunchService implements RecordPunchUseCase {
         Instant ahora = reloj.instant();
 
         Device equipo = equipos.porHuellaLlave(secretos.huellaDeLlave(solicitud.llaveEquipo()))
-                .orElseThrow(() -> new AttendanceException(Reason.EQUIPO_NO_AUTORIZADO));
+                .orElseThrow(() -> new DomainException(TabletError.EQUIPO_NO_AUTORIZADO));
         equipo.exigirActivo();
 
         QrToken token = tokens.porValorParaUsar(solicitud.token())
-                .orElseThrow(() -> new AttendanceException(Reason.TOKEN_NO_EXISTE));
+                .orElseThrow(() -> new DomainException(CoreError.TOKEN_NO_EXISTE));
         token.exigirEmpresa(equipo.companyId());
         token.usar(ahora);
 
         if (reglas.validarRed() && !NetworkPolicy.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
-            throw new AttendanceException(Reason.FUERA_DE_RED);
+            throw new DomainException(TabletError.FUERA_DE_RED);
         }
 
         // El bloqueo serializa las marcaciones del empleado (evita dos ENTRADA seguidas).
         Employee empleado = empleados.porIdParaMarcar(token.empleadoId())
-                .orElseThrow(() -> new AttendanceException(Reason.TOKEN_NO_EXISTE));
+                .orElseThrow(() -> new DomainException(CoreError.TOKEN_NO_EXISTE));
         empleado.exigirActivo();
         // Un QR de una sesión cerrada, reemplazada o vencida ya no sirve.
         boolean sesionVigente = sesiones.byId(token.sessionId())
                 .map(sesion -> sesion.isUsable(ahora, reglasSesion.inactividad()))
                 .orElse(false);
         if (!sesionVigente) {
-            throw new AttendanceException(Reason.TOKEN_DE_SESION_CERRADA);
+            throw new DomainException(CoreError.TOKEN_DE_SESION_CERRADA);
         }
         // Después del bloqueo, para que la hora respete el orden de procesamiento.
         Instant momento = reloj.instant();

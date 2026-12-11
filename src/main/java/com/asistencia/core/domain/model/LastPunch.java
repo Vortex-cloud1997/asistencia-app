@@ -1,7 +1,7 @@
 package com.asistencia.core.domain.model;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.shared.domain.error.DomainException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -13,7 +13,7 @@ public record LastPunch(PunchType tipo, Instant fechaHora) {
     public void exigirIntervalo(Instant momento, Duration intervaloMinimo) {
         Instant permitidaDesde = fechaHora.plus(intervaloMinimo);
         if (momento.isBefore(permitidaDesde)) {
-            throw new AttendanceException(Reason.MARCACION_MUY_SEGUIDA);
+            throw new DomainException(CoreError.MARCACION_MUY_SEGUIDA);
         }
     }
 

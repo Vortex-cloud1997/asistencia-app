@@ -1,7 +1,7 @@
 package com.asistencia.core.domain.model;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.shared.domain.error.DomainException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -40,17 +40,17 @@ public class QrToken {
     /** Un token de otra empresa se trata como inexistente: no se revela que existe. */
     public void exigirEmpresa(Long companyIdEquipo) {
         if (!companyId.equals(companyIdEquipo)) {
-            throw new AttendanceException(Reason.TOKEN_NO_EXISTE);
+            throw new DomainException(CoreError.TOKEN_NO_EXISTE);
         }
     }
 
     /** Falla si ya se usó o si venció. */
     public void usar(Instant ahora) {
         if (usadoEn != null) {
-            throw new AttendanceException(Reason.TOKEN_YA_USADO);
+            throw new DomainException(CoreError.TOKEN_YA_USADO);
         }
         if (!ahora.isBefore(expiraEn)) {
-            throw new AttendanceException(Reason.TOKEN_VENCIDO);
+            throw new DomainException(CoreError.TOKEN_VENCIDO);
         }
         this.usadoEn = ahora;
     }

@@ -4,10 +4,10 @@ import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
@@ -43,7 +43,7 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
         String pin = secretos.nuevoPinTemporal();
         Employee nuevo = Employee.nuevo(companyId, codigo, nombre, cargo, secretos.hashPin(pin));
         if (empleados.porCodigo(companyId, nuevo.codigo()).isPresent()) {
-            throw new AttendanceException(Reason.CODIGO_YA_REGISTRADO);
+            throw new DomainException(CoreError.CODIGO_YA_REGISTRADO);
         }
         Employee creado = empleados.guardar(nuevo);
         return new CreatedEmployee(creado.id(), creado.codigo(), creado.nombre(), pin);
@@ -78,6 +78,6 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
     private Employee deLaEmpresa(Long companyId, Long employeeId) {
         return empleados.porIdParaMarcar(employeeId)
                 .filter(e -> e.companyId().equals(companyId))
-                .orElseThrow(() -> new AttendanceException(Reason.EMPLEADO_NO_ENCONTRADO));
+                .orElseThrow(() -> new DomainException(CoreError.EMPLEADO_NO_ENCONTRADO));
     }
 }

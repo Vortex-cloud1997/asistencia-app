@@ -1,7 +1,7 @@
 package com.asistencia.core.domain.model;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.shared.domain.error.DomainException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -43,11 +43,11 @@ public class EmployeeSession {
     /** Una sesión vencida no se renueva: hay que ingresar de nuevo. */
     public void ensureUsable(Instant now, Duration inactivityLimit) {
         if (revokedAt != null) {
-            throw new AttendanceException(revokeReason == RevokeReason.REPLACED
-                    ? Reason.SESION_REEMPLAZADA : Reason.SESION_REVOCADA);
+            throw new DomainException(revokeReason == RevokeReason.REPLACED
+                    ? CoreError.SESION_REEMPLAZADA : CoreError.SESION_REVOCADA);
         }
         if (!now.isBefore(lastActivityAt.plus(inactivityLimit))) {
-            throw new AttendanceException(Reason.SESION_VENCIDA);
+            throw new DomainException(CoreError.SESION_VENCIDA);
         }
     }
 

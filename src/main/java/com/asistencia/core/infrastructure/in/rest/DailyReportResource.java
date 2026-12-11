@@ -1,8 +1,9 @@
 package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.application.AttendanceRules;
-import com.asistencia.core.application.port.in.DailyReportUseCase;
 import com.asistencia.core.application.port.in.DailyReportUseCase.DailyRecord;
+import com.asistencia.core.application.port.in.DailyReportUseCase;
+import com.asistencia.shared.infrastructure.rest.ApiError;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;

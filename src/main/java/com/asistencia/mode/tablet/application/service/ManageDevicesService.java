@@ -1,13 +1,14 @@
 package com.asistencia.mode.tablet.application.service;
 
-import com.asistencia.mode.tablet.application.port.in.ManageDevicesUseCase;
 import com.asistencia.core.application.port.out.CompanyRepository;
-import com.asistencia.mode.tablet.application.port.out.DeviceRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Company;
+import com.asistencia.mode.tablet.application.port.in.ManageDevicesUseCase;
+import com.asistencia.mode.tablet.application.port.out.DeviceRepository;
+import com.asistencia.mode.tablet.domain.error.TabletError;
 import com.asistencia.mode.tablet.domain.model.Device;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
@@ -46,12 +47,12 @@ public class ManageDevicesService implements ManageDevicesUseCase {
     @Transactional
     public void deactivate(Long deviceId) {
         Device device = devices.porId(deviceId)
-                .orElseThrow(() -> new AttendanceException(Reason.EQUIPO_NO_ENCONTRADO));
+                .orElseThrow(() -> new DomainException(TabletError.EQUIPO_NO_ENCONTRADO));
         device.desactivar();
         devices.guardar(device);
     }
 
     private Company company(String code) {
-        return companies.byCode(code).orElseThrow(() -> new AttendanceException(Reason.EMPRESA_NO_ENCONTRADA));
+        return companies.byCode(code).orElseThrow(() -> new DomainException(CoreError.EMPRESA_NO_ENCONTRADA));
     }
 }

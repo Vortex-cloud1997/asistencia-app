@@ -1,12 +1,14 @@
 package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.application.port.in.ChangeTemporaryPinUseCase;
-import com.asistencia.core.application.port.in.LogoutUseCase;
 import com.asistencia.core.application.port.in.CompanyBrandingUseCase.CompanyBranding;
-import com.asistencia.core.application.port.in.CurrentSessionUseCase;
 import com.asistencia.core.application.port.in.CurrentSessionUseCase.SessionProfile;
-import com.asistencia.core.application.port.in.LoginUseCase;
+import com.asistencia.core.application.port.in.CurrentSessionUseCase;
 import com.asistencia.core.application.port.in.LoginUseCase.StartedSession;
+import com.asistencia.core.application.port.in.LoginUseCase;
+import com.asistencia.core.application.port.in.LogoutUseCase;
+import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.GET;

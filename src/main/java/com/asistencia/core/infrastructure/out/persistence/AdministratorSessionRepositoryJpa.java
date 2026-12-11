@@ -1,8 +1,8 @@
 package com.asistencia.core.infrastructure.out.persistence;
 
 import com.asistencia.core.application.port.out.AdministratorSessionRepository;
-import com.asistencia.core.domain.model.AdministratorSession;
 import com.asistencia.core.domain.model.AdministratorSession.RevokeReason;
+import com.asistencia.core.domain.model.AdministratorSession;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 

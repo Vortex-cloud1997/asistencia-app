@@ -1,7 +1,7 @@
 package com.asistencia.core.domain.model;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.shared.domain.error.DomainException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -38,7 +38,7 @@ public class AccessLink {
     /** Usado o vencido da el mismo error: no se revela cuál de los dos. */
     public void usar(Instant ahora) {
         if (usadoEn != null || !ahora.isBefore(venceEn)) {
-            throw new AttendanceException(Reason.ENLACE_NO_VALIDO);
+            throw new DomainException(CoreError.ENLACE_NO_VALIDO);
         }
         usadoEn = ahora;
     }

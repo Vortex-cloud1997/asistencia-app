@@ -1,8 +1,10 @@
 package com.asistencia.core.infrastructure.in.rest;
 
-import com.asistencia.core.application.port.in.AdminAccessUseCase;
 import com.asistencia.core.application.port.in.AdminAccessUseCase.CurrentAdministrator;
+import com.asistencia.core.application.port.in.AdminAccessUseCase;
 import com.asistencia.core.application.port.in.CompanyBrandingUseCase.CompanyBranding;
+import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.GET;

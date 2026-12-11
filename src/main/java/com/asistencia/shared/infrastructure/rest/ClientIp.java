@@ -1,4 +1,4 @@
-package com.asistencia.core.infrastructure.in.rest;
+package com.asistencia.shared.infrastructure.rest;
 
 import io.vertx.core.http.HttpServerRequest;
 

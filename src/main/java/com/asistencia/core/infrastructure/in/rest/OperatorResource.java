@@ -1,11 +1,12 @@
 package com.asistencia.core.infrastructure.in.rest;
 
-import com.asistencia.core.application.port.in.CreateCompanyUseCase;
 import com.asistencia.core.application.port.in.CreateCompanyUseCase.CreatedCompany;
 import com.asistencia.core.application.port.in.CreateCompanyUseCase.NewCompany;
-import com.asistencia.core.application.port.in.ManageAdministratorsUseCase;
+import com.asistencia.core.application.port.in.CreateCompanyUseCase;
 import com.asistencia.core.application.port.in.ManageAdministratorsUseCase.CreatedAdministrator;
 import com.asistencia.core.application.port.in.ManageAdministratorsUseCase.IssuedLink;
+import com.asistencia.core.application.port.in.ManageAdministratorsUseCase;
+import com.asistencia.shared.infrastructure.rest.ApiError;
 import io.quarkus.logging.Log;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;

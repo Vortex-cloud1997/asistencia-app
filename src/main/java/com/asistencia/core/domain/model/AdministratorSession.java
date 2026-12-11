@@ -1,7 +1,7 @@
 package com.asistencia.core.domain.model;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.shared.domain.error.DomainException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -36,10 +36,10 @@ public class AdministratorSession {
 
     public void exigirUsable(Instant ahora, Duration inactividad) {
         if (revocadaEn != null) {
-            throw new AttendanceException(Reason.SESION_REVOCADA);
+            throw new DomainException(CoreError.SESION_REVOCADA);
         }
         if (!ahora.isBefore(ultimaActividad.plus(inactividad))) {
-            throw new AttendanceException(Reason.SESION_VENCIDA);
+            throw new DomainException(CoreError.SESION_VENCIDA);
         }
     }
 

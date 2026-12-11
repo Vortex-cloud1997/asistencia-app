@@ -1,7 +1,7 @@
 package com.asistencia.core.application.port.out;
 
-import com.asistencia.core.domain.model.EmployeeSession;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
+import com.asistencia.core.domain.model.EmployeeSession;
 
 import java.time.Instant;
 import java.util.Optional;

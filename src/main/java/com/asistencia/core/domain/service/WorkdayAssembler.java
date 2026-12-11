@@ -1,9 +1,9 @@
 package com.asistencia.core.domain.service;
 
-import com.asistencia.core.domain.model.Workday;
 import com.asistencia.core.domain.model.PunchTime;
 import com.asistencia.core.domain.model.PunchType;
 import com.asistencia.core.domain.model.WorkPeriod;
+import com.asistencia.core.domain.model.Workday;
 
 import java.time.Duration;
 import java.time.Instant;

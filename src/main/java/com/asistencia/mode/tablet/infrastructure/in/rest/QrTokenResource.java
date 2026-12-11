@@ -1,11 +1,11 @@
 package com.asistencia.mode.tablet.infrastructure.in.rest;
 
-import com.asistencia.core.infrastructure.in.rest.ApiError;
-import com.asistencia.core.infrastructure.in.rest.ClientIp;
 import com.asistencia.core.infrastructure.in.rest.SessionCookie;
 import com.asistencia.core.infrastructure.in.rest.SessionResource;
-import com.asistencia.mode.tablet.application.port.in.IssueQrTokenUseCase;
 import com.asistencia.mode.tablet.application.port.in.IssueQrTokenUseCase.IssuedToken;
+import com.asistencia.mode.tablet.application.port.in.IssueQrTokenUseCase;
+import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.POST;

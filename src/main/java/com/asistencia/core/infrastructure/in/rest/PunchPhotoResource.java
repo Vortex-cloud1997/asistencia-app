@@ -1,6 +1,7 @@
 package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.application.port.in.PunchPhotoUseCase;
+import com.asistencia.shared.infrastructure.rest.ApiError;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;

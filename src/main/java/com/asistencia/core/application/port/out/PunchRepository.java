@@ -1,8 +1,8 @@
 package com.asistencia.core.application.port.out;
 
 import com.asistencia.core.application.port.in.DailyReportUseCase.DailyRecord;
-import com.asistencia.core.domain.model.Punch;
 import com.asistencia.core.domain.model.LastPunch;
+import com.asistencia.core.domain.model.Punch;
 
 import java.time.Instant;
 import java.util.List;

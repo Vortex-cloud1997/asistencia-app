@@ -1,7 +1,7 @@
 package com.asistencia.core.domain.model;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.shared.domain.error.DomainException;
 
 import java.util.regex.Pattern;
 
@@ -24,7 +24,7 @@ public record Employee(Long id, Long companyId, String codigo, String nombre, St
                 && nombre != null && !nombre.isBlank() && nombre.strip().length() <= 120
                 && (cargoLimpio == null || cargoLimpio.length() <= 80);
         if (!valido) {
-            throw new AttendanceException(Reason.DATOS_NO_VALIDOS);
+            throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
         return new Employee(null, companyId, codigoLimpio, nombre.strip(), cargoLimpio, pinHash, true, true);
     }
@@ -32,7 +32,7 @@ public record Employee(Long id, Long companyId, String codigo, String nombre, St
     /** 4 dígitos y nada obvio: todos iguales (0000) ni seguidos (1234, 4321). */
     public static void exigirPinValido(String pin) {
         if (pin == null || !PIN.matcher(pin).matches() || esObvio(pin)) {
-            throw new AttendanceException(Reason.PIN_NO_VALIDO);
+            throw new DomainException(CoreError.PIN_NO_VALIDO);
         }
     }
 
@@ -52,14 +52,14 @@ public record Employee(Long id, Long companyId, String codigo, String nombre, St
     /** Una sesión válida no basta: el empleado debe seguir activo. */
     public void exigirActivo() {
         if (!activo) {
-            throw new AttendanceException(Reason.EMPLEADO_INACTIVO);
+            throw new DomainException(CoreError.EMPLEADO_INACTIVO);
         }
     }
 
     /** Con PIN temporal no hay QR: primero debe definir el suyo. */
     public void exigirPinDefinitivo() {
         if (pinTemporal) {
-            throw new AttendanceException(Reason.PIN_TEMPORAL);
+            throw new DomainException(CoreError.PIN_TEMPORAL);
         }
     }
 

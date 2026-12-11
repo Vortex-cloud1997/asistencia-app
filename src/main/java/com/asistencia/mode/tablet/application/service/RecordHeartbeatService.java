@@ -1,11 +1,11 @@
 package com.asistencia.mode.tablet.application.service;
 
+import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.mode.tablet.application.port.in.RecordHeartbeatUseCase;
 import com.asistencia.mode.tablet.application.port.out.DeviceRepository;
-import com.asistencia.core.application.port.out.SecretProtector;
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.mode.tablet.domain.error.TabletError;
 import com.asistencia.mode.tablet.domain.model.Device;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
@@ -29,7 +29,7 @@ public class RecordHeartbeatService implements RecordHeartbeatUseCase {
     public void registrar(String llaveEquipo, String ip) {
         // Sin llave válida no hay latido: evita registrar una IP ajena como la de la empresa.
         Device equipo = equipos.porHuellaLlave(secretos.huellaDeLlave(llaveEquipo))
-                .orElseThrow(() -> new AttendanceException(Reason.EQUIPO_NO_AUTORIZADO));
+                .orElseThrow(() -> new DomainException(TabletError.EQUIPO_NO_AUTORIZADO));
         equipo.exigirActivo();
         equipo.registrarLatido(ip, reloj.instant());
         equipos.guardar(equipo);

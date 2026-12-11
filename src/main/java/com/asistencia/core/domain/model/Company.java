@@ -1,7 +1,7 @@
 package com.asistencia.core.domain.model;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.shared.domain.error.DomainException;
 
 import java.util.regex.Pattern;
 
@@ -17,7 +17,7 @@ public record Company(Long id, String code, String name, String logoPath, String
                 && name != null && !name.isBlank() && name.length() <= 120
                 && (primaryColor == null || COLOR.matcher(primaryColor).matches());
         if (!valida) {
-            throw new AttendanceException(Reason.DATOS_NO_VALIDOS);
+            throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
         return new Company(null, code, name.strip(), null, primaryColor, true);
     }

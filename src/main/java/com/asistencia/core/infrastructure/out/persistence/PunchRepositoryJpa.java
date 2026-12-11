@@ -3,9 +3,9 @@ package com.asistencia.core.infrastructure.out.persistence;
 import com.asistencia.core.application.port.in.DailyReportUseCase.DailyRecord;
 import com.asistencia.core.application.port.out.PunchRepository;
 import com.asistencia.core.domain.model.Employee;
+import com.asistencia.core.domain.model.LastPunch;
 import com.asistencia.core.domain.model.Punch;
 import com.asistencia.core.domain.model.PunchType;
-import com.asistencia.core.domain.model.LastPunch;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 

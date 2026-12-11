@@ -1,7 +1,7 @@
 package com.asistencia.core.infrastructure.in.rest;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.annotation.Priority;
 import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -25,7 +25,7 @@ public class OperatorKeyFilter implements ContainerRequestFilter {
     @Override
     public void filter(ContainerRequestContext request) {
         if (!verifier.isValid(request.getHeaderString(KEY_HEADER))) {
-            throw new AttendanceException(Reason.OPERADOR_NO_AUTORIZADO);
+            throw new DomainException(CoreError.OPERADOR_NO_AUTORIZADO);
         }
     }
 }

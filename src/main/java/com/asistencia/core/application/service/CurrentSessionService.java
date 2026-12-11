@@ -6,11 +6,11 @@ import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Company;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.time.Clock;
@@ -39,17 +39,17 @@ public class CurrentSessionService implements CurrentSessionUseCase {
     @Override
     public SessionProfile current(String tokenSesion) {
         if (tokenSesion == null || tokenSesion.isBlank()) {
-            throw new AttendanceException(Reason.SESION_INVALIDA);
+            throw new DomainException(CoreError.SESION_INVALIDA);
         }
         EmployeeSession sesion = sesiones.byTokenHash(secretos.huellaDeLlave(tokenSesion))
-                .orElseThrow(() -> new AttendanceException(Reason.SESION_INVALIDA));
+                .orElseThrow(() -> new DomainException(CoreError.SESION_INVALIDA));
         sesion.ensureUsable(reloj.instant(), reglas.inactividad());
 
         Employee empleado = empleados.porId(sesion.employeeId())
-                .orElseThrow(() -> new AttendanceException(Reason.EMPLEADO_INACTIVO));
+                .orElseThrow(() -> new DomainException(CoreError.EMPLEADO_INACTIVO));
         empleado.exigirActivo();
         Company company = companies.byId(empleado.companyId())
-                .orElseThrow(() -> new AttendanceException(Reason.SESION_INVALIDA));
+                .orElseThrow(() -> new DomainException(CoreError.SESION_INVALIDA));
         return new SessionProfile(empleado, CompanyBrandingService.toBranding(company));
     }
 }

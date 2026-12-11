@@ -7,13 +7,13 @@ import com.asistencia.core.application.port.out.AdministratorRepository;
 import com.asistencia.core.application.port.out.AdministratorSessionRepository;
 import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
-import com.asistencia.core.domain.model.AccessLink;
+import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.AccessLink.Purpose;
+import com.asistencia.core.domain.model.AccessLink;
 import com.asistencia.core.domain.model.Administrator;
 import com.asistencia.core.domain.model.AdministratorSession.RevokeReason;
 import com.asistencia.core.domain.model.Company;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
@@ -48,10 +48,10 @@ public class ManageAdministratorsService implements ManageAdministratorsUseCase 
     public CreatedAdministrator crear(String codigoEmpresa, String nombre, String correo) {
         Instant ahora = reloj.instant();
         Company company = companies.byCode(codigoEmpresa)
-                .orElseThrow(() -> new AttendanceException(Reason.EMPRESA_NO_ENCONTRADA));
+                .orElseThrow(() -> new DomainException(CoreError.EMPRESA_NO_ENCONTRADA));
         Administrator nueva = Administrator.nueva(company.id(), nombre, correo, ahora);
         if (administradoras.porCorreo(nueva.correo()).isPresent()) {
-            throw new AttendanceException(Reason.CORREO_YA_REGISTRADO);
+            throw new DomainException(CoreError.CORREO_YA_REGISTRADO);
         }
         Administrator guardada = administradoras.guardar(nueva);
         IssuedLink enlace = emitir(guardada.id(), Purpose.ACTIVATE, ahora);
@@ -89,6 +89,6 @@ public class ManageAdministratorsService implements ManageAdministratorsUseCase 
 
     private Administrator buscar(Long id) {
         return administradoras.porId(id)
-                .orElseThrow(() -> new AttendanceException(Reason.ADMINISTRADOR_NO_ENCONTRADO));
+                .orElseThrow(() -> new DomainException(CoreError.ADMINISTRADOR_NO_ENCONTRADO));
     }
 }

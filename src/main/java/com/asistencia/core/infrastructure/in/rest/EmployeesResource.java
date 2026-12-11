@@ -1,10 +1,11 @@
 package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.application.port.in.AdminAccessUseCase.CurrentAdministrator;
-import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.CreatedEmployee;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.EmployeeSummary;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.TemporaryPin;
+import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
+import com.asistencia.shared.infrastructure.rest.ApiError;
 import io.quarkus.logging.Log;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;

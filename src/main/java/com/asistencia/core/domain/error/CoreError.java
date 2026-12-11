@@ -1,0 +1,75 @@
+package com.asistencia.core.domain.error;
+
+import com.asistencia.core.domain.model.Administrator;
+import com.asistencia.shared.domain.error.ErrorCategory;
+import com.asistencia.shared.domain.error.ErrorCode;
+
+import static com.asistencia.shared.domain.error.ErrorCategory.CONFLICT;
+import static com.asistencia.shared.domain.error.ErrorCategory.FORBIDDEN;
+import static com.asistencia.shared.domain.error.ErrorCategory.INVALID_INPUT;
+import static com.asistencia.shared.domain.error.ErrorCategory.NOT_FOUND;
+import static com.asistencia.shared.domain.error.ErrorCategory.TOO_MANY_REQUESTS;
+import static com.asistencia.shared.domain.error.ErrorCategory.UNAUTHENTICATED;
+import static com.asistencia.shared.domain.error.ErrorCategory.UNPROCESSABLE;
+
+/** Rechazos del núcleo de asistencia: los usan todos los modos. */
+public enum CoreError implements ErrorCode {
+
+    // Ingreso y sesiones
+    CREDENCIALES_INVALIDAS(UNAUTHENTICATED, "Código o PIN incorrectos."),
+    DEMASIADOS_INTENTOS(TOO_MANY_REQUESTS, "Demasiados intentos. Espera unos minutos."),
+    SESION_INVALIDA(UNAUTHENTICATED, "Vuelve a iniciar sesión."),
+    SESION_VENCIDA(UNAUTHENTICATED, "Tu sesión venció por inactividad. Vuelve a ingresar."),
+    SESION_REEMPLAZADA(UNAUTHENTICATED, "Ingresaste desde otro dispositivo. Vuelve a ingresar para usar este."),
+    SESION_REVOCADA(UNAUTHENTICATED, "Tu sesión fue cerrada. Vuelve a ingresar."),
+
+    // Código QR y marcaciones
+    TOKEN_DE_SESION_CERRADA(UNPROCESSABLE, "Este código es de una sesión cerrada. Abre la app de nuevo."),
+    TOKEN_NO_EXISTE(UNPROCESSABLE, "Código QR no válido."),
+    TOKEN_VENCIDO(UNPROCESSABLE, "El código venció. Muestra el nuevo."),
+    TOKEN_YA_USADO(UNPROCESSABLE, "Este código ya se usó."),
+    MARCACION_MUY_SEGUIDA(CONFLICT,
+            "Ya registraste tu marcación hace un momento. Espera un minuto para volver a marcar."),
+    FOTO_NO_ENCONTRADA(NOT_FOUND, "Foto no encontrada."),
+
+    // Empleados y PIN
+    EMPLEADO_INACTIVO(FORBIDDEN, "Tu usuario está desactivado. Consulta con Recursos Humanos."),
+    EMPLEADO_NO_ENCONTRADO(NOT_FOUND, "Empleado no encontrado."),
+    CODIGO_YA_REGISTRADO(CONFLICT, "Ya existe un empleado con ese código en la empresa."),
+    PIN_TEMPORAL(FORBIDDEN, "Define tu PIN antes de mostrar tu código."),
+    PIN_NO_VALIDO(INVALID_INPUT,
+            "El PIN debe tener 4 dígitos, distinto del temporal y no ser obvio (como 0000 o 1234)."),
+    PIN_YA_DEFINIDO(CONFLICT, "Tu PIN ya está definido."),
+
+    // Empresas y operador
+    EMPRESA_NO_ENCONTRADA(NOT_FOUND, "Empresa no encontrada."),
+    EMPRESA_YA_EXISTE(CONFLICT, "Ya existe una empresa con ese código."),
+    OPERADOR_NO_AUTORIZADO(UNAUTHENTICATED, "Llave de operador no válida."),
+    DATOS_NO_VALIDOS(INVALID_INPUT, "Revisa los datos enviados."),
+
+    // Panel de administración
+    ACCESO_INVALIDO(UNAUTHENTICATED, "Correo o contraseña incorrectos."),
+    ENLACE_NO_VALIDO(INVALID_INPUT, "El enlace no es válido o ya venció. Pide uno nuevo."),
+    CONTRASENA_NO_VALIDA(INVALID_INPUT,
+            "La contraseña debe tener al menos " + Administrator.CONTRASENA_MINIMA + " caracteres."),
+    CORREO_YA_REGISTRADO(CONFLICT, "Ya existe una administradora con ese correo."),
+    ADMINISTRADOR_NO_ENCONTRADO(NOT_FOUND, "Administradora no encontrada.");
+
+    private final ErrorCategory category;
+    private final String message;
+
+    CoreError(ErrorCategory category, String message) {
+        this.category = category;
+        this.message = message;
+    }
+
+    @Override
+    public ErrorCategory category() {
+        return category;
+    }
+
+    @Override
+    public String message() {
+        return message;
+    }
+}

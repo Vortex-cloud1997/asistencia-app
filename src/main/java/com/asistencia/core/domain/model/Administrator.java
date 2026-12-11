@@ -1,7 +1,7 @@
 package com.asistencia.core.domain.model;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.shared.domain.error.DomainException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -44,7 +44,7 @@ public class Administrator {
         boolean valida = nombre != null && !nombre.isBlank() && nombre.length() <= 120
                 && correoNormalizado.length() <= 254 && CORREO.matcher(correoNormalizado).matches();
         if (!valida) {
-            throw new AttendanceException(Reason.DATOS_NO_VALIDOS);
+            throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
         return new Administrator(null, companyId, nombre.strip(), correoNormalizado, null, Role.ADMIN, true, ahora);
     }
@@ -57,7 +57,7 @@ public class Administrator {
     public static void exigirContrasenaValida(String contrasena) {
         if (contrasena == null || contrasena.length() < CONTRASENA_MINIMA
                 || contrasena.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAXIMO_BYTES) {
-            throw new AttendanceException(Reason.CONTRASENA_NO_VALIDA);
+            throw new DomainException(CoreError.CONTRASENA_NO_VALIDA);
         }
     }
 

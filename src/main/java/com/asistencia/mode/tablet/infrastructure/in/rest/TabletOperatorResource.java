@@ -1,11 +1,11 @@
 package com.asistencia.mode.tablet.infrastructure.in.rest;
 
-import com.asistencia.core.infrastructure.in.rest.ApiError;
 import com.asistencia.core.infrastructure.in.rest.OperatorOnly;
 import com.asistencia.core.infrastructure.in.rest.OperatorResource;
-import com.asistencia.mode.tablet.application.port.in.ManageDevicesUseCase;
 import com.asistencia.mode.tablet.application.port.in.ManageDevicesUseCase.DeviceSummary;
 import com.asistencia.mode.tablet.application.port.in.ManageDevicesUseCase.RegisteredDevice;
+import com.asistencia.mode.tablet.application.port.in.ManageDevicesUseCase;
+import com.asistencia.shared.infrastructure.rest.ApiError;
 import io.quarkus.logging.Log;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;

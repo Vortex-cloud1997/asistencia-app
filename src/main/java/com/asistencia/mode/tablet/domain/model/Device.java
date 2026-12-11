@@ -1,7 +1,8 @@
 package com.asistencia.mode.tablet.domain.model;
 
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.mode.tablet.domain.error.TabletError;
+import com.asistencia.shared.domain.error.DomainException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -31,7 +32,7 @@ public class Device {
     /** Tablet recién registrada: activa y sin latidos. */
     public static Device nuevo(Long companyId, String nombre, String huellaLlave) {
         if (nombre == null || nombre.isBlank() || nombre.length() > 80) {
-            throw new AttendanceException(Reason.DATOS_NO_VALIDOS);
+            throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
         return new Device(null, companyId, nombre.strip(), huellaLlave, null, null, true);
     }
@@ -39,7 +40,7 @@ public class Device {
     /** Una tablet desactivada se trata igual que una llave desconocida. */
     public void exigirActivo() {
         if (!activo) {
-            throw new AttendanceException(Reason.EQUIPO_NO_AUTORIZADO);
+            throw new DomainException(TabletError.EQUIPO_NO_AUTORIZADO);
         }
     }
 

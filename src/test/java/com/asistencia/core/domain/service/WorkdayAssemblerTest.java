@@ -1,7 +1,7 @@
 package com.asistencia.core.domain.service;
 
-import com.asistencia.core.domain.model.Workday;
 import com.asistencia.core.domain.model.PunchTime;
+import com.asistencia.core.domain.model.Workday;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

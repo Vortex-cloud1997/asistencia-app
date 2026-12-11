@@ -2,9 +2,9 @@ package com.asistencia.core.application.service;
 
 import com.asistencia.core.application.port.in.CompanyBrandingUseCase;
 import com.asistencia.core.application.port.out.CompanyRepository;
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Company;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
@@ -21,7 +21,7 @@ public class CompanyBrandingService implements CompanyBrandingUseCase {
         return companies.byCode(code)
                 .filter(Company::active)
                 .map(CompanyBrandingService::toBranding)
-                .orElseThrow(() -> new AttendanceException(Reason.EMPRESA_NO_ENCONTRADA));
+                .orElseThrow(() -> new DomainException(CoreError.EMPRESA_NO_ENCONTRADA));
     }
 
     static CompanyBranding toBranding(Company company) {

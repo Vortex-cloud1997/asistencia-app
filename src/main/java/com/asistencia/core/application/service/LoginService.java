@@ -7,12 +7,12 @@ import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
 import com.asistencia.core.application.port.out.LoginFailureRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Company;
 import com.asistencia.core.domain.model.Employee;
-import com.asistencia.core.domain.model.EmployeeSession;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
+import com.asistencia.core.domain.model.EmployeeSession;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
@@ -44,13 +44,13 @@ public class LoginService implements LoginUseCase {
     }
 
     @Override
-    @Transactional(dontRollbackOn = AttendanceException.class)   // el intento fallido debe quedar registrado
+    @Transactional(dontRollbackOn = DomainException.class)   // el intento fallido debe quedar registrado
     public StartedSession iniciar(String empresa, String codigo, String pin, String ip) {
         Instant ahora = reloj.instant();
         Instant desde = ahora.minus(reglas.ventanaIntentos());
         if (fallos.countForAccountSince(empresa, codigo, desde) >= reglas.maxFallosCuenta()
                 || fallos.countForIpSince(ip, desde) >= reglas.maxFallosIp()) {
-            throw new AttendanceException(Reason.DEMASIADOS_INTENTOS);
+            throw new DomainException(CoreError.DEMASIADOS_INTENTOS);
         }
 
         // Mismo error en todos los casos para no revelar qué empresas o códigos existen.
@@ -61,7 +61,7 @@ public class LoginService implements LoginUseCase {
                 .filter(empleado -> secretos.pinCoincide(pin, empleado.pinHash()));
         if (valido.isEmpty()) {
             fallos.record(empresa, codigo, ip, ahora);
-            throw new AttendanceException(Reason.CREDENCIALES_INVALIDAS);
+            throw new DomainException(CoreError.CREDENCIALES_INVALIDAS);
         }
         Employee empleado = valido.get();
 

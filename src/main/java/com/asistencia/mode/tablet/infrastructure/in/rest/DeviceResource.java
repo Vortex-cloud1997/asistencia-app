@@ -1,11 +1,11 @@
 package com.asistencia.mode.tablet.infrastructure.in.rest;
 
-import com.asistencia.core.infrastructure.in.rest.ApiError;
-import com.asistencia.core.infrastructure.in.rest.ClientIp;
 import com.asistencia.mode.tablet.application.port.in.RecordHeartbeatUseCase;
-import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase;
-import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase.PunchResult;
 import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase.PunchRequest;
+import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase.PunchResult;
+import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase;
+import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;

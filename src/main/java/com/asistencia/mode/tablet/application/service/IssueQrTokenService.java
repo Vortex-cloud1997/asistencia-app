@@ -2,19 +2,19 @@ package com.asistencia.mode.tablet.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
 import com.asistencia.core.application.SessionRules;
-import com.asistencia.mode.tablet.application.port.in.IssueQrTokenUseCase;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
-import com.asistencia.mode.tablet.application.port.out.DeviceRepository;
-import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.application.port.out.QrTokenRepository;
-import com.asistencia.core.domain.exception.AttendanceException;
-import com.asistencia.core.domain.exception.AttendanceException.Reason;
+import com.asistencia.core.application.port.out.SecretProtector;
+import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession;
+import com.asistencia.core.domain.model.QrToken;
+import com.asistencia.mode.tablet.application.port.in.IssueQrTokenUseCase;
+import com.asistencia.mode.tablet.application.port.out.DeviceRepository;
 import com.asistencia.mode.tablet.domain.model.Device;
 import com.asistencia.mode.tablet.domain.model.NetworkPolicy;
-import com.asistencia.core.domain.model.QrToken;
+import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
@@ -53,15 +53,15 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
         Instant ahora = reloj.instant();
 
         if (tokenSesion == null || tokenSesion.isBlank()) {
-            throw new AttendanceException(Reason.SESION_INVALIDA);
+            throw new DomainException(CoreError.SESION_INVALIDA);
         }
         EmployeeSession sesion = sesiones.byTokenHash(secretos.huellaDeLlave(tokenSesion))
-                .orElseThrow(() -> new AttendanceException(Reason.SESION_INVALIDA));
+                .orElseThrow(() -> new DomainException(CoreError.SESION_INVALIDA));
         sesion.ensureUsable(ahora, reglasSesion.inactividad());
 
         // Sin bloqueo: se llama cada pocos segundos y no debe frenar las marcaciones.
         Employee empleado = empleados.porId(sesion.employeeId())
-                .orElseThrow(() -> new AttendanceException(Reason.EMPLEADO_INACTIVO));
+                .orElseThrow(() -> new DomainException(CoreError.EMPLEADO_INACTIVO));
         empleado.exigirActivo();
         empleado.exigirPinDefinitivo();
 

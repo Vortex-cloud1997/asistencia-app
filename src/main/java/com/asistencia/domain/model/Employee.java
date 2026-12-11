@@ -81,6 +81,10 @@ public record Employee(Long id, Long companyId, String codigo, String nombre, St
 
     /** "María Fernanda López" → "MF". */
     public String iniciales() {
+        return inicialesDe(nombre);
+    }
+
+    public static String inicialesDe(String nombre) {
         String[] partes = nombre.trim().split("\\s+");
         StringBuilder iniciales = new StringBuilder();
         for (int i = 0; i < partes.length && iniciales.length() < 2; i++) {

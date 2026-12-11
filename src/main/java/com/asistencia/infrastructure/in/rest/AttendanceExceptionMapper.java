@@ -50,6 +50,7 @@ public class AttendanceExceptionMapper implements ExceptionMapper<AttendanceExce
             case PIN_YA_DEFINIDO -> { estado = 409; mensaje = "Tu PIN ya está definido."; }
             case CODIGO_YA_REGISTRADO -> { estado = 409; mensaje = "Ya existe un empleado con ese código en la empresa."; }
             case EMPLEADO_NO_ENCONTRADO -> { estado = 404; mensaje = "Empleado no encontrado."; }
+            case FOTO_NO_ENCONTRADA -> { estado = 404; mensaje = "Foto no encontrada."; }
             default -> { estado = 400; mensaje = "Solicitud no válida."; }
         }
         return Response.status(estado)

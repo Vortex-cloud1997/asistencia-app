@@ -34,7 +34,8 @@ public class AttendanceException extends RuntimeException {
         PIN_NO_VALIDO,
         PIN_YA_DEFINIDO,
         CODIGO_YA_REGISTRADO,
-        EMPLEADO_NO_ENCONTRADO
+        EMPLEADO_NO_ENCONTRADO,
+        FOTO_NO_ENCONTRADA
     }
 
     private final Reason motivo;

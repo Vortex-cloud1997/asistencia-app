@@ -15,5 +15,9 @@ public interface PunchRepository {
     /** Última marcación del empleado, de cualquier día. */
     Optional<LastPunch> ultimaDe(Long empleadoId);
 
+    /** Sin los bytes de las fotos: solo si existen. */
     List<DailyRecord> registrosEntre(Long companyId, Instant desde, Instant hasta);
+
+    /** La foto de una marcación, solo si pertenece a la empresa. */
+    Optional<byte[]> fotoDe(Long marcacionId, Long companyId);
 }

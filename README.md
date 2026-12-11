@@ -50,30 +50,16 @@ El servidor vive en la nube y no "ve" la empresa: aprende cuál es su IP públic
 
 ## Arquitectura
 
-Arquitectura **hexagonal** (puertos y adaptadores). El dominio no depende de ningún framework; las dependencias siempre apuntan hacia adentro.
+Arquitectura **hexagonal** (puertos y adaptadores), organizada en tres zonas. La guía completa, con las
+reglas de dependencias y dónde va cada cosa, está en [ARQUITECTURA.md](ARQUITECTURA.md); `ArchitectureTest`
+(ArchUnit) las verifica en cada build.
 
 ```
-        ENTRADA                                        SALIDA
-  ┌─────────────────────┐                   ┌──────────────────────────┐
-  │ REST (Quarkus)      │                   │ PostgreSQL (Panache/JPA) │
-  │ SessionResource     │                   │ bcrypt · SHA-256         │
-  │ QrTokenResource     │                   │ Configuración · Clock    │
-  │ DeviceResource      │                   └────────────▲─────────────┘
-  │ DailyReportResource │                                │ implementan
-  │ OperatorResource    │                                │
-  └─────────┬───────────┘                                │
-            │ llaman                                     │
-  ┌─────────▼────────────────────────────────────────────┴─────────┐
-  │ APLICACIÓN                                                     │
-  │  port/in  → casos de uso          port/out → repositorios      │
-  │  service  → sus implementaciones                               │
-  │  ┌──────────────────────────────────────────────────────────┐  │
-  │  │ DOMINIO (Java puro)                                      │  │
-  │  │ Employee · Device · QrToken · Punch · PunchType          │  │
-  │  │ LastPunch · Workday · WorkPeriod · NetworkPolicy         │  │
-  │  │ WorkdayAssembler · AttendanceException                   │  │
-  │  └──────────────────────────────────────────────────────────┘  │
-  └────────────────────────────────────────────────────────────────┘
+   mode.tablet ─┐                      shared: genérico (errores, cookies, bcrypt, SHA-256, IP del cliente)
+                ├──▶ core ──▶ shared   core:   empresas, empleados, sesiones, QR, marcaciones, panel, reporte
+   mode.desk  ──┘                      mode:   cada forma de marcar (tablet hoy; escritorio después)
+
+   En cada zona:  infrastructure ──▶ application ──▶ domain (Java puro)
 ```
 
 Decisiones de diseño:
@@ -470,29 +456,37 @@ src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el
 └── vendor/             qrcode-generator y qr-scanner (MIT), copiados sin CDN
 
 src/main/java/com/asistencia
-├── domain
-│   ├── exception/        AttendanceException
-│   ├── model/            Company, Employee, EmployeeSession, Device, QrToken, Punch, LastPunch,
-│   │                     PunchType, PunchTime, WorkPeriod, Workday, NetworkPolicy
-│   └── service/          WorkdayAssembler (reglas que no pertenecen a una sola entidad)
-├── application
-│   ├── AttendanceRules   vigencias, zona horaria, modo demo, intervalo mínimo, duración y pausa de jornada
-│   ├── port/in/          casos de uso (interfaces)
-│   ├── port/out/         repositorios y SecretProtector (interfaces)
-│   └── service/          implementación de los casos de uso
-└── infrastructure
-    ├── config/           AttendanceConfig, productores de AttendanceRules y Clock
-    ├── in/rest/          recursos REST, sesiones, operador, errores
-    └── out/
-        ├── persistence/  entidades JPA y repositorios Panache
-        └── security/     bcrypt y SHA-256
+├── shared                       genérico, sin nada de asistencia
+│   ├── domain/error/            DomainException, ErrorCode, ErrorCategory
+│   └── infrastructure
+│       ├── rest/                ApiError, DomainExceptionMapper, ClientIp, SecureCookies
+│       └── security/            Bcrypt, Fingerprints (SHA-256), RandomSecrets
+├── core                         lo que usan todos los modos
+│   ├── domain
+│   │   ├── error/               CoreError
+│   │   ├── model/               Company, Employee, EmployeeSession, QrToken, Punch, LastPunch,
+│   │   │                        PunchType, PunchTime, WorkPeriod, Workday, Administrator…
+│   │   └── service/             WorkdayAssembler
+│   ├── application
+│   │   ├── AttendanceRules      vigencias, zona horaria, intervalo mínimo, duración y pausa de jornada
+│   │   ├── port/in/  port/out/  casos de uso y repositorios (interfaces)
+│   │   └── service/             implementación de los casos de uso
+│   └── infrastructure
+│       ├── config/              AttendanceConfig, productores de las reglas y del Clock
+│       ├── in/rest/             recursos REST, sesiones, panel, operador
+│       └── out/                 persistence/ (JPA y Panache) · security/ (SecretProtectorAdapter)
+└── mode
+    └── tablet                   tablets, latido, validación de red
+        ├── domain/              Device, NetworkPolicy, TabletError
+        ├── application/         TabletRules, casos de uso de QR, latido, validar y equipos
+        └── infrastructure/      DeviceResource, QrTokenResource, TabletOperatorResource, DeviceEntity…
 ```
 
 ## Convenciones
 
 - **Ramas:** `main` protegida; todo cambio entra por rama y PR (`feat/…`, `fix/…`, `docs/…`).
 - **Commits:** [Conventional Commits](https://www.conventionalcommits.org/) en español: `feat:`, `fix:`, `docs:`, `chore:`.
-- **Idioma del código:** paquetes y clases (incluidos records, enums e interfaces) en inglés. Métodos, variables y nombres de pruebas en español, como el negocio. No se renombran el contrato público (rutas, cabeceras, campos JSON y códigos `motivo`, ni los valores `ENTRADA`/`SALIDA`), la configuración (`asistencia.*`) ni las tablas y columnas. También en español: textos para el usuario, comentarios, documentación y commits. Excepción: lo nuevo de la API del operador (`/api/operator`, `X-Operator-Key`) ya nació en inglés.
+- **Idioma del código:** paquetes y clases (incluidos records, enums e interfaces) en inglés. Métodos, variables y nombres de pruebas en español, como el negocio; en `shared` todo va en inglés porque es genérico. No se renombran el contrato público (rutas, cabeceras, campos JSON y códigos `motivo`, ni los valores `ENTRADA`/`SALIDA`), la configuración (`asistencia.*`) ni las tablas y columnas. También en español: textos para el usuario, comentarios, documentación y commits. Excepción: lo nuevo de la API del operador (`/api/operator`, `X-Operator-Key`) ya nació en inglés.
 - **Frontend:** rutas relativas siempre (`api/qr/token`, no `/api/qr/token`), para funcionar con o sin prefijo.
 
 ## Hoja de ruta

@@ -1,5 +1,5 @@
-import { api } from './api.js';
-import { fechaLarga, relojEn } from './tiempo.js';
+import { api } from './shared/api.js';
+import { fechaLarga, relojEn } from './shared/tiempo.js';
 import { iniciarPwa, revisarActualizacion } from './pwa.js';
 
 const EMPRESA = 'asistencia.empresa';                    // última empresa usada; no concede acceso

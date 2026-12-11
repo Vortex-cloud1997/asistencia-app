@@ -1,5 +1,5 @@
-import { api } from './api.js';
-import { hora, hoyIso, minutosDelDia } from './tiempo.js';
+import { api } from './shared/api.js';
+import { hora, hoyIso, minutosDelDia } from './shared/tiempo.js';
 
 // TODO: horario desde el backend
 const HORA_ENTRADA = 8 * 60;   // 08:00, en minutos

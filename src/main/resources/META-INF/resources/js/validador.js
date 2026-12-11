@@ -1,6 +1,6 @@
 import QrScanner from '../vendor/qr-scanner.min.js';
-import { api } from './api.js';
-import { fechaLarga, hora, horaConSegundos, relojEn } from './tiempo.js';
+import { api } from './shared/api.js';
+import { fechaLarga, hora, horaConSegundos, relojEn } from './shared/tiempo.js';
 
 const LLAVE = 'asistencia.llaveEquipo';
 const CAMARA = 'asistencia.camara';

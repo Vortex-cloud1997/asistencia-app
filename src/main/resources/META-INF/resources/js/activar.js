@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api } from './shared/api.js';
 
 const MINIMO = 10;
 const $ = (id) => document.getElementById(id);

@@ -33,7 +33,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
                 + "en Swagger se envía sola después de hacer login.")
 public class SessionResource {
 
-    static final String ESQUEMA = "sesionEmpleado";
+    public static final String ESQUEMA = "sesionEmpleado";
 
     private final LoginUseCase iniciarSesion;
     private final LogoutUseCase cerrarSesion;

@@ -6,11 +6,7 @@ import com.asistencia.application.port.in.CreateCompanyUseCase.NewCompany;
 import com.asistencia.application.port.in.ManageAdministratorsUseCase;
 import com.asistencia.application.port.in.ManageAdministratorsUseCase.CreatedAdministrator;
 import com.asistencia.application.port.in.ManageAdministratorsUseCase.IssuedLink;
-import com.asistencia.application.port.in.ManageDevicesUseCase;
-import com.asistencia.application.port.in.ManageDevicesUseCase.DeviceSummary;
-import com.asistencia.application.port.in.ManageDevicesUseCase.RegisteredDevice;
 import io.quarkus.logging.Log;
-import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -25,10 +21,8 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
 import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
-import java.util.List;
-
 /**
- * Altas que hoy no tienen panel: empresas y tablets. La llave del operador no da acceso a empleados
+ * Altas que hoy no tienen panel: empresas y administradoras (las tablets están en {@link TabletOperatorResource}). La llave del operador no da acceso a empleados
  * ni marcaciones. Cada acción queda en el log (nunca la llave).
  */
 @Path("/api/operator")
@@ -42,20 +36,14 @@ import java.util.List;
         content = @Content(schema = @Schema(implementation = ApiError.class)))
 public class OperatorResource {
 
-    static final String SCHEME = "operatorKey";
+    public static final String SCHEME = "operatorKey";
 
     private final CreateCompanyUseCase createCompany;
-    private final ManageDevicesUseCase devices;
     private final ManageAdministratorsUseCase administrators;
 
-    public OperatorResource(CreateCompanyUseCase createCompany, ManageDevicesUseCase devices,
-                            ManageAdministratorsUseCase administrators) {
+    public OperatorResource(CreateCompanyUseCase createCompany, ManageAdministratorsUseCase administrators) {
         this.createCompany = createCompany;
-        this.devices = devices;
         this.administrators = administrators;
-    }
-
-    public record NameRequest(@Schema(example = "Tablet entrada principal") String name) {
     }
 
     public record NewAdministratorRequest(@Schema(example = "Ana Contadora") String name,
@@ -74,27 +62,6 @@ public class OperatorResource {
         CreatedCompany created = createCompany.create(request == null ? new NewCompany(null, null, null) : request);
         Log.infof("Operador: empresa '%s' creada", created.code());
         return Response.status(Response.Status.CREATED).entity(created).build();
-    }
-
-    @POST
-    @Path("/companies/{code}/devices")
-    @Operation(summary = "Registrar tablet",
-            description = "Genera una llave aleatoria. Se muestra solo en esta respuesta: guárdala y configúrala en la tablet.")
-    @APIResponse(responseCode = "201", description = "Tablet registrada",
-            content = @Content(schema = @Schema(implementation = RegisteredDevice.class)))
-    @APIResponse(responseCode = "404", description = "Empresa no encontrada")
-    public Response registerDevice(@PathParam("code") String code, NameRequest request) {
-        RegisteredDevice registered = devices.register(code, request == null ? null : request.name());
-        Log.infof("Operador: tablet '%s' registrada en %s (id %d)", registered.name(), code, registered.id());
-        return Response.status(Response.Status.CREATED).entity(registered).build();
-    }
-
-    @GET
-    @Path("/companies/{code}/devices")
-    @Operation(summary = "Tablets de una empresa", description = "Activas e inactivas, con su último latido. Nunca la llave.")
-    @APIResponse(responseCode = "404", description = "Empresa no encontrada")
-    public List<DeviceSummary> listDevices(@PathParam("code") String code) {
-        return devices.list(code);
     }
 
     @POST
@@ -135,18 +102,6 @@ public class OperatorResource {
     public Response deactivateAdministrator(@PathParam("id") Long id) {
         administrators.desactivar(id);
         Log.infof("Operador: administradora %d desactivada", id);
-        return Response.noContent().build();
-    }
-
-    @POST
-    @Path("/devices/{id}/deactivate")
-    @Operation(summary = "Desactivar tablet",
-            description = "Su llave deja de servir al instante; sus marcaciones se conservan.")
-    @APIResponse(responseCode = "204", description = "Tablet desactivada")
-    @APIResponse(responseCode = "404", description = "Equipo no encontrado")
-    public Response deactivateDevice(@PathParam("id") Long id) {
-        devices.deactivate(id);
-        Log.infof("Operador: tablet %d desactivada", id);
         return Response.noContent().build();
     }
 }

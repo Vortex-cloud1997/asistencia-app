@@ -1,6 +1,7 @@
 package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.infrastructure.config.AttendanceConfig;
+import com.asistencia.shared.infrastructure.rest.SecureCookies;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.core.NewCookie;
 
@@ -20,21 +21,10 @@ public class SessionCookie {
 
     /** Misma vida que la inactividad permitida, para que la cookie no cierre antes una sesión activa. */
     public NewCookie crear(String valor) {
-        return construir(valor, segundosDeVida);
+        return SecureCookies.create(NOMBRE, valor, segundosDeVida, segura);
     }
 
     public NewCookie borrar() {
-        return construir("", 0);
-    }
-
-    private NewCookie construir(String valor, int maxAge) {
-        return new NewCookie.Builder(NOMBRE)
-                .value(valor)
-                .path("/")
-                .httpOnly(true)                       // el JavaScript de la página no la puede leer
-                .secure(segura)                       // solo por HTTPS (salvo en dev)
-                .sameSite(NewCookie.SameSite.STRICT)  // mitiga CSRF
-                .maxAge(maxAge)
-                .build();
+        return SecureCookies.delete(NOMBRE, segura);
     }
 }

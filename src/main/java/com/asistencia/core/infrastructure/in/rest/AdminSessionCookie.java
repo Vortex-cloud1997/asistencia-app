@@ -2,6 +2,7 @@ package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.application.AdminRules;
 import com.asistencia.core.infrastructure.config.AttendanceConfig;
+import com.asistencia.shared.infrastructure.rest.SecureCookies;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.core.NewCookie;
 
@@ -20,21 +21,10 @@ public class AdminSessionCookie {
     }
 
     public NewCookie crear(String valor) {
-        return construir(valor, segundosDeVida);
+        return SecureCookies.create(NOMBRE, valor, segundosDeVida, segura);
     }
 
     public NewCookie borrar() {
-        return construir("", 0);
-    }
-
-    private NewCookie construir(String valor, int maxAge) {
-        return new NewCookie.Builder(NOMBRE)
-                .value(valor)
-                .path("/")
-                .httpOnly(true)
-                .secure(segura)
-                .sameSite(NewCookie.SameSite.STRICT)
-                .maxAge(maxAge)
-                .build();
+        return SecureCookies.delete(NOMBRE, segura);
     }
 }

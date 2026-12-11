@@ -186,7 +186,8 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/employees` | Administradora | Cookie `admin_session` | `201` empleado y PIN temporal (única vez) · `400` · `401` · `409` |
 | `POST /api/admin/employees/{id}/reset-pin` | Administradora | Cookie `admin_session` | `200` PIN temporal nuevo; cierra su sesión · `401` · `404` |
 | `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | Administradora | Cookie `admin_session` | `204` · `401` · `404` |
-| `GET /api/admin/daily-report?date=AAAA-MM-DD` | Administradora | Cookie `admin_session` | `200` marcaciones del día de **su** empresa · `401` |
+| `GET /api/admin/daily-report?date=AAAA-MM-DD` | Administradora | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay) · `401` |
+| `GET /api/admin/punches/{id}/photo` | Administradora | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `404` |
 
 Todos los errores tienen la misma forma:
 
@@ -219,6 +220,7 @@ Todos los errores tienen la misma forma:
 | `PIN_NO_VALIDO` | 400 | El PIN nuevo no tiene 4 dígitos, es igual al temporal o es obvio (`0000`, `1234`, `4321`…) |
 | `PIN_YA_DEFINIDO` | 409 | `POST /api/pin` sin PIN temporal (para cambiarlo, restablecer desde el panel) |
 | `CODIGO_YA_REGISTRADO` | 409 | Alta de un empleado con un código ya usado en la empresa |
+| `FOTO_NO_ENCONTRADA` | 404 | Marcación sin foto, inexistente o de otra empresa (mismo error a propósito) |
 | `EMPLEADO_NO_ENCONTRADO` | 404 | Panel: empleado inexistente o de otra empresa (mismo error a propósito) |
 | `EMPLEADO_INACTIVO` | 403 | El empleado fue desactivado: no puede pedir códigos ni marcar, aunque su sesión siga abierta |
 | `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo (`asistencia.intervalo-minimo-marcacion`) |
@@ -328,6 +330,8 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 `OperatorTest` cubre la llave del operador (sin llave, llave errónea), alta de empresa (repetida, código no válido) y el ciclo de una tablet: su llave nueva sirve para el latido hasta que se desactiva. `OperatorNotConfiguredTest` comprueba que sin huella configurada ninguna llave abre `/api/operator`.
 
+`PunchPhotoTest` comprueba que el reporte no trae los bytes de las fotos, que la administradora recibe la de su empresa sin caché y que otra empresa o alguien sin sesión no la ven.
+
 `EmployeesTest` cubre el módulo Empleados: alta con PIN temporal, QR bloqueado hasta definir el PIN propio (obvio o igual al temporal se rechaza), restablecer cierra la sesión del celular, baja y reactivación conservando el PIN, código único y validado, y aislamiento entre empresas.
 
 `AdministratorTest` cubre el panel: activación con enlace (de un solo uso, vencido, contraseña corta que no gasta el enlace), ingreso con el mismo error para todo fallo, correo único y normalizado, vencimiento a las 8 h, restablecer y desactivar cortan el acceso, y límite de intentos. En `CompanyIsolationTest`, la administradora de una empresa solo ve las marcaciones de la suya.
@@ -346,7 +350,7 @@ Lo que ya hace:
 - **Marcaciones en orden por empleado** (bloqueo de su fila) e **intervalo mínimo** entre marcaciones: evita dos ENTRADA seguidas y salidas accidentales.
 - **Empleado desactivado** no puede pedir códigos ni marcar, aunque su sesión siga abierta.
 - **Misma red en el mismo instante:** la IP del celular al pedir el QR debe ser la de la tablet al validar.
-- **Foto al marcar,** como evidencia y para disuadir.
+- **Foto al marcar,** como evidencia y para disuadir. En el panel solo la ve la administradora de esa empresa: el reporte no trae fotos, cada una se pide aparte (solo las visibles en pantalla) y nunca se guarda en la caché del navegador.
 - **PIN con bcrypt** (lento a propósito). **PIN temporal + cambio obligatorio:** el panel genera un PIN al azar (nunca obvio) al dar de alta o restablecer; el servidor no entrega QR hasta que el empleado define el suyo, así nadie más conoce el definitivo. **Llave de la tablet con SHA-256** (larga y aleatoria, se busca por su huella). Una tablet perdida se **desactiva** y su llave deja de servir al instante; sus marcaciones se conservan.
 - **Panel de la administradora:** correo y contraseña (bcrypt, mínimo 10 caracteres), sesión en el servidor con cookie propia `admin_session` (`HttpOnly`, `SameSite=Strict`, `Secure`) que vence a las 8 h sin uso, mismo límite de intentos y mismo error para todo fallo. La empresa sale de la sesión: no se puede pedir el reporte de otra.
 - **Enlaces de acceso de un solo uso** (48 h): solo se guarda su hash, el token va tras `#` (no viaja al servidor al abrir la página) y la página lo quita de la barra de direcciones. Cada enlace nuevo anula los anteriores; definir la contraseña cierra las sesiones abiertas. Nadie más que la administradora conoce su contraseña.

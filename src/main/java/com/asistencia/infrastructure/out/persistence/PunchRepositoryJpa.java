@@ -2,7 +2,9 @@ package com.asistencia.infrastructure.out.persistence;
 
 import com.asistencia.application.port.in.DailyReportUseCase.DailyRecord;
 import com.asistencia.application.port.out.PunchRepository;
+import com.asistencia.domain.model.Employee;
 import com.asistencia.domain.model.Punch;
+import com.asistencia.domain.model.PunchType;
 import com.asistencia.domain.model.LastPunch;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -43,13 +45,30 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
 
     @Override
     public List<DailyRecord> registrosEntre(Long companyId, Instant desde, Instant hasta) {
-        // join fetch: evita N+1
-        return find("from PunchEntity m join fetch m.empleado "
-                        + "where m.companyId = ?1 and m.fechaHora >= ?2 and m.fechaHora < ?3 order by m.fechaHora",
-                companyId, desde, hasta)
-                .list().stream()
-                .map(m -> new DailyRecord(m.id, m.empleadoId, m.empleado.nombre,
-                        EmployeeRepositoryJpa.aDominio(m.empleado).iniciales(), m.tipo, m.fechaHora))
+        // Proyección: nunca lee los bytes de las fotos (≈30 KB cada una), solo si existen
+        return getEntityManager().createQuery(
+                        "select m.id, m.empleadoId, e.nombre, m.tipo, m.fechaHora, "
+                                + "case when m.foto is null then false else true end "
+                                + "from PunchEntity m join m.empleado e "
+                                + "where m.companyId = :companyId and m.fechaHora >= :desde and m.fechaHora < :hasta "
+                                + "order by m.fechaHora", Object[].class)
+                .setParameter("companyId", companyId)
+                .setParameter("desde", desde)
+                .setParameter("hasta", hasta)
+                .getResultStream()
+                .map(f -> new DailyRecord((Long) f[0], (Long) f[1], (String) f[2], Employee.inicialesDe((String) f[2]),
+                        (PunchType) f[3], (Instant) f[4], (Boolean) f[5]))
                 .toList();
+    }
+
+    @Override
+    public Optional<byte[]> fotoDe(Long marcacionId, Long companyId) {
+        return getEntityManager().createQuery(
+                        "select m.foto from PunchEntity m where m.id = :id and m.companyId = :companyId", byte[].class)
+                .setParameter("id", marcacionId)
+                .setParameter("companyId", companyId)
+                .getResultStream()
+                .filter(foto -> foto != null)
+                .findFirst();
     }
 }

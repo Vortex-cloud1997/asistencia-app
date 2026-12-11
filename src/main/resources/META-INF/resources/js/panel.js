@@ -30,6 +30,7 @@ async function iniciar() {
 function prepararIngreso(mensaje = null) {
   clearInterval(refresco);
   resumenActual = [];
+  olvidarFotos();
   $('filas').replaceChildren();
   $('error-ingreso').textContent = mensaje ?? '';
   $('error-ingreso').hidden = !mensaje;
@@ -209,16 +210,68 @@ function resumir(registros) {
   const porPersona = new Map();
   for (const r of registros) {   // ya vienen ordenadas por hora
     const fila = porPersona.get(r.empleadoId)
-      ?? { empleadoId: r.empleadoId, nombre: r.nombre, iniciales: r.iniciales, entrada: null, salida: null };
+      ?? { empleadoId: r.empleadoId, nombre: r.nombre, iniciales: r.iniciales, entrada: null, salida: null,
+        fotoEntrada: null, fotoSalida: null };
     if (r.tipo === 'ENTRADA' && !fila.entrada) {
       fila.entrada = r.fechaHora;
+      fila.fotoEntrada = r.conFoto ? r.marcacionId : null;
     }
     if (r.tipo === 'SALIDA') {
       fila.salida = r.fechaHora;
+      fila.fotoSalida = r.conFoto ? r.marcacionId : null;
     }
     porPersona.set(r.empleadoId, fila);
   }
   return [...porPersona.values()].map((fila) => ({ ...fila, atraso: minutosDeAtraso(fila.entrada) }));
+}
+
+// ---------- Fotos: se piden una por una y solo las visibles (loading="lazy") ----------
+// Las ya descargadas se reutilizan en cada refresco; viven en memoria y se borran al salir.
+const miniaturas = new Map();
+
+function foto(marcacionId) {
+  return `api/admin/punches/${marcacionId}/photo`;
+}
+
+function miniatura(marcacionId, nombre, alPulsar) {
+  let boton = miniaturas.get(marcacionId);
+  if (!boton) {
+    boton = crear('button', 'miniatura');
+    boton.type = 'button';
+    boton.title = 'Ver fotos';
+    const img = crear('img');
+    img.src = foto(marcacionId);
+    img.loading = 'lazy';
+    img.alt = `Foto de ${nombre}`;
+    boton.append(img);
+    miniaturas.set(marcacionId, boton);
+  }
+  boton.onclick = alPulsar;
+  return boton;
+}
+
+function verFotos(nombre, fotoEntrada, fotoSalida) {
+  $('titulo-fotos').textContent = nombre;
+  const marco = (etiqueta, id) => {
+    const figura = crear('figure', 'foto-marcacion');
+    if (id) {
+      const img = crear('img');
+      img.src = foto(id);
+      img.alt = `${etiqueta} de ${nombre}`;
+      figura.append(img);
+    } else {
+      figura.append(crear('div', 'foto-marcacion__vacia', 'Sin foto'));
+    }
+    figura.append(crear('figcaption', null, etiqueta));
+    return figura;
+  };
+  $('fotos').replaceChildren(marco('Entrada', fotoEntrada), marco('Salida', fotoSalida));
+  $('dialogo-fotos').showModal();
+}
+
+function olvidarFotos() {
+  miniaturas.clear();
+  $('fotos').replaceChildren();
 }
 
 function minutosDeAtraso(entrada) {
@@ -242,11 +295,14 @@ function pintar(filas) {
   $('k-salieron').textContent = filas.filter((f) => f.salida).length;
 }
 
-function fila({ nombre, iniciales, entrada, salida, atraso }) {
+function fila({ nombre, iniciales, entrada, salida, atraso, fotoEntrada, fotoSalida }) {
   const tr = document.createElement('tr');
   const persona = celda();
   persona.firstChild.className = 'persona';
-  persona.firstChild.append(crear('span', 'avatar', iniciales), crear('span', null, nombre));
+  const retrato = fotoEntrada ?? fotoSalida;
+  persona.firstChild.append(
+    retrato ? miniatura(retrato, nombre, () => verFotos(nombre, fotoEntrada, fotoSalida)) : crear('span', 'avatar', iniciales),
+    crear('span', null, nombre));
 
   const estado = celda();
   if (atraso === null) {
@@ -300,6 +356,7 @@ $('form-ingreso').addEventListener('submit', ingresar);
 $('salir').addEventListener('click', salir);
 $('form-empleado').addEventListener('submit', darDeAlta);
 $('cerrar-pin').addEventListener('click', ocultarPin);
+$('cerrar-fotos').addEventListener('click', () => $('dialogo-fotos').close());
 for (const pestana of document.querySelectorAll('.pestana')) {
   pestana.addEventListener('click', () => mostrarSeccion(pestana.dataset.seccion));
 }

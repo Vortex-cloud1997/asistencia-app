@@ -13,6 +13,7 @@ import com.asistencia.core.domain.model.LastPunch;
 import com.asistencia.core.domain.model.Punch;
 import com.asistencia.core.domain.model.PunchType;
 import com.asistencia.core.domain.model.QrToken;
+import com.asistencia.mode.tablet.application.TabletRules;
 import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase;
 import com.asistencia.mode.tablet.application.port.out.DeviceRepository;
 import com.asistencia.mode.tablet.domain.error.TabletError;
@@ -35,13 +36,14 @@ public class RecordPunchService implements RecordPunchUseCase {
     private final PunchRepository marcaciones;
     private final SecretProtector secretos;
     private final AttendanceRules reglas;
+    private final TabletRules reglasTablet;
     private final EmployeeSessionRepository sesiones;
     private final SessionRules reglasSesion;
     private final Clock reloj;
 
     public RecordPunchService(QrTokenRepository tokens, DeviceRepository equipos,
                                     EmployeeRepository empleados, PunchRepository marcaciones,
-                                    SecretProtector secretos, AttendanceRules reglas,
+                                    SecretProtector secretos, AttendanceRules reglas, TabletRules reglasTablet,
                                     EmployeeSessionRepository sesiones, SessionRules reglasSesion, Clock reloj) {
         this.tokens = tokens;
         this.equipos = equipos;
@@ -49,6 +51,7 @@ public class RecordPunchService implements RecordPunchUseCase {
         this.marcaciones = marcaciones;
         this.secretos = secretos;
         this.reglas = reglas;
+        this.reglasTablet = reglasTablet;
         this.sesiones = sesiones;
         this.reglasSesion = reglasSesion;
         this.reloj = reloj;
@@ -68,7 +71,7 @@ public class RecordPunchService implements RecordPunchUseCase {
         token.exigirEmpresa(equipo.companyId());
         token.usar(ahora);
 
-        if (reglas.validarRed() && !NetworkPolicy.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
+        if (reglasTablet.validarRed() && !NetworkPolicy.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
             throw new DomainException(TabletError.FUERA_DE_RED);
         }
 

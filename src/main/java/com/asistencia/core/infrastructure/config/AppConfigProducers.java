@@ -15,10 +15,9 @@ public class AppConfigProducers {
     @Produces
     @Singleton
     AttendanceRules reglas(AttendanceConfig config) {
-        return new AttendanceRules(config.vigenciaToken(), config.ventanaLatido(),
-                ZoneId.of(config.zonaHoraria()), config.validarRed(),
+        return new AttendanceRules(config.vigenciaToken(), ZoneId.of(config.zonaHoraria()),
                 config.intervaloMinimoMarcacion(), config.duracionMaximaJornada(), config.pausaMaximaJornada(),
-                config.renovacionQr(), config.renovacionFueraDeRed());
+                config.renovacionQr());
     }
 
     @Produces

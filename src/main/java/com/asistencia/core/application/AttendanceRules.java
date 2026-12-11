@@ -8,15 +8,14 @@ import java.time.ZoneId;
 /**
  * Parámetros de negocio configurables.
  *
- * @param validarRed false desactiva la comparación de IPs (modo demo)
+ * Las reglas propias del modo tablet (red, latido) están en {@code TabletRules}.
+ *
  * @param intervaloMinimoMarcacion tiempo mínimo entre dos marcaciones del mismo empleado
- * @param renovacionQr cada cuánto el celular pide un QR nuevo (lo indica el servidor)
- * @param renovacionFueraDeRed cada cuánto revisa de nuevo cuando está fuera de la red
+ * @param renovacionQr cada cuánto se pide un QR nuevo (lo indica el servidor)
  */
-public record AttendanceRules(Duration vigenciaToken, Duration ventanaLatido,
-                               ZoneId zonaHoraria, boolean validarRed,
-                               Duration intervaloMinimoMarcacion, Duration duracionMaximaJornada,
-                               Duration pausaMaximaJornada, Duration renovacionQr, Duration renovacionFueraDeRed) {
+public record AttendanceRules(Duration vigenciaToken, ZoneId zonaHoraria,
+                              Duration intervaloMinimoMarcacion, Duration duracionMaximaJornada,
+                              Duration pausaMaximaJornada, Duration renovacionQr) {
 
     /** Margen mínimo entre la renovación y el vencimiento: cubre la lectura y la red. */
     private static final Duration MARGEN_QR = Duration.ofSeconds(5);

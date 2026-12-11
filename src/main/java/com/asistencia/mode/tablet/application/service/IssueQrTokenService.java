@@ -10,6 +10,7 @@ import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession;
 import com.asistencia.core.domain.model.QrToken;
+import com.asistencia.mode.tablet.application.TabletRules;
 import com.asistencia.mode.tablet.application.port.in.IssueQrTokenUseCase;
 import com.asistencia.mode.tablet.application.port.out.DeviceRepository;
 import com.asistencia.mode.tablet.domain.model.Device;
@@ -31,18 +32,20 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
     private final EmployeeSessionRepository sesiones;
     private final SecretProtector secretos;
     private final AttendanceRules reglas;
+    private final TabletRules reglasTablet;
     private final SessionRules reglasSesion;
     private final Clock reloj;
 
     public IssueQrTokenService(QrTokenRepository tokens, EmployeeRepository empleados, DeviceRepository equipos,
                                 EmployeeSessionRepository sesiones, SecretProtector secretos,
-                                AttendanceRules reglas, SessionRules reglasSesion, Clock reloj) {
+                                AttendanceRules reglas, TabletRules reglasTablet, SessionRules reglasSesion, Clock reloj) {
         this.tokens = tokens;
         this.empleados = empleados;
         this.equipos = equipos;
         this.sesiones = sesiones;
         this.secretos = secretos;
         this.reglas = reglas;
+        this.reglasTablet = reglasTablet;
         this.reglasSesion = reglasSesion;
         this.reloj = reloj;
     }
@@ -73,7 +76,7 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
         NetworkStatus estado = estadoDeRed(empleado.companyId(), ipOrigen, ahora);
 
         if (estado == NetworkStatus.FUERA_DE_RED) {
-            return new IssuedToken(null, null, estado, reglas.renovacionFueraDeRed().toSeconds());
+            return new IssuedToken(null, null, estado, reglasTablet.renovacionFueraDeRed().toSeconds());
         }
         QrToken token = QrToken.emitir(empleado.id(), empleado.companyId(), sesion.id(), ipOrigen, ahora, reglas.vigenciaToken());
         tokens.guardar(token);
@@ -82,10 +85,10 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
 
     /** Solo cuentan los equipos de la misma empresa. */
     private NetworkStatus estadoDeRed(Long companyId, String ipOrigen, Instant ahora) {
-        if (!reglas.validarRed()) {
+        if (!reglasTablet.validarRed()) {
             return NetworkStatus.EN_RED;   // modo demo
         }
-        List<Device> conLatido = equipos.conLatidoDesde(companyId, ahora.minus(reglas.ventanaLatido()));
+        List<Device> conLatido = equipos.conLatidoDesde(companyId, ahora.minus(reglasTablet.ventanaLatido()));
         if (conLatido.isEmpty()) {
             return NetworkStatus.SIN_REFERENCIA;
         }

@@ -2,8 +2,9 @@
  * Apoyo para probar presentadores con node:test, sin navegador.
  * vistaFalsa() registra cada llamada: { metodo, args }. Los métodos «al…» guardan el manejador
  * para dispararlo desde la prueba con vista.disparar('alGuardar', ...args).
+ * respuestas: lo que devuelve cada método, p. ej. { confirmar: true }.
  */
-export function vistaFalsa() {
+export function vistaFalsa(respuestas = {}) {
   const llamadas = [];
   const manejadores = {};
   return new Proxy({}, {
@@ -15,6 +16,7 @@ export function vistaFalsa() {
       return (...args) => {
         if (String(nombre).startsWith('al')) manejadores[nombre] = args[0];
         llamadas.push({ metodo: nombre, args });
+        return respuestas[nombre];
       };
     },
   });

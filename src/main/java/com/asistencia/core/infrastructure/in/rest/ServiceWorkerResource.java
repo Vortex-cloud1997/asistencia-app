@@ -1,6 +1,7 @@
 package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.infrastructure.config.AttendanceConfig;
+import com.asistencia.shared.infrastructure.security.Fingerprints;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -12,7 +13,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -55,7 +55,7 @@ public class ServiceWorkerResource {
 
     private static String generar() {
         String plantilla = leer("pwa/sw-plantilla.js");
-        MessageDigest sha = sha256();
+        MessageDigest sha = Fingerprints.newSha256();
         sha.update(plantilla.getBytes(StandardCharsets.UTF_8));
         for (String archivo : ARCHIVOS) {
             sha.update(bytes("META-INF/resources/" + archivo));   // falla al arrancar si falta uno
@@ -77,14 +77,6 @@ public class ServiceWorkerResource {
             return entrada.readAllBytes();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
-        }
-    }
-
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("La JVM siempre trae SHA-256", e);
         }
     }
 }

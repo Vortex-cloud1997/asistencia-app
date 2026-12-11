@@ -2,10 +2,9 @@ package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.infrastructure.config.AttendanceConfig;
+import com.asistencia.shared.infrastructure.security.Fingerprints;
 import jakarta.enterprise.context.ApplicationScoped;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Optional;
 
 /**
@@ -25,12 +24,7 @@ public class OperatorKeyVerifier {
 
     /** Sin huella configurada ninguna llave es válida: olvidarla nunca deja la puerta abierta. */
     public boolean isValid(String key) {
-        return key != null && expectedHash.map(expected -> sameHash(expected, secrets.huellaDeLlave(key))).orElse(false);
-    }
-
-    /** Comparación en tiempo constante: no revela cuántos caracteres coinciden. */
-    private static boolean sameHash(String expected, String received) {
-        return MessageDigest.isEqual(expected.toLowerCase().getBytes(StandardCharsets.US_ASCII),
-                received.getBytes(StandardCharsets.US_ASCII));
+        return key != null
+                && expectedHash.map(expected -> Fingerprints.sameHex(expected, secrets.huellaDeLlave(key))).orElse(false);
     }
 }

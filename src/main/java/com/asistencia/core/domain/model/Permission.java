@@ -1,0 +1,20 @@
+package com.asistencia.core.domain.model;
+
+/**
+ * Lo que una administradora puede hacer en el panel. Cada endpoint pide un permiso, no un rol:
+ * si cambia lo que puede un rol, solo cambia {@link Administrator.Role}.
+ */
+public enum Permission {
+    /** Ver la asistencia del día. */
+    REPORT_READ,
+    /** Ver las fotos de las marcaciones. */
+    PHOTO_READ,
+    /** Ver la lista de empleados. */
+    EMPLOYEE_READ,
+    /** Restablecer el PIN de un empleado (genera uno temporal y cierra su sesión). */
+    PIN_RESET,
+    /** Dar de alta, de baja y reactivar empleados. */
+    EMPLOYEE_WRITE,
+    /** Crear administradoras, cambiar su rol, darlas de baja y enviarles enlaces. */
+    ADMIN_MANAGE
+}

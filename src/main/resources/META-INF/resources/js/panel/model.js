@@ -22,7 +22,23 @@ export class PanelModel {
   restablecerPin(id) { return this.llamar(`api/admin/employees/${id}/reset-pin`); }
   darDeBaja(id) { return this.llamar(`api/admin/employees/${id}/deactivate`); }
   reactivar(id) { return this.llamar(`api/admin/employees/${id}/reactivate`); }
+
+  // Administradoras (solo rol ADMIN)
+  administradoras() { return this.llamar('api/admin/administrators', { metodo: 'GET' }); }
+  crearAdministradora({ nombre, correo, rol }) {
+    return this.llamar('api/admin/administrators', { cuerpo: { name: nombre, email: correo, role: rol } });
+  }
+  cambiarRol(id, rol) { return this.llamar(`api/admin/administrators/${id}/role`, { cuerpo: { role: rol } }); }
+  darDeBajaAdministradora(id) { return this.llamar(`api/admin/administrators/${id}/deactivate`); }
+  nuevoEnlace(id) { return this.llamar(`api/admin/administrators/${id}/access-link`); }
 }
+
+/** Lo que muestra el panel de cada rol. */
+export const ROLES = {
+  ADMIN: 'Administración',
+  SUPPORT: 'Soporte',
+  READER: 'Lectura',
+};
 
 /** Las fotos se piden una por una, como imágenes. */
 export const urlFoto = (marcacionId) => `api/admin/punches/${marcacionId}/photo`;

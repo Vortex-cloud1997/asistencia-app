@@ -52,7 +52,9 @@ test('csv: separador «;», comillas escapadas y horas locales', () => {
 // ---------- Presentador ----------
 let vista;
 const reloj = { cada: () => 1, parar: () => {} };
-const perfil = { name: 'Contadora', company: { name: 'Demo' } };
+const perfil = { name: 'Contadora', email: 'conta@demo.test', company: { name: 'Demo' },
+  permissions: ['ADMIN_MANAGE', 'EMPLOYEE_READ', 'EMPLOYEE_WRITE', 'PHOTO_READ', 'PIN_RESET', 'REPORT_READ'] };
+const lectura = { ...perfil, permissions: ['EMPLOYEE_READ', 'PHOTO_READ', 'REPORT_READ'] };
 
 function modelo(cambios = {}) {
   return {
@@ -65,6 +67,11 @@ function modelo(cambios = {}) {
     restablecerPin: async () => ({ temporaryPin: '9174' }),
     darDeBaja: async () => null,
     reactivar: async () => null,
+    administradoras: async () => [],
+    crearAdministradora: async () => ({ name: 'Luis', activationLink: 'https://x/activar.html#t' }),
+    cambiarRol: async () => null,
+    darDeBajaAdministradora: async () => null,
+    nuevoEnlace: async () => ({ link: 'https://x/activar.html#n' }),
     ...cambios,
   };
 }
@@ -110,4 +117,49 @@ test('restablecer PIN confirmado: muestra el PIN nuevo', async () => {
   vista = vistaFalsa({ confirmar: true });
   await new PanelPresenter(vista, modelo(), reloj).accionEmpleado('restablecer-pin', { id: 7, name: 'Ana' });
   assert.deepEqual(vista.ultima('mostrarPin').args, ['Nuevo PIN temporal de Ana', '9174']);
+});
+
+// ---------- Roles ----------
+test('ADMIN: ve el alta de empleados y la pestaña de administradoras', async () => {
+  await new PanelPresenter(vista, modelo(), reloj).iniciar();
+  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: true, administradoras: true });
+});
+
+test('lectura: sin alta de empleados, sin administradoras y sin botones en las filas', async () => {
+  const presentador = new PanelPresenter(vista, modelo({ perfil: async () => lectura }), reloj);
+  await presentador.iniciar();
+  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: false, administradoras: false });
+  await presentador.cargarEmpleados();
+  assert.deepEqual(vista.ultima('pintarEmpleados').args[1], { restablecerPin: false, bajaYReactivar: false });
+});
+
+test('crear administradora: muestra el enlace una vez y recarga la lista', async () => {
+  let listados = 0;
+  const presentador = new PanelPresenter(vista, modelo({ administradoras: async () => { listados++; return []; } }), reloj);
+  await presentador.crearAdministradora({ nombre: 'Luis', correo: 'l@demo.test', rol: 'SUPPORT' });
+  assert.deepEqual(vista.ultima('mostrarEnlace').args, ['Enlace de activación de Luis', 'https://x/activar.html#t']);
+  assert.ok(vista.ultima('reiniciarFormAdministradora'));
+  assert.equal(listados, 1);
+});
+
+test('cambiar rol sin confirmar: no llama a la API y devuelve el selector a su valor', async () => {
+  let cambios = 0;
+  let listados = 0;
+  const m = modelo({ cambiarRol: async () => { cambios++; }, administradoras: async () => { listados++; return []; } });
+  await new PanelPresenter(vista, m, reloj).accionAdministradora('rol', { id: 3, name: 'Luis' }, 'READER');
+  assert.equal(cambios, 0);
+  assert.equal(listados, 1);
+});
+
+test('cambiar rol rechazado por el servidor: recarga la fila y muestra el motivo', async () => {
+  vista = vistaFalsa({ confirmar: true });
+  const falla = async () => { throw errorApi(409, 'OPERACION_SOBRE_SI_MISMA', 'No puedes cambiar tu propio rol ni darte de baja.'); };
+  await new PanelPresenter(vista, modelo({ cambiarRol: falla }), reloj).accionAdministradora('rol', { id: 3, name: 'Yo' }, 'READER');
+  assert.equal(vista.ultima('mostrarErrorAdministradoras').args[0], 'No puedes cambiar tu propio rol ni darte de baja.');
+  assert.ok(vista.ultima('pintarAdministradoras'));
+});
+
+test('nuevo enlace: lo muestra una vez', async () => {
+  await new PanelPresenter(vista, modelo(), reloj).accionAdministradora('enlace', { id: 3, name: 'Luis' });
+  assert.deepEqual(vista.ultima('mostrarEnlace').args, ['Nuevo enlace de acceso de Luis', 'https://x/activar.html#n']);
 });

@@ -34,6 +34,11 @@ public class LoginFailureRepositoryJpa implements LoginFailureRepository, Panach
         return count("ip = ?1 and createdAt >= ?2", acotar(ip, 45), since);
     }
 
+    @Override
+    public void forgetAccountFailures(String companyCode, String employeeCode) {
+        delete("companyCode = ?1 and employeeCode = ?2", acotar(companyCode, 30), acotar(employeeCode, 254));
+    }
+
     /** Los valores vienen del cliente: nunca nulos ni más largos que la columna. */
     private static String acotar(String valor, int largo) {
         String texto = valor == null ? "" : valor.trim();

@@ -338,7 +338,7 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 `EmployeesTest` cubre el módulo Empleados: alta con PIN temporal, QR bloqueado hasta definir el PIN propio (obvio o igual al temporal se rechaza), restablecer cierra la sesión del celular, baja y reactivación conservando el PIN, código único y validado, y aislamiento entre empresas.
 
-`AdministratorTest` cubre el panel: activación con enlace (de un solo uso, vencido, contraseña corta que no gasta el enlace), ingreso con el mismo error para todo fallo, correo único y normalizado, vencimiento a las 8 h, restablecer y desactivar cortan el acceso, y límite de intentos. En `CompanyIsolationTest`, la administradora de una empresa solo ve las marcaciones de la suya.
+`AdministratorTest` cubre el panel: activación con enlace (de un solo uso, vencido, contraseña corta que no gasta el enlace), ingreso con el mismo error para todo fallo, correo único y normalizado, vencimiento a las 8 h, restablecer y desactivar cortan el acceso, límite de intentos, y que usar un enlace nuevo desbloquea la cuenta. En `CompanyIsolationTest`, la administradora de una empresa solo ve las marcaciones de la suya.
 
 `PunchAlternationTest` recorre el flujo completo (latido, QR, validación) adelantando el reloj: turno nocturno que cruza la medianoche, almuerzo con cuatro marcas y salida olvidada.
 
@@ -360,7 +360,7 @@ Lo que ya hace:
 - **Enlaces de acceso de un solo uso** (48 h): solo se guarda su hash, el token va tras `#` (no viaja al servidor al abrir la página) y la página lo quita de la barra de direcciones. Cada enlace nuevo anula los anteriores; definir la contraseña cierra las sesiones abiertas. Nadie más que la administradora conoce su contraseña.
 - **Llave del operador:** el servidor solo conoce su huella, compara en tiempo constante y, sin huella configurada, rechaza todo. No da acceso a empleados ni marcaciones. Cada alta queda en el log, nunca la llave.
 - **Sesión en el servidor:** la cookie solo lleva un valor aleatorio de 256 bits (`HttpOnly`, `SameSite=Strict`, `Secure` fuera de dev); en la base se guarda su hash SHA-256. Una sola sesión activa por empleado, vencimiento a los 15 días sin actividad y revocación inmediata. Los QR quedan atados a la sesión que los pidió.
-- **Límite de intentos de ingreso** por empresa + código y por IP.
+- **Límite de intentos de ingreso** por empresa + código y por IP. En el panel, usar un enlace de acceso (activación o restablecimiento) borra los fallos de esa cuenta, no los de la IP.
 - **Mismo error** para código inexistente, PIN errado o empleado inactivo.
 - **La IP se lee de la conexión**, nunca de un dato del cuerpo de la petición.
 - **Aislamiento entre empresas:** cada empleado, tablet, token y marcación pertenece a una empresa; la base impide relaciones entre empresas (llaves foráneas compuestas) y el reporte abierto se bloquea si hay más de una empresa activa.

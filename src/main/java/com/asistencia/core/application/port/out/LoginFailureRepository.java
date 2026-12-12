@@ -9,4 +9,7 @@ public interface LoginFailureRepository {
     long countForAccountSince(String companyCode, String employeeCode, Instant since);
 
     long countForIpSince(String ip, Instant since);
+
+    /** Borra los fallos de una cuenta (no los de la IP): quien la recuperó ya demostró ser su dueña. */
+    void forgetAccountFailures(String companyCode, String employeeCode);
 }

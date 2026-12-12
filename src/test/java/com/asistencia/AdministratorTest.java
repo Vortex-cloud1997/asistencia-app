@@ -137,7 +137,28 @@ class AdministratorTest {
         login("intentos@demo.test", CONTRASENA).then().statusCode(429).body("motivo", is("DEMASIADOS_INTENTOS"));
     }
 
+    @Test
+    void usarUnEnlaceNuevoDesbloqueaLaCuenta() {
+        String correo = "desbloqueo@demo.test";
+        int id = crear("demo", correo).then().statusCode(201).extract().path("id");
+        // IP propia: los fallos de esta prueba no cuentan para el límite por IP de las demás
+        IntStream.range(0, 5).forEach(i -> loginDesde("192.0.2.201", correo, "clave-equivocada").then().statusCode(401));
+        loginDesde("192.0.2.201", correo, CONTRASENA).then().statusCode(429).body("motivo", is("DEMASIADOS_INTENTOS"));
+
+        String enlace = given().header("X-Operator-Key", LLAVE_OPERADOR)
+                .post("/api/operator/administrators/" + id + "/access-link").then().statusCode(201).extract().path("link");
+        activar(tokenDe(enlace), CONTRASENA).then().statusCode(204);
+
+        loginDesde("192.0.2.201", correo, CONTRASENA).then().statusCode(200);
+    }
+
     // ---------- Ayudas ----------
+
+    private static io.restassured.response.Response loginDesde(String ip, String correo, String contrasena) {
+        return given().contentType(io.restassured.http.ContentType.JSON).header("X-Forwarded-For", ip)
+                .body(java.util.Map.of("email", correo, "password", contrasena))
+                .post("/api/admin/login");
+    }
 
     private static String sesionDe(int id, String correo) {
         String enlace = given().header("X-Operator-Key", LLAVE_OPERADOR)

@@ -72,6 +72,9 @@ public class AdminAccessService implements AdminAccessUseCase {
         administradoras.guardar(administradora);
         // Si alguien conocía la contraseña anterior, pierde el acceso
         sesiones.revocarActivas(administradora.id(), ahora, RevokeReason.PASSWORD_RESET);
+        // Quien usó el enlace ya demostró ser la dueña: su cuenta no sigue bloqueada por intentos anteriores.
+        // Los fallos de la IP se mantienen (protegen contra quien prueba muchos correos).
+        fallos.forgetAccountFailures(CUENTA_PANEL, administradora.correo());
     }
 
     @Override

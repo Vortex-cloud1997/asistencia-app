@@ -1,0 +1,9 @@
+{
+  "name": "asistencia-app-frontend",
+  "private": true,
+  "description": "Solo para las pruebas del frontend (node:test). El frontend no usa dependencias ni bundler.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"src/test/js/**/*.test.js\""
+  }
+}

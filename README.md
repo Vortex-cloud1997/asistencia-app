@@ -452,7 +452,7 @@ src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el
 ├── panel.html          panel de la administradora (ingreso, asistencia del día, empleados)
 ├── activar.html        definir la contraseña con el enlace de acceso
 ├── css/estilos.css     tokens y componentes (un solo color de acento)
-├── js/                 módulos ES: api.js, tiempo.js y uno por pantalla
+├── js/                 módulos ES con MVP: shared/ y una carpeta por pantalla (ver ARQUITECTURA.md §10)
 └── vendor/             qrcode-generator y qr-scanner (MIT), copiados sin CDN
 
 src/main/java/com/asistencia

@@ -25,15 +25,23 @@ import java.util.stream.Collectors;
 @Tag(name = "Diagnóstico")
 public class ServiceWorkerResource {
 
-    /** Lista explícita: solo la interfaz genérica del empleado. Nunca la API, el validador ni el supervisor. */
+    /**
+     * Lista explícita: solo la interfaz genérica del empleado. Nunca la API, el validador ni el supervisor.
+     * Debe incluir TODOS los módulos que importa js/empleado/main.js: si falta uno, la app falla sin conexión.
+     */
     static final List<String> ARCHIVOS = List.of(
             "index.html",
             "manifest.json",
             "css/estilos.css",
-            "js/empleado.js",
-            "js/pwa.js",
-            "js/api.js",
-            "js/tiempo.js",
+            "js/empleado/main.js",
+            "js/empleado/model.js",
+            "js/empleado/presenter.js",
+            "js/empleado/view.js",
+            "js/empleado/pwa.js",
+            "js/shared/almacen.js",
+            "js/shared/api.js",
+            "js/shared/dom.js",
+            "js/shared/tiempo.js",
             "vendor/qrcode.js",
             "img/icono.svg",
             "img/pwa/icon-192.png",

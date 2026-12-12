@@ -116,8 +116,48 @@ con dos ya basta si el código es idéntico).
 
 ## 9. Lista para cada PR
 
-- [ ] `./mvnw verify` pasa (incluye `ArchitectureTest`).
+- [ ] `./mvnw verify` pasa (incluye `ArchitectureTest`) y `npm test` pasa (frontend).
 - [ ] Lo nuevo está en la zona y la capa correctas (sección 4).
 - [ ] Sin reglas de negocio en recursos REST ni en repositorios.
 - [ ] Los errores nuevos están en el enum de su zona, con categoría y mensaje.
 - [ ] No se renombró nada del contrato público.
+
+## 10. Frontend: MVP sin framework
+
+Módulos ES nativos, sin bundler ni dependencias. Cada página separa tres papeles, como en un restaurante:
+
+- **Vista (`view.js`) = el mesero.** Solo el DOM: muestra lo que le dicen y avisa de los eventos
+  (`alIngresar`, `alSalir`…). No decide nada ni llama a la API.
+- **Modelo (`model.js`) = la despensa.** Estado, `localStorage` y llamadas a la API. No sabe que existe
+  una pantalla.
+- **Presentador (`presenter.js`) = el jefe de cocina.** Recibe los eventos, le pide al modelo y le dice
+  a la vista qué mostrar. Aquí viven las decisiones (y la máquina de estados del empleado).
+
+```
+ view.js ──eventos──▶ presenter.js ──pide──▶ model.js ──▶ API
+    ▲                      │
+    └──── «muestra esto» ──┘
+```
+
+`main.js` solo arma las piezas: `new Presenter(new View(), new Model()).iniciar()`.
+
+```
+js/
+ ├─ shared/      api.js, tiempo.js, dom.js (porId, crear, mostrarSolo, aviso), almacen.js (localStorage seguro)
+ ├─ activar/     main · model · view · presenter          ← la plantilla más simple
+ ├─ empleado/    main · model · view · presenter · pwa    ← index.html (la guarda el service worker)
+ ├─ validador/   main · model · view · presenter          ← validador.html
+ └─ panel/       main · model · view · presenter · reporte ← panel.html
+```
+
+Reglas:
+- **Solo las vistas tocan el DOM**, y el texto siempre con `textContent` (nunca `innerHTML`).
+- **Las reglas puras van en funciones sin DOM** (`panel/reporte.js`, `problemaDePin`,
+  `problemaDeContrasena`): se prueban directo.
+- **El presentador recibe sus dependencias** (vista, modelo, reloj, PWA): las pruebas pasan versiones falsas.
+- Rutas relativas siempre (`api/qr/token`, no `/api/qr/token`).
+- **Service worker:** `ServiceWorkerResource.ARCHIVOS` debe listar todos los módulos que importa
+  `js/empleado/main.js`. Lo verifica `service-worker.test.js`.
+
+Pruebas: `npm test` (node:test, Node 22, sin instalar nada) corre `src/test/js/**/*.test.js`.
+`apoyo.js` trae `vistaFalsa()`, que registra cada llamada del presentador a la vista.

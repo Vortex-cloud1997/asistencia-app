@@ -23,9 +23,18 @@ jobs:
           java-version: '21'
           cache: maven
 
-      # verify corre las pruebas cuando existan; hoy solo compila y empaqueta (target/quarkus-app)
+      # Pruebas del frontend (node:test, sin dependencias): presentadores, reglas del reporte y la
+      # lista de archivos del service worker. Corren en segundos y van antes que Maven.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Pruebas del frontend
+        run: npm test
+
+      # verify compila, corre las pruebas (incluida ArchitectureTest) y empaqueta (target/quarkus-app)
       # La versión de la app es el SHA corto: se muestra en la pantalla de ingreso para soporte
-      - name: Compilar y empaquetar
+      - name: Compilar, probar y empaquetar
         run: ./mvnw -B verify -Dquarkus.application.version=${GITHUB_SHA::7}
 
       - uses: docker/login-action@v4

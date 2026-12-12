@@ -60,7 +60,8 @@ class CompanyIdentityTest {
     @Test
     void lasPaginasSeRevalidan() {
         given().get("/index.html").then().statusCode(200).header("Cache-Control", is("no-cache"));
-        given().get("/js/empleado.js").then().statusCode(200).header("Cache-Control", is("no-cache"));
+        given().get("/js/empleado/main.js").then().statusCode(200).header("Cache-Control", is("no-cache"));
+        given().get("/js/shared/api.js").then().statusCode(200).header("Cache-Control", is("no-cache"));
     }
 
     @Test

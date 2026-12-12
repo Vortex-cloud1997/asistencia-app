@@ -7,6 +7,7 @@ Servicio de registro de **entrada y salida** de empleados. El celular del emplea
 ## Contenido
 
 - [Cómo funciona](#cómo-funciona)
+- [Pantallas y URLs](#pantallas-y-urls)
 - [Arquitectura](#arquitectura)
 - [Tecnologías](#tecnologías)
 - [Arranque rápido](#arranque-rápido)
@@ -47,6 +48,37 @@ El servidor vive en la nube y no "ve" la empresa: aprende cuál es su IP públic
 |---|---|---|
 | Al pedir el QR | IP del último latido (menos de 3 min) | Avisar al empleado: verde o naranja |
 | Al validar | IP de la tablet en ese mismo instante | Decisión final de seguridad |
+
+## Pantallas y URLs
+
+Todas las páginas cuelgan de la misma base (en el lab, `https://<host>/asistencia/`). Cada empresa marca de **una** de dos formas, que elige su ADMIN en el panel (pestaña **Configuración**):
+
+| Modo | Cómo se marca | Valida |
+|---|---|---|
+| **Tablet** (`TABLET`, el de siempre) | El celular del empleado muestra su QR y una tablet en la entrada lo lee | Que el celular y la tablet estén en la red de la empresa |
+| **Escritorio** (`DESK`) | La PC de cada empleado muestra el QR y su celular lo escanea | La ubicación del celular (zona elegida en el mapa) |
+
+| Página | URL | Quién la abre | Modo | Estado |
+|---|---|---|---|---|
+| App del empleado | `/asistencia/?empresa=CODIGO` | Empleado, en su celular (se instala como MarcaQR) | Los dos: en tablet muestra su QR; en escritorio, el botón «Marcar» | ✅ (botón «Marcar»: en construcción) |
+| Validador | `/asistencia/validador.html` | La tablet de la entrada (se configura una vez con su llave) | Tablet | ✅ |
+| Escritorio | `/asistencia/escritorio.html?empresa=CODIGO` | Empleado, en su PC | Escritorio | 🔜 En construcción |
+| Panel | `/asistencia/panel.html` | Administradoras de la empresa | Los dos | ✅ |
+| Activar cuenta | `/asistencia/activar.html#token` | Administradora nueva (llega con su enlace) | Los dos | ✅ |
+
+`CODIGO` es el código público de la empresa (por ejemplo `vmdental`). Mientras el modo escritorio esté en construcción, una empresa en `DESK` sigue marcando igual que en tablet.
+
+### Poner en marcha una empresa
+
+1. **Operador** (con la llave, ver [Soporte](#soporte)): crea la empresa y su primera administradora; le entrega el enlace de activación.
+2. **ADMIN**, en `panel.html`:
+   - **Configuración**: elige tablet o escritorio. En escritorio, marca la oficina en el mapa y el radio permitido (100 m o más dentro de edificios).
+   - **Empleados**: los da de alta; cada uno recibe un PIN temporal.
+   - **Administradoras**: crea al resto del equipo (lectura, soporte u otra ADMIN).
+3. **Según el modo:**
+   - **Tablet:** el operador registra la tablet y se configura `validador.html` con su llave.
+   - **Escritorio:** cada empleado abre `escritorio.html?empresa=CODIGO` en su PC.
+4. **Empleados:** abren `/asistencia/?empresa=CODIGO` en el celular, instalan MarcaQR, ingresan con su código y PIN temporal, y definen su PIN.
 
 ## Arquitectura
 
@@ -531,6 +563,10 @@ src/main/java/com/asistencia
 - [x] Migraciones con Flyway
 - [x] Concurrencia e integridad de marcaciones (bloqueos, intervalo mínimo, empleado activo)
 - [x] Panel protegido: administradoras con enlace de activación, sesión y reporte de su empresa
+- [x] Arquitectura en zonas (`shared` / `core` / `mode`) verificada con ArchUnit; frontend con MVP y pruebas con node:test
+- [x] Roles del panel (lectura, soporte, administración) y gestión de administradoras
+- [x] Modo escritorio: configuración por empresa con mapa (Leaflet + OpenStreetMap)
+- [ ] Modo escritorio: página de la PC, celular registrado, marcación con ubicación y foto, reporte con «fuera de zona»
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

@@ -5,6 +5,7 @@ public interface CompanyBrandingUseCase {
 
     CompanyBranding branding(String code);
 
-    record CompanyBranding(String code, String name, String logoPath, String primaryColor) {
+    /** @param punchMode TABLET o DESK: el celular muestra su QR o el botón «Marcar». Nunca la ubicación de la oficina. */
+    record CompanyBranding(String code, String name, String logoPath, String primaryColor, String punchMode) {
     }
 }

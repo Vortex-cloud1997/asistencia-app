@@ -148,7 +148,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 
 | Método y ruta | Quién | Autenticación | Respuesta |
 |---|---|---|---|
-| `GET /api/empresas/{code}` | Celular | — (pública) | `200` nombre, logo y color · `404` |
+| `GET /api/empresas/{code}` | Celular | — (pública) | `200` nombre, logo, color y `punchMode` (`TABLET` o `DESK`; nunca la ubicación) · `404` |
 | `POST /api/login` | Celular | — | `200` perfil + empresa + cookie · `401` · `429` |
 | `GET /api/yo` | Celular | Cookie `sesion` | `200` perfil + empresa (no renueva la sesión) · `401` |
 | `GET /api/version` | Soporte | — | `200` versión desplegada (SHA corto) |
@@ -161,6 +161,9 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `201` tablet con su llave (única vez) · `401` · `404` |
 | `GET /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `200` tablets (sin llaves) · `401` · `404` |
 | `POST /api/operator/devices/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
+| `PUT /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `200` modo escritorio activo con `latitude`, `longitude` y `radiusM` (1–50000 m) · `400` · `401` · `404` |
+| `GET /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `200` ubicación configurada · `401` · `404` (también si está en modo tablet) |
+| `DELETE /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `204` vuelve al modo tablet y descarta la ubicación · `401` · `404` |
 | `POST /api/operator/companies/{code}/administrators` | Operador | Cabecera `X-Operator-Key` | `201` administradora y enlace de activación · `400` · `401` · `404` · `409` |
 | `POST /api/operator/administrators/{id}/access-link` | Operador | Cabecera `X-Operator-Key` | `201` enlace nuevo (activación o restablecimiento) · `401` · `404` |
 | `POST /api/operator/administrators/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
@@ -431,6 +434,11 @@ curl -s -X POST -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/administrators/5/deac
 # Ver tablets · desactivar una perdida (su llave deja de servir al instante)
 curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/companies/vmdental/devices"
 curl -s -X POST -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/devices/7/deactivate"
+
+# Modo escritorio (en lugar de la tablet): ubicación de la oficina y radio permitido en metros.
+# Las coordenadas salen de Google Maps (clic derecho sobre la oficina). DELETE vuelve al modo tablet.
+curl -s -X PUT -H "X-Operator-Key: $LLAVE_OPERADOR" -H 'Content-Type: application/json' \
+  -d '{"latitude":-2.170998,"longitude":-79.922359,"radiusM":150}' "$API/companies/vmdental/desk-settings"
 ```
 
 **Crear o rotar la llave del operador** (en el servidor): generar una llave, guardarla en tu gestor de contraseñas y poner solo su huella en el Secret; luego reiniciar el pod (`kubectl rollout restart deployment/asistencia-app`):
@@ -494,7 +502,8 @@ src/main/java/com/asistencia
 │       ├── in/rest/             recursos REST, sesiones, panel, operador
 │       └── out/                 persistence/ (JPA y Panache) · security/ (SecretProtectorAdapter)
 └── mode
-    └── tablet                   tablets, latido, validación de red
+    ├── tablet                   tablets, latido, validación de red
+    └── desk                     modo escritorio (en construcción): configuración del operador
         ├── domain/              Device, NetworkPolicy, TabletError
         ├── application/         TabletRules, casos de uso de QR, latido, validar y equipos
         └── infrastructure/      DeviceResource, QrTokenResource, TabletOperatorResource, DeviceEntity…

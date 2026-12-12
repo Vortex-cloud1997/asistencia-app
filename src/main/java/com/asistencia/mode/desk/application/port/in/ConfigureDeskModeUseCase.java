@@ -1,0 +1,17 @@
+package com.asistencia.mode.desk.application.port.in;
+
+/** Operador: pasa una empresa al modo escritorio con la ubicación de su oficina, o la devuelve al modo tablet. */
+public interface ConfigureDeskModeUseCase {
+
+    /** Activa el modo escritorio o, si ya lo estaba, cambia la ubicación. Todos los datos son obligatorios. */
+    DeskSettings activar(String codigoEmpresa, Double latitud, Double longitud, Integer radioMetros);
+
+    /** Ubicación configurada; falla si la empresa no está en el modo escritorio. */
+    DeskSettings consultar(String codigoEmpresa);
+
+    /** Vuelve al modo tablet. */
+    void desactivar(String codigoEmpresa);
+
+    record DeskSettings(String code, double latitude, double longitude, int radiusM) {
+    }
+}

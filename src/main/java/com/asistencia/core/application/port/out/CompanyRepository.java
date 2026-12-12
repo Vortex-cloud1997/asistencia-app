@@ -14,4 +14,7 @@ public interface CompanyRepository {
 
     /** Inserta una empresa nueva y la devuelve con su id. */
     Company insert(Company company);
+
+    /** Guarda el modo de marcación y la ubicación de la oficina (lo único que cambia después del alta). */
+    void updatePunchMode(Company company);
 }

@@ -25,6 +25,7 @@ public class CompanyBrandingService implements CompanyBrandingUseCase {
     }
 
     static CompanyBranding toBranding(Company company) {
-        return new CompanyBranding(company.code(), company.name(), company.logoPath(), company.primaryColor());
+        return new CompanyBranding(company.code(), company.name(), company.logoPath(), company.primaryColor(),
+                company.punchMode().name());
     }
 }

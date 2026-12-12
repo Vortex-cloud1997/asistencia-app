@@ -5,6 +5,7 @@ import com.asistencia.core.application.port.in.ManageEmployeesUseCase.CreatedEmp
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.EmployeeSummary;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.TemporaryPin;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
+import com.asistencia.core.domain.model.Permission;
 import com.asistencia.shared.infrastructure.rest.ApiError;
 import io.quarkus.logging.Log;
 import jakarta.ws.rs.GET;
@@ -47,12 +48,14 @@ public class EmployeesResource {
     }
 
     @GET
+    @RequiresPermission(Permission.EMPLOYEE_READ)
     @Operation(summary = "Empleados de la empresa", description = "Activos e inactivos, ordenados por código. Nunca el PIN.")
     public List<EmployeeSummary> list() {
         return empleados.listar(administradora.actual().companyId());
     }
 
     @POST
+    @RequiresPermission(Permission.EMPLOYEE_WRITE)
     @Operation(summary = "Dar de alta un empleado",
             description = "Responde un PIN temporal que se muestra una sola vez; el empleado lo cambia en su primer ingreso.")
     @APIResponse(responseCode = "201", description = "Empleado creado",
@@ -69,6 +72,7 @@ public class EmployeesResource {
 
     @POST
     @Path("/{id}/reset-pin")
+    @RequiresPermission(Permission.PIN_RESET)
     @Operation(summary = "Restablecer PIN",
             description = "PIN temporal nuevo (una sola vez). Cierra la sesión del empleado en su celular.")
     @APIResponse(responseCode = "200", description = "PIN temporal",
@@ -82,6 +86,7 @@ public class EmployeesResource {
 
     @POST
     @Path("/{id}/deactivate")
+    @RequiresPermission(Permission.EMPLOYEE_WRITE)
     @Operation(summary = "Dar de baja", description = "No puede ingresar ni marcar; su sesión se cierra y su historial se conserva.")
     @APIResponse(responseCode = "204", description = "Empleado dado de baja")
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
@@ -93,6 +98,7 @@ public class EmployeesResource {
 
     @POST
     @Path("/{id}/reactivate")
+    @RequiresPermission(Permission.EMPLOYEE_WRITE)
     @Operation(summary = "Reactivar", description = "Vuelve a poder ingresar con su PIN de siempre.")
     @APIResponse(responseCode = "204", description = "Empleado reactivado")
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")

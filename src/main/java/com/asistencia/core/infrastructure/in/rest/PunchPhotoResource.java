@@ -1,6 +1,7 @@
 package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.application.port.in.PunchPhotoUseCase;
+import com.asistencia.core.domain.model.Permission;
 import com.asistencia.shared.infrastructure.rest.ApiError;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -30,6 +31,7 @@ public class PunchPhotoResource {
     }
 
     @GET
+    @RequiresPermission(Permission.PHOTO_READ)
     @Path("/{id}/photo")
     @Produces("image/jpeg")
     @Operation(summary = "Foto de una marcación", description = "Solo de la empresa de la sesión. La toma la tablet al marcar.")

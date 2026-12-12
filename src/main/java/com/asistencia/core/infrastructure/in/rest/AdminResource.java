@@ -23,6 +23,8 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
 import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
+import java.util.List;
+
 /** Acceso de la administradora al panel: activación, ingreso, salida y perfil. */
 @Path("/api/admin")
 @Tag(name = "Panel", description = "Acceso de la administradora de la empresa")
@@ -52,10 +54,14 @@ public class AdminResource {
     }
 
     @Schema(description = "Administradora y su empresa, según la sesión")
-    public record AdminProfile(String name, String email, String role, CompanyBranding company) {
+    public record AdminProfile(String name, String email, String role,
+                               @Schema(description = "Lo que su rol permite; el panel oculta lo demás (el servidor valida siempre)")
+                               List<String> permissions,
+                               CompanyBranding company) {
 
         static AdminProfile de(CurrentAdministrator a) {
-            return new AdminProfile(a.nombre(), a.correo(), a.rol().name(), a.empresa());
+            List<String> permisos = a.rol().permisos().stream().map(Enum::name).sorted().toList();
+            return new AdminProfile(a.nombre(), a.correo(), a.rol().name(), permisos, a.empresa());
         }
     }
 
@@ -98,6 +104,7 @@ public class AdminResource {
     @GET
     @Path("/me")
     @AdminOnly
+    @AnyAdminRole
     @SecurityRequirement(name = SCHEME)
     @Operation(summary = "Perfil de la sesión del panel")
     @APIResponse(responseCode = "200", description = "Sesión vigente",

@@ -31,6 +31,28 @@ export class PanelModel {
   cambiarRol(id, rol) { return this.llamar(`api/admin/administrators/${id}/role`, { cuerpo: { role: rol } }); }
   darDeBajaAdministradora(id) { return this.llamar(`api/admin/administrators/${id}/deactivate`); }
   nuevoEnlace(id) { return this.llamar(`api/admin/administrators/${id}/access-link`); }
+
+  // Configuración: cómo marca la empresa (solo rol ADMIN)
+  ajustesMarcacion() { return this.llamar('api/admin/company/punch-settings', { metodo: 'GET' }); }
+  activarEscritorio({ latitud, longitud, radio }) {
+    return this.llamar('api/admin/company/desk-settings',
+      { metodo: 'PUT', cuerpo: { latitude: latitud, longitude: longitud, radiusM: radio } });
+  }
+  volverATablet() { return this.llamar('api/admin/company/desk-settings', { metodo: 'DELETE' }); }
+}
+
+/** Regla de la configuración del modo escritorio. Devuelve el problema, o null si está bien. */
+export function problemaDeUbicacion({ modo, latitud, longitud, radio }) {
+  if (modo !== 'DESK') {
+    return null;
+  }
+  if (latitud === null || longitud === null) {
+    return 'Toca el mapa para marcar dónde está la oficina.';
+  }
+  if (!(radio >= 50 && radio <= 50_000)) {
+    return 'El radio debe estar entre 50 m y 50 km.';
+  }
+  return null;
 }
 
 /** Lo que muestra el panel de cada rol. */

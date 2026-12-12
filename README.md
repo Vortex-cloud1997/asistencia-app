@@ -7,6 +7,7 @@ Servicio de registro de **entrada y salida** de empleados. El celular del emplea
 ## Contenido
 
 - [Cómo funciona](#cómo-funciona)
+- [Pantallas y URLs](#pantallas-y-urls)
 - [Arquitectura](#arquitectura)
 - [Tecnologías](#tecnologías)
 - [Arranque rápido](#arranque-rápido)
@@ -47,6 +48,37 @@ El servidor vive en la nube y no "ve" la empresa: aprende cuál es su IP públic
 |---|---|---|
 | Al pedir el QR | IP del último latido (menos de 3 min) | Avisar al empleado: verde o naranja |
 | Al validar | IP de la tablet en ese mismo instante | Decisión final de seguridad |
+
+## Pantallas y URLs
+
+Todas las páginas cuelgan de la misma base (en el lab, `https://<host>/asistencia/`). Cada empresa marca de **una** de dos formas, que elige su ADMIN en el panel (pestaña **Configuración**):
+
+| Modo | Cómo se marca | Valida |
+|---|---|---|
+| **Tablet** (`TABLET`, el de siempre) | El celular del empleado muestra su QR y una tablet en la entrada lo lee | Que el celular y la tablet estén en la red de la empresa |
+| **Escritorio** (`DESK`) | La PC de cada empleado muestra el QR y su celular lo escanea | La ubicación del celular (zona elegida en el mapa) |
+
+| Página | URL | Quién la abre | Modo | Estado |
+|---|---|---|---|---|
+| App del empleado | `/asistencia/?empresa=CODIGO` | Empleado, en su celular (se instala como MarcaQR) | Los dos: en tablet muestra su QR; en escritorio, el botón «Marcar» | ✅ (botón «Marcar»: en construcción) |
+| Validador | `/asistencia/validador.html` | La tablet de la entrada (se configura una vez con su llave) | Tablet | ✅ |
+| Escritorio | `/asistencia/escritorio.html?empresa=CODIGO` | Empleado, en su PC | Escritorio | 🔜 En construcción |
+| Panel | `/asistencia/panel.html` | Administradoras de la empresa | Los dos | ✅ |
+| Activar cuenta | `/asistencia/activar.html#token` | Administradora nueva (llega con su enlace) | Los dos | ✅ |
+
+`CODIGO` es el código público de la empresa (por ejemplo `vmdental`). Mientras el modo escritorio esté en construcción, una empresa en `DESK` sigue marcando igual que en tablet.
+
+### Poner en marcha una empresa
+
+1. **Operador** (con la llave, ver [Soporte](#soporte)): crea la empresa y su primera administradora; le entrega el enlace de activación.
+2. **ADMIN**, en `panel.html`:
+   - **Configuración**: elige tablet o escritorio. En escritorio, marca la oficina en el mapa y el radio permitido (100 m o más dentro de edificios).
+   - **Empleados**: los da de alta; cada uno recibe un PIN temporal.
+   - **Administradoras**: crea al resto del equipo (lectura, soporte u otra ADMIN).
+3. **Según el modo:**
+   - **Tablet:** el operador registra la tablet y se configura `validador.html` con su llave.
+   - **Escritorio:** cada empleado abre `escritorio.html?empresa=CODIGO` en su PC.
+4. **Empleados:** abren `/asistencia/?empresa=CODIGO` en el celular, instalan MarcaQR, ingresan con su código y PIN temporal, y definen su PIN.
 
 ## Arquitectura
 
@@ -148,7 +180,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 
 | Método y ruta | Quién | Autenticación | Respuesta |
 |---|---|---|---|
-| `GET /api/empresas/{code}` | Celular | — (pública) | `200` nombre, logo y color · `404` |
+| `GET /api/empresas/{code}` | Celular | — (pública) | `200` nombre, logo, color y `punchMode` (`TABLET` o `DESK`; nunca la ubicación) · `404` |
 | `POST /api/login` | Celular | — | `200` perfil + empresa + cookie · `401` · `429` |
 | `GET /api/yo` | Celular | Cookie `sesion` | `200` perfil + empresa (no renueva la sesión) · `401` |
 | `GET /api/version` | Soporte | — | `200` versión desplegada (SHA corto) |
@@ -161,6 +193,9 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `201` tablet con su llave (única vez) · `401` · `404` |
 | `GET /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `200` tablets (sin llaves) · `401` · `404` |
 | `POST /api/operator/devices/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
+| `PUT /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `200` modo escritorio activo con `latitude`, `longitude` y `radiusM` (1–50000 m) · `400` · `401` · `404` |
+| `GET /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `200` ubicación configurada · `401` · `404` (también si está en modo tablet) |
+| `DELETE /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `204` vuelve al modo tablet y descarta la ubicación · `401` · `404` |
 | `POST /api/operator/companies/{code}/administrators` | Operador | Cabecera `X-Operator-Key` | `201` administradora y enlace de activación · `400` · `401` · `404` · `409` |
 | `POST /api/operator/administrators/{id}/access-link` | Operador | Cabecera `X-Operator-Key` | `201` enlace nuevo (activación o restablecimiento) · `401` · `404` |
 | `POST /api/operator/administrators/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
@@ -174,6 +209,9 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` · `401` · `403` · `404` |
 | `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay) · `401` · `403` |
 | `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
+| `GET /api/admin/company/punch-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo (`TABLET`/`DESK`) y, en escritorio, la ubicación · `401` · `403` |
+| `PUT /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo escritorio con la ubicación elegida en el mapa · `400` · `401` · `403` |
+| `DELETE /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `204` vuelve al modo tablet · `401` · `403` |
 | `GET /api/admin/administrators` | `ADMIN_MANAGE` | Cookie `admin_session` | `200` administradoras de su empresa con su rol · `401` · `403` |
 | `POST /api/admin/administrators` | `ADMIN_MANAGE` | Cookie `admin_session` | `201` administradora y enlace de activación · `400` · `401` · `403` · `409` |
 | `POST /api/admin/administrators/{id}/role` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` · `400` · `401` · `403` · `404` · `409` |
@@ -186,7 +224,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 |---|---|---|
 | `READER` (lectura) | Gerencia, auditoría | `REPORT_READ`, `PHOTO_READ`, `EMPLOYEE_READ` |
 | `SUPPORT` (soporte) | Equipo de soporte | Lo de lectura + `PIN_RESET` |
-| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluido `ADMIN_MANAGE` |
+| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluidos `ADMIN_MANAGE` y `COMPANY_SETTINGS` (modo de marcación) |
 
 La administradora que crea el operador siempre es `ADMIN`. Nadie cambia su propio rol ni se da de baja, y siempre queda al menos una `ADMIN` activa por empresa. Un cambio de rol toma efecto en la siguiente petición, sin volver a ingresar.
 
@@ -431,6 +469,11 @@ curl -s -X POST -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/administrators/5/deac
 # Ver tablets · desactivar una perdida (su llave deja de servir al instante)
 curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/companies/vmdental/devices"
 curl -s -X POST -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/devices/7/deactivate"
+
+# Modo escritorio (en lugar de la tablet). Lo normal es que la ADMIN lo active en el panel
+# (pestaña Configuración, eligiendo la oficina en el mapa); esto es para soporte. DELETE vuelve al modo tablet.
+curl -s -X PUT -H "X-Operator-Key: $LLAVE_OPERADOR" -H 'Content-Type: application/json' \
+  -d '{"latitude":-2.170998,"longitude":-79.922359,"radiusM":150}' "$API/companies/vmdental/desk-settings"
 ```
 
 **Crear o rotar la llave del operador** (en el servidor): generar una llave, guardarla en tu gestor de contraseñas y poner solo su huella en el Secret; luego reiniciar el pod (`kubectl rollout restart deployment/asistencia-app`):
@@ -494,7 +537,8 @@ src/main/java/com/asistencia
 │       ├── in/rest/             recursos REST, sesiones, panel, operador
 │       └── out/                 persistence/ (JPA y Panache) · security/ (SecretProtectorAdapter)
 └── mode
-    └── tablet                   tablets, latido, validación de red
+    ├── tablet                   tablets, latido, validación de red
+    └── desk                     modo escritorio (en construcción): configuración desde el operador y el panel
         ├── domain/              Device, NetworkPolicy, TabletError
         ├── application/         TabletRules, casos de uso de QR, latido, validar y equipos
         └── infrastructure/      DeviceResource, QrTokenResource, TabletOperatorResource, DeviceEntity…
@@ -519,6 +563,10 @@ src/main/java/com/asistencia
 - [x] Migraciones con Flyway
 - [x] Concurrencia e integridad de marcaciones (bloqueos, intervalo mínimo, empleado activo)
 - [x] Panel protegido: administradoras con enlace de activación, sesión y reporte de su empresa
+- [x] Arquitectura en zonas (`shared` / `core` / `mode`) verificada con ArchUnit; frontend con MVP y pruebas con node:test
+- [x] Roles del panel (lectura, soporte, administración) y gestión de administradoras
+- [x] Modo escritorio: configuración por empresa con mapa (Leaflet + OpenStreetMap)
+- [ ] Modo escritorio: página de la PC, celular registrado, marcación con ubicación y foto, reporte con «fuera de zona»
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

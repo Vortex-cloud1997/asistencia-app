@@ -394,3 +394,17 @@
   .foto-marcacion__vacia { display: grid; place-items: center; color: var(--texto-2); }
 }
 
+/* ---------- Configuración del modo de marcación ---------- */
+@layer componentes {
+  .configuracion { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
+  .opciones-modo { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; }
+  .opcion-modo {
+    display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px;
+    border: 1px solid var(--borde, #d0d5dd); border-radius: 12px; cursor: pointer;
+  }
+  .opcion-modo:has(input:checked) { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); }
+  .opcion-modo input { margin-top: 4px; }
+  .bloque-escritorio { display: flex; flex-direction: column; gap: 12px; }
+  .mapa { height: 360px; border-radius: 12px; border: 1px solid var(--borde, #d0d5dd); }
+}
+

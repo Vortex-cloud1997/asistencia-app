@@ -10,11 +10,22 @@ export class PanelView {
   miniaturas = new Map();
   manejadorAccion = () => {};
   manejadorAccionAdministradora = () => {};
+  /** Mapa de Leaflet (se crea la primera vez que se muestra) y la ubicación elegida en él. */
+  mapa = null;
+  marcador = null;
+  circulo = null;
+  punto = null;   // { lat, lng } o null mientras no elija
 
   constructor() {
     // Interacciones solo visuales: no pasan por el presentador
     porId('cerrar-pin').addEventListener('click', () => this.ocultarPin());
     porId('cerrar-enlace').addEventListener('click', () => this.ocultarEnlace());
+    // Elegir el modo, mover el radio y «usar mi ubicación» solo cambian la pantalla: no pasan por el presentador
+    for (const opcion of document.querySelectorAll('input[name="modo"]')) {
+      opcion.addEventListener('change', () => this.#mostrarBloqueEscritorio(opcion.value === 'DESK'));
+    }
+    porId('radio').addEventListener('input', () => this.#actualizarRadio());
+    porId('mi-ubicacion').addEventListener('click', () => this.#usarMiUbicacion());
     porId('cerrar-fotos').addEventListener('click', () => porId('dialogo-fotos').close());
   }
 
@@ -76,6 +87,20 @@ export class PanelView {
     this.manejadorAccionAdministradora = manejador;
   }
 
+  /** Al guardar: el modo elegido, el punto del mapa y el radio. */
+  alGuardarModo(manejador) {
+    porId('form-modo').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      const modo = document.querySelector('input[name="modo"]:checked')?.value ?? 'TABLET';
+      manejador({
+        modo,
+        latitud: this.punto?.lat ?? null,
+        longitud: this.punto?.lng ?? null,
+        radio: Number(porId('radio').value),
+      });
+    });
+  }
+
   confirmar(mensaje) {
     return confirm(mensaje);
   }
@@ -108,9 +133,10 @@ export class PanelView {
   }
 
   /** Oculta lo que el rol no permite. Es comodidad: el servidor valida cada acción de todas formas. */
-  aplicarPermisos({ altaEmpleados, administradoras }) {
+  aplicarPermisos({ altaEmpleados, administradoras, configuracion }) {
     porId('form-empleado').hidden = !altaEmpleados;
     porId('pestana-administradoras').hidden = !administradoras;
+    porId('pestana-configuracion').hidden = !configuracion;
   }
 
   activarSeccion(seccion) {
@@ -350,6 +376,93 @@ export class PanelView {
     boton.addEventListener('click', () => this.manejadorAccionAdministradora(accion, administradora));
     return boton;
   }
+
+  // ---------- Configuración: modo de marcación y mapa ----------
+  mostrarConfiguracion({ punchMode, latitude, longitude, radiusM }) {
+    for (const opcion of document.querySelectorAll('input[name="modo"]')) {
+      opcion.checked = opcion.value === punchMode;
+    }
+    porId('radio').value = radiusM ?? 150;
+    this.punto = latitude == null ? null : { lat: latitude, lng: longitude };
+    this.#mostrarBloqueEscritorio(punchMode === 'DESK');
+  }
+
+  mostrarErrorConfiguracion(mensaje) {
+    aviso(porId('error-configuracion'), mensaje);
+  }
+
+  mostrarExitoConfiguracion(mensaje) {
+    aviso(porId('exito-configuracion'), mensaje);
+  }
+
+  #mostrarBloqueEscritorio(visible) {
+    porId('bloque-escritorio').hidden = !visible;
+    if (!visible) {
+      return;
+    }
+    this.#prepararMapa();
+    this.mapa.invalidateSize();   // Leaflet mide el contenedor: hay que avisarle después de mostrarlo
+    if (this.punto) {
+      this.mapa.setView([this.punto.lat, this.punto.lng], 17);
+    }
+    this.#pintarPunto();
+  }
+
+  /** OpenStreetMap: gratis y sin API key; pide mostrar el crédito y no abusar de sus servidores. */
+  #prepararMapa() {
+    if (this.mapa) {
+      return;
+    }
+    this.mapa = window.L.map(porId('mapa')).setView([-1.83, -78.18], 6);   // Ecuador completo
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(this.mapa);
+    this.mapa.on('click', (evento) => this.#elegir(evento.latlng));
+  }
+
+  #elegir({ lat, lng }) {
+    this.punto = { lat: redondear(lat), lng: redondear(lng) };
+    this.#pintarPunto();
+  }
+
+  #pintarPunto() {
+    const radio = Number(porId('radio').value);
+    porId('valor-radio').textContent = radio;
+    if (!this.punto) {
+      porId('coordenadas').textContent = 'Todavía no eligió la ubicación.';
+      return;
+    }
+    const posicion = [this.punto.lat, this.punto.lng];
+    if (!this.marcador) {
+      this.marcador = window.L.marker(posicion, { draggable: true, title: 'Oficina' }).addTo(this.mapa);
+      this.marcador.on('dragend', () => this.#elegir(this.marcador.getLatLng()));
+      this.circulo = window.L.circle(posicion, { radius: radio }).addTo(this.mapa);
+    }
+    this.marcador.setLatLng(posicion);
+    this.circulo.setLatLng(posicion).setRadius(radio);
+    porId('coordenadas').textContent = `${this.punto.lat}, ${this.punto.lng}`;
+  }
+
+  #actualizarRadio() {
+    this.#pintarPunto();
+  }
+
+  #usarMiUbicacion() {
+    if (!navigator.geolocation) {
+      this.mostrarErrorConfiguracion('Este navegador no puede dar tu ubicación. Toca el mapa para elegirla.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        this.mostrarErrorConfiguracion(null);
+        this.#elegir({ lat: coords.latitude, lng: coords.longitude });
+        this.mapa.setView([this.punto.lat, this.punto.lng], 17);
+      },
+      () => this.mostrarErrorConfiguracion('No se pudo obtener tu ubicación (¿diste el permiso?). Toca el mapa para elegirla.'),
+      { enableHighAccuracy: true, timeout: 10_000 },
+    );
+  }
 }
 
 function celda() {
@@ -359,3 +472,6 @@ function celda() {
 }
 
 const texto = (valor) => crear('td', null, valor);
+
+/** Seis decimales (~11 cm), lo mismo que guarda la base. */
+const redondear = (grados) => Math.round(grados * 1e6) / 1e6;

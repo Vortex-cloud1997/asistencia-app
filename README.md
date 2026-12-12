@@ -166,14 +166,29 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/operator/administrators/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
 | `POST /api/admin/activate` | Administradora | Token del enlace | `204` · `400` |
 | `POST /api/admin/login` | Administradora | — | `200` perfil + cookie `admin_session` · `401` · `429` |
-| `GET /api/admin/me` | Administradora | Cookie `admin_session` | `200` perfil y empresa · `401` |
+| `GET /api/admin/me` | Administradora (cualquier rol) | Cookie `admin_session` | `200` perfil, rol, `permissions` y empresa · `401` |
 | `POST /api/admin/logout` | Administradora | — | `204` |
-| `GET /api/admin/employees` | Administradora | Cookie `admin_session` | `200` empleados de su empresa (sin PIN) · `401` |
-| `POST /api/admin/employees` | Administradora | Cookie `admin_session` | `201` empleado y PIN temporal (única vez) · `400` · `401` · `409` |
-| `POST /api/admin/employees/{id}/reset-pin` | Administradora | Cookie `admin_session` | `200` PIN temporal nuevo; cierra su sesión · `401` · `404` |
-| `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | Administradora | Cookie `admin_session` | `204` · `401` · `404` |
-| `GET /api/admin/daily-report?date=AAAA-MM-DD` | Administradora | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay) · `401` |
-| `GET /api/admin/punches/{id}/photo` | Administradora | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `404` |
+| `GET /api/admin/employees` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` empleados de su empresa (sin PIN) · `401` · `403` |
+| `POST /api/admin/employees` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `201` empleado y PIN temporal (única vez) · `400` · `401` · `403` · `409` |
+| `POST /api/admin/employees/{id}/reset-pin` | `PIN_RESET` | Cookie `admin_session` | `200` PIN temporal nuevo; cierra su sesión · `401` · `403` · `404` |
+| `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` · `401` · `403` · `404` |
+| `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay) · `401` · `403` |
+| `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
+| `GET /api/admin/administrators` | `ADMIN_MANAGE` | Cookie `admin_session` | `200` administradoras de su empresa con su rol · `401` · `403` |
+| `POST /api/admin/administrators` | `ADMIN_MANAGE` | Cookie `admin_session` | `201` administradora y enlace de activación · `400` · `401` · `403` · `409` |
+| `POST /api/admin/administrators/{id}/role` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` · `400` · `401` · `403` · `404` · `409` |
+| `POST /api/admin/administrators/{id}/deactivate` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` · `401` · `403` · `404` · `409` |
+| `POST /api/admin/administrators/{id}/access-link` | `ADMIN_MANAGE` | Cookie `admin_session` | `201` enlace nuevo · `401` · `403` · `404` |
+
+**Roles del panel.** En los endpoints de `/api/admin` la columna «Quién» indica el permiso que piden. Cada rol trae estos permisos (la tabla vive en `Administrator.Role`):
+
+| Rol | Para quién | Permisos |
+|---|---|---|
+| `READER` (lectura) | Gerencia, auditoría | `REPORT_READ`, `PHOTO_READ`, `EMPLOYEE_READ` |
+| `SUPPORT` (soporte) | Equipo de soporte | Lo de lectura + `PIN_RESET` |
+| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluido `ADMIN_MANAGE` |
+
+La administradora que crea el operador siempre es `ADMIN`. Nadie cambia su propio rol ni se da de baja, y siempre queda al menos una `ADMIN` activa por empresa. Un cambio de rol toma efecto en la siguiente petición, sin volver a ingresar.
 
 Todos los errores tienen la misma forma:
 
@@ -201,7 +216,10 @@ Todos los errores tienen la misma forma:
 | `ENLACE_NO_VALIDO` | 400 | Enlace de acceso usado, vencido, anulado o desconocido (mismo error a propósito) |
 | `CONTRASENA_NO_VALIDA` | 400 | Contraseña de menos de 10 caracteres (o más de 72 bytes, el límite de bcrypt) |
 | `CORREO_YA_REGISTRADO` | 409 | Ya existe una administradora con ese correo (único en todo el sistema) |
-| `ADMINISTRADOR_NO_ENCONTRADO` | 404 | Operador con un id de administradora inexistente |
+| `ADMINISTRADOR_NO_ENCONTRADO` | 404 | Id de administradora inexistente (o, desde el panel, de otra empresa: mismo error a propósito) |
+| `SIN_PERMISO` | 403 | Panel: el rol de la sesión no trae el permiso que pide el endpoint |
+| `OPERACION_SOBRE_SI_MISMA` | 409 | Panel: una administradora intentó cambiar su propio rol o darse de baja |
+| `ULTIMO_ADMINISTRADOR` | 409 | El cambio dejaría a la empresa sin ninguna `ADMIN` activa |
 | `PIN_TEMPORAL` | 403 | Ingresó con un PIN temporal: debe definir el suyo (`POST /api/pin`) antes de pedir un QR |
 | `PIN_NO_VALIDO` | 400 | El PIN nuevo no tiene 4 dígitos, es igual al temporal o es obvio (`0000`, `1234`, `4321`…) |
 | `PIN_YA_DEFINIDO` | 409 | `POST /api/pin` sin PIN temporal (para cambiarlo, restablecer desde el panel) |

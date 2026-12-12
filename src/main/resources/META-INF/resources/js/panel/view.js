@@ -1,6 +1,6 @@
 import { aviso, crear, mostrarSolo, porId } from '../shared/dom.js';
 import { hora } from '../shared/tiempo.js';
-import { urlFoto } from './model.js';
+import { ROLES, urlFoto } from './model.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
 
@@ -9,10 +9,12 @@ export class PanelView {
   /** Miniaturas ya descargadas: se reutilizan en cada refresco y se olvidan al salir. */
   miniaturas = new Map();
   manejadorAccion = () => {};
+  manejadorAccionAdministradora = () => {};
 
   constructor() {
     // Interacciones solo visuales: no pasan por el presentador
     porId('cerrar-pin').addEventListener('click', () => this.ocultarPin());
+    porId('cerrar-enlace').addEventListener('click', () => this.ocultarEnlace());
     porId('cerrar-fotos').addEventListener('click', () => porId('dialogo-fotos').close());
   }
 
@@ -58,6 +60,22 @@ export class PanelView {
     this.manejadorAccion = manejador;
   }
 
+  alCrearAdministradora(manejador) {
+    porId('form-administradora').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      manejador({
+        nombre: porId('nueva-admin-nombre').value,
+        correo: porId('nueva-admin-correo').value,
+        rol: porId('nueva-admin-rol').value,
+      });
+    });
+  }
+
+  /** accion: 'rol' (con el rol elegido) | 'enlace' | 'baja' */
+  alAccionAdministradora(manejador) {
+    this.manejadorAccionAdministradora = manejador;
+  }
+
   confirmar(mensaje) {
     return confirm(mensaje);
   }
@@ -87,6 +105,12 @@ export class PanelView {
     porId('administradora').textContent = administradora;
     porId('fecha').value = fecha;
     mostrarSolo(VISTAS, 'panel');
+  }
+
+  /** Oculta lo que el rol no permite. Es comodidad: el servidor valida cada acción de todas formas. */
+  aplicarPermisos({ altaEmpleados, administradoras }) {
+    porId('form-empleado').hidden = !altaEmpleados;
+    porId('pestana-administradoras').hidden = !administradoras;
   }
 
   activarSeccion(seccion) {
@@ -195,8 +219,9 @@ export class PanelView {
   }
 
   // ---------- Empleados ----------
-  pintarEmpleados(empleados) {
-    porId('filas-empleados').replaceChildren(...empleados.map((e) => this.#filaEmpleado(e)));
+  /** permitidas: { restablecerPin, bajaYReactivar } según el rol. */
+  pintarEmpleados(empleados, permitidas) {
+    porId('filas-empleados').replaceChildren(...empleados.map((e) => this.#filaEmpleado(e, permitidas)));
     porId('vacio-empleados').hidden = empleados.length > 0;
   }
 
@@ -220,7 +245,7 @@ export class PanelView {
     porId('aviso-pin').hidden = true;
   }
 
-  #filaEmpleado(empleado) {
+  #filaEmpleado(empleado, { restablecerPin, bajaYReactivar }) {
     const { code, name, position, active, pinPending } = empleado;
     const tr = document.createElement('tr');
     const estado = celda();
@@ -229,14 +254,12 @@ export class PanelView {
       estado.firstChild.append(' ', crear('span', 'chip chip--ambar', 'PIN por definir'));
     }
     const acciones = celda();
-    if (active) {
-      acciones.firstChild.append(
-        this.#accion('Restablecer PIN', 'restablecer-pin', empleado),
-        ' ',
-        this.#accion('Dar de baja', 'dar-de-baja', empleado));
-    } else {
-      acciones.firstChild.append(this.#accion('Reactivar', 'reactivar', empleado));
-    }
+    const botones = [];
+    if (active && restablecerPin) botones.push(this.#accion('Restablecer PIN', 'restablecer-pin', empleado));
+    if (active && bajaYReactivar) botones.push(this.#accion('Dar de baja', 'dar-de-baja', empleado));
+    if (!active && bajaYReactivar) botones.push(this.#accion('Reactivar', 'reactivar', empleado));
+    botones.forEach((boton, i) => acciones.firstChild.append(...(i ? [' ', boton] : [boton])));
+    if (!botones.length) acciones.firstChild.append('—');
     tr.append(texto(code), texto(name), texto(position ?? '—'), estado, acciones);
     return tr;
   }
@@ -245,6 +268,86 @@ export class PanelView {
     const boton = crear('button', 'boton boton--secundario', etiqueta);
     boton.type = 'button';
     boton.addEventListener('click', () => this.manejadorAccion(accion, empleado));
+    return boton;
+  }
+
+  // ---------- Administradoras ----------
+  /** Su propia fila no tiene acciones: nadie cambia su rol ni se da de baja. */
+  pintarAdministradoras(administradoras, miCorreo) {
+    porId('filas-administradoras').replaceChildren(
+      ...administradoras.map((a) => this.#filaAdministradora(a, a.email === miCorreo)));
+  }
+
+  mostrarErrorAdministradoras(mensaje) {
+    aviso(porId('error-administradoras'), mensaje);
+  }
+
+  reiniciarFormAdministradora() {
+    porId('form-administradora').reset();
+  }
+
+  mostrarEnlace(titulo, enlace) {
+    porId('titulo-enlace').textContent = titulo;
+    porId('enlace-acceso').textContent = enlace;
+    porId('aviso-enlace').hidden = false;
+    porId('error-administradoras').hidden = true;
+  }
+
+  ocultarEnlace() {
+    porId('enlace-acceso').textContent = '';   // que no quede en pantalla
+    porId('aviso-enlace').hidden = true;
+  }
+
+  #filaAdministradora(administradora, esElla) {
+    const { name, email, role, active, activated } = administradora;
+    const tr = document.createElement('tr');
+
+    const rol = celda();
+    if (esElla || !active) {
+      rol.firstChild.append(crear('span', null, ROLES[role] ?? role));
+    } else {
+      const selector = crear('select');
+      selector.setAttribute('aria-label', `Rol de ${name}`);
+      for (const [valor, etiqueta] of Object.entries(ROLES)) {
+        const opcion = crear('option', null, etiqueta);
+        opcion.value = valor;
+        opcion.selected = valor === role;
+        selector.append(opcion);
+      }
+      selector.addEventListener('change', () => this.manejadorAccionAdministradora('rol', administradora, selector.value));
+      rol.firstChild.append(selector);
+    }
+
+    const estado = celda();
+    if (!active) {
+      estado.firstChild.append(crear('span', 'chip chip--neutro', 'De baja'));
+    } else if (!activated) {
+      estado.firstChild.append(crear('span', 'chip chip--ambar', 'Sin activar'));
+    } else {
+      estado.firstChild.append(crear('span', 'chip chip--exito', 'Activa'));
+    }
+    if (esElla) {
+      estado.firstChild.append(' ', crear('span', 'chip chip--neutro', 'Tú'));
+    }
+
+    const acciones = celda();
+    if (!esElla && active) {
+      acciones.firstChild.append(
+        this.#botonAdministradora(activated ? 'Restablecer contraseña' : 'Reenviar enlace', 'enlace', administradora),
+        ' ',
+        this.#botonAdministradora('Dar de baja', 'baja', administradora));
+    } else {
+      acciones.firstChild.append('—');
+    }
+
+    tr.append(texto(name), texto(email), rol, estado, acciones);
+    return tr;
+  }
+
+  #botonAdministradora(etiqueta, accion, administradora) {
+    const boton = crear('button', 'boton boton--secundario', etiqueta);
+    boton.type = 'button';
+    boton.addEventListener('click', () => this.manejadorAccionAdministradora(accion, administradora));
     return boton;
   }
 }

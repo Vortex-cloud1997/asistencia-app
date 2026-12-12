@@ -3,6 +3,7 @@ package com.asistencia.core.infrastructure.in.rest;
 import com.asistencia.core.application.AttendanceRules;
 import com.asistencia.core.application.port.in.DailyReportUseCase.DailyRecord;
 import com.asistencia.core.application.port.in.DailyReportUseCase;
+import com.asistencia.core.domain.model.Permission;
 import com.asistencia.shared.infrastructure.rest.ApiError;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -40,6 +41,7 @@ public class DailyReportResource {
     }
 
     @GET
+    @RequiresPermission(Permission.REPORT_READ)
     @Operation(summary = "Marcaciones de un día",
             description = "Marcaciones del día de la empresa de la sesión, en su zona horaria y en orden.")
     @APIResponse(responseCode = "401", description = "Sin sesión del panel, o sesión vencida o revocada",

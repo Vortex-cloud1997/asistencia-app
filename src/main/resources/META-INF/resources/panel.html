@@ -53,6 +53,7 @@
     <nav class="pestanas" role="tablist" aria-label="Secciones del panel">
       <button class="pestana" role="tab" type="button" data-seccion="asistencia" aria-selected="true">Asistencia</button>
       <button class="pestana" role="tab" type="button" data-seccion="empleados" aria-selected="false">Empleados</button>
+      <button id="pestana-administradoras" class="pestana" role="tab" type="button" data-seccion="administradoras" aria-selected="false" hidden>Administradoras</button>
     </nav>
 
     <!-- ===== Asistencia del día ===== -->
@@ -128,6 +129,49 @@
           <tbody id="filas-empleados"></tbody>
         </table>
         <p id="vacio-empleados" class="vacio" hidden>Todavía no hay empleados.</p>
+      </div>
+    </section>
+
+    <!-- ===== Administradoras (solo rol ADMIN) ===== -->
+    <section id="seccion-administradoras" class="seccion" role="tabpanel" aria-label="Administradoras" hidden>
+      <form id="form-administradora" class="panel__acciones" novalidate>
+        <div class="campo">
+          <label for="nueva-admin-nombre">Nombre</label>
+          <input id="nueva-admin-nombre" maxlength="120" autocomplete="off" required>
+        </div>
+        <div class="campo">
+          <label for="nueva-admin-correo">Correo</label>
+          <input id="nueva-admin-correo" type="email" maxlength="254" autocomplete="off" required>
+        </div>
+        <div class="campo">
+          <label for="nueva-admin-rol">Rol</label>
+          <select id="nueva-admin-rol">
+            <option value="READER">Lectura: ve asistencia, fotos y empleados</option>
+            <option value="SUPPORT">Soporte: lectura y restablecer PIN</option>
+            <option value="ADMIN">Administración: todo</option>
+          </select>
+        </div>
+        <button class="boton boton--primario" type="submit">Crear</button>
+      </form>
+
+      <!-- Enlace de acceso: se muestra una sola vez -->
+      <div id="aviso-enlace" class="alerta alerta--advertencia" role="alert" hidden>
+        <div class="alerta__cuerpo">
+          <strong id="titulo-enlace" class="alerta__titulo"></strong>
+          <span id="enlace-acceso" class="alerta__texto" style="word-break:break-all"></span>
+          <span class="alerta__texto">Envíaselo por un canal de confianza: sirve una sola vez y vence en 48 horas. No se volverá a mostrar.</span>
+          <button id="cerrar-enlace" class="boton boton--advertencia" type="button">Ya lo envié</button>
+        </div>
+      </div>
+
+      <p id="error-administradoras" class="aviso aviso--peligro" role="alert" hidden></p>
+      <div class="tabla-caja">
+        <table>
+          <thead>
+            <tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Rol</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+          </thead>
+          <tbody id="filas-administradoras"></tbody>
+        </table>
       </div>
     </section>
   </section>

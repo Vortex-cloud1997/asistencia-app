@@ -53,7 +53,10 @@ public enum CoreError implements ErrorCode {
     CONTRASENA_NO_VALIDA(INVALID_INPUT,
             "La contraseña debe tener al menos " + Administrator.CONTRASENA_MINIMA + " caracteres."),
     CORREO_YA_REGISTRADO(CONFLICT, "Ya existe una administradora con ese correo."),
-    ADMINISTRADOR_NO_ENCONTRADO(NOT_FOUND, "Administradora no encontrada.");
+    ADMINISTRADOR_NO_ENCONTRADO(NOT_FOUND, "Administradora no encontrada."),
+    SIN_PERMISO(FORBIDDEN, "Tu rol no permite esta acción."),
+    ULTIMO_ADMINISTRADOR(CONFLICT, "Debe quedar al menos una administradora con rol de administración."),
+    OPERACION_SOBRE_SI_MISMA(CONFLICT, "No puedes cambiar tu propio rol ni darte de baja.");
 
     private final ErrorCategory category;
     private final String message;

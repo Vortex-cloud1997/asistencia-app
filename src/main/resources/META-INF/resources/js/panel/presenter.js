@@ -1,4 +1,5 @@
 import { hoyIso } from '../shared/tiempo.js';
+import { ROLES } from './model.js';
 import { csv, indicadores, ordenarPorAtraso, resumir, SUBTITULO } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
@@ -8,6 +9,8 @@ const RELOJ = { cada: (f, ms) => setInterval(f, ms), parar: (id) => clearInterva
 export class PanelPresenter {
   resumen = [];
   refresco = null;
+  /** De la sesión: correo y permisos de su rol. El panel oculta lo que no puede; el servidor valida siempre. */
+  perfil = { correo: null, permisos: new Set() };
 
   constructor(vista, modelo, reloj = RELOJ) {
     this.vista = vista;
@@ -24,6 +27,9 @@ export class PanelPresenter {
     this.vista.alExportar(() => this.exportar());
     this.vista.alDarDeAlta((datos) => this.darDeAlta(datos));
     this.vista.alAccionEmpleado((accion, empleado) => this.accionEmpleado(accion, empleado));
+    this.vista.alCrearAdministradora((datos) => this.crearAdministradora(datos));
+    this.vista.alAccionAdministradora((accion, administradora, valor) =>
+      this.accionAdministradora(accion, administradora, valor));
     return this.revisarSesion();
   }
 
@@ -39,8 +45,10 @@ export class PanelPresenter {
   prepararIngreso(mensaje = null) {
     this.reloj.parar(this.refresco);
     this.resumen = [];
+    this.perfil = { correo: null, permisos: new Set() };
     this.vista.olvidarFotos();
     this.vista.vaciarReporte();
+    this.vista.ocultarEnlace();
     this.vista.mostrarIngreso(mensaje);
   }
 
@@ -54,8 +62,17 @@ export class PanelPresenter {
     }
   }
 
-  entrar({ name, company }) {
+  puede(permiso) {
+    return this.perfil.permisos.has(permiso);
+  }
+
+  entrar({ name, email, company, permissions = [] }) {
+    this.perfil = { correo: email, permisos: new Set(permissions) };
     this.vista.mostrarPanel({ empresa: company.name, administradora: name, fecha: hoyIso() });
+    this.vista.aplicarPermisos({
+      altaEmpleados: this.puede('EMPLOYEE_WRITE'),
+      administradoras: this.puede('ADMIN_MANAGE'),
+    });
     this.mostrarSeccion('asistencia');
     this.cargar();
     this.reloj.parar(this.refresco);
@@ -69,6 +86,7 @@ export class PanelPresenter {
   async salir() {
     await this.modelo.salir().catch(() => {});
     this.vista.ocultarPin();
+    this.vista.ocultarEnlace();
     this.prepararIngreso();
   }
 
@@ -76,6 +94,8 @@ export class PanelPresenter {
     this.vista.activarSeccion(seccion);
     if (seccion === 'empleados') {
       this.cargarEmpleados();
+    } else if (seccion === 'administradoras') {
+      this.cargarAdministradoras();
     }
   }
 
@@ -102,7 +122,10 @@ export class PanelPresenter {
   // ---------- Empleados ----------
   async cargarEmpleados() {
     try {
-      this.vista.pintarEmpleados(await this.modelo.empleados());
+      this.vista.pintarEmpleados(await this.modelo.empleados(), {
+        restablecerPin: this.puede('PIN_RESET'),
+        bajaYReactivar: this.puede('EMPLOYEE_WRITE'),
+      });
       this.vista.mostrarErrorEmpleados(null);
     } catch (error) {
       this.errorEmpleados(error);
@@ -160,5 +183,61 @@ export class PanelPresenter {
       return;
     }
     this.vista.mostrarErrorEmpleados(error.mensaje);
+  }
+
+  // ---------- Administradoras ----------
+  async cargarAdministradoras() {
+    try {
+      this.vista.pintarAdministradoras(await this.modelo.administradoras(), this.perfil.correo);
+      this.vista.mostrarErrorAdministradoras(null);
+    } catch (error) {
+      this.errorAdministradoras(error);
+    }
+  }
+
+  async crearAdministradora(datos) {
+    try {
+      const creada = await this.modelo.crearAdministradora(datos);
+      this.vista.reiniciarFormAdministradora();
+      this.vista.mostrarEnlace(`Enlace de activación de ${creada.name}`, creada.activationLink);
+      this.cargarAdministradoras();
+    } catch (error) {
+      this.errorAdministradoras(error);
+    }
+  }
+
+  /** accion: 'rol' (valor = rol nuevo) | 'enlace' | 'baja' */
+  async accionAdministradora(accion, { id, name }, valor) {
+    try {
+      if (accion === 'rol') {
+        if (!this.vista.confirmar(`¿Cambiar el rol de ${name} a ${ROLES[valor]}?`)) {
+          this.cargarAdministradoras();   // devuelve el selector a su valor
+          return;
+        }
+        await this.modelo.cambiarRol(id, valor);
+      } else if (accion === 'enlace') {
+        const { link } = await this.modelo.nuevoEnlace(id);
+        this.vista.mostrarEnlace(`Nuevo enlace de acceso de ${name}`, link);
+      } else if (accion === 'baja') {
+        if (!this.vista.confirmar(`¿Dar de baja a ${name}? Se cerrarán sus sesiones.`)) return;
+        await this.modelo.darDeBajaAdministradora(id);
+      }
+      this.cargarAdministradoras();
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      await this.cargarAdministradoras();   // la fila vuelve a su estado real (p. ej. el selector de rol)
+      this.vista.mostrarErrorAdministradoras(error.mensaje);
+    }
+  }
+
+  errorAdministradoras(error) {
+    if (error.estado === 401) {
+      this.prepararIngreso(error.mensaje);
+      return;
+    }
+    this.vista.mostrarErrorAdministradoras(error.mensaje);
   }
 }

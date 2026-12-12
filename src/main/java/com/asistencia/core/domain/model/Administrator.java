@@ -5,14 +5,49 @@ import com.asistencia.shared.domain.error.DomainException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Administradora de una empresa (p. ej. la contadora). Sin contraseña hasta que activa su cuenta. */
 public class Administrator {
 
-    /** Por ahora un solo rol: ve todo lo de su empresa. */
-    public enum Role { ADMIN }
+    /** Qué permisos trae cada rol. Los endpoints piden permisos; esta tabla es la única que los asigna. */
+    public enum Role {
+        /** Gerencia o auditoría: solo mira. */
+        READER(EnumSet.of(Permission.REPORT_READ, Permission.PHOTO_READ, Permission.EMPLOYEE_READ)),
+        /** Equipo de soporte: mira y ayuda con los PIN. */
+        SUPPORT(EnumSet.of(Permission.REPORT_READ, Permission.PHOTO_READ, Permission.EMPLOYEE_READ,
+                Permission.PIN_RESET)),
+        /** Recursos Humanos o contabilidad: todo lo de su empresa. */
+        ADMIN(EnumSet.allOf(Permission.class));
+
+        private final Set<Permission> permisos;
+
+        Role(Set<Permission> permisos) {
+            this.permisos = Collections.unmodifiableSet(permisos);
+        }
+
+        public boolean puede(Permission permiso) {
+            return permisos.contains(permiso);
+        }
+
+        public Set<Permission> permisos() {
+            return permisos;
+        }
+
+        /** Desde el texto de una petición; un valor desconocido es un dato no válido. */
+        public static Role desde(String texto) {
+            for (Role rol : values()) {
+                if (rol.name().equals(texto)) {
+                    return rol;
+                }
+            }
+            throw new DomainException(CoreError.DATOS_NO_VALIDOS);
+        }
+    }
 
     public static final int CONTRASENA_MINIMA = 10;
     private static final int BCRYPT_MAXIMO_BYTES = 72;   // bcrypt ignora lo que pase de 72 bytes
@@ -23,7 +58,7 @@ public class Administrator {
     private final String nombre;
     private final String correo;
     private String hashContrasena;
-    private final Role rol;
+    private Role rol;
     private boolean activa;
     private final Instant creadaEn;
 
@@ -39,14 +74,19 @@ public class Administrator {
         this.creadaEn = creadaEn;
     }
 
+    /** Alta por el operador: la primera administradora de una empresa siempre es ADMIN. */
     public static Administrator nueva(Long companyId, String nombre, String correo, Instant ahora) {
+        return nueva(companyId, nombre, correo, Role.ADMIN, ahora);
+    }
+
+    public static Administrator nueva(Long companyId, String nombre, String correo, Role rol, Instant ahora) {
         String correoNormalizado = normalizarCorreo(correo);
         boolean valida = nombre != null && !nombre.isBlank() && nombre.length() <= 120
                 && correoNormalizado.length() <= 254 && CORREO.matcher(correoNormalizado).matches();
         if (!valida) {
             throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
-        return new Administrator(null, companyId, nombre.strip(), correoNormalizado, null, Role.ADMIN, true, ahora);
+        return new Administrator(null, companyId, nombre.strip(), correoNormalizado, null, rol, true, ahora);
     }
 
     /** El correo se compara sin mayúsculas ni espacios: «Ana@Empresa.com » es la misma cuenta. */
@@ -75,6 +115,18 @@ public class Administrator {
 
     public void desactivar() {
         this.activa = false;
+    }
+
+    public void cambiarRol(Role nuevo) {
+        this.rol = nuevo;
+    }
+
+    public boolean esAdministradoraActiva() {
+        return activa && rol == Role.ADMIN;
+    }
+
+    public boolean puede(Permission permiso) {
+        return rol.puede(permiso);
     }
 
     public Long id() { return id; }

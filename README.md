@@ -177,6 +177,9 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` · `401` · `403` · `404` |
 | `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay) · `401` · `403` |
 | `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
+| `GET /api/admin/company/punch-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo (`TABLET`/`DESK`) y, en escritorio, la ubicación · `401` · `403` |
+| `PUT /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo escritorio con la ubicación elegida en el mapa · `400` · `401` · `403` |
+| `DELETE /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `204` vuelve al modo tablet · `401` · `403` |
 | `GET /api/admin/administrators` | `ADMIN_MANAGE` | Cookie `admin_session` | `200` administradoras de su empresa con su rol · `401` · `403` |
 | `POST /api/admin/administrators` | `ADMIN_MANAGE` | Cookie `admin_session` | `201` administradora y enlace de activación · `400` · `401` · `403` · `409` |
 | `POST /api/admin/administrators/{id}/role` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` · `400` · `401` · `403` · `404` · `409` |
@@ -189,7 +192,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 |---|---|---|
 | `READER` (lectura) | Gerencia, auditoría | `REPORT_READ`, `PHOTO_READ`, `EMPLOYEE_READ` |
 | `SUPPORT` (soporte) | Equipo de soporte | Lo de lectura + `PIN_RESET` |
-| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluido `ADMIN_MANAGE` |
+| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluidos `ADMIN_MANAGE` y `COMPANY_SETTINGS` (modo de marcación) |
 
 La administradora que crea el operador siempre es `ADMIN`. Nadie cambia su propio rol ni se da de baja, y siempre queda al menos una `ADMIN` activa por empresa. Un cambio de rol toma efecto en la siguiente petición, sin volver a ingresar.
 
@@ -435,8 +438,8 @@ curl -s -X POST -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/administrators/5/deac
 curl -s -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/companies/vmdental/devices"
 curl -s -X POST -H "X-Operator-Key: $LLAVE_OPERADOR" "$API/devices/7/deactivate"
 
-# Modo escritorio (en lugar de la tablet): ubicación de la oficina y radio permitido en metros.
-# Las coordenadas salen de Google Maps (clic derecho sobre la oficina). DELETE vuelve al modo tablet.
+# Modo escritorio (en lugar de la tablet). Lo normal es que la ADMIN lo active en el panel
+# (pestaña Configuración, eligiendo la oficina en el mapa); esto es para soporte. DELETE vuelve al modo tablet.
 curl -s -X PUT -H "X-Operator-Key: $LLAVE_OPERADOR" -H 'Content-Type: application/json' \
   -d '{"latitude":-2.170998,"longitude":-79.922359,"radiusM":150}' "$API/companies/vmdental/desk-settings"
 ```
@@ -503,7 +506,7 @@ src/main/java/com/asistencia
 │       └── out/                 persistence/ (JPA y Panache) · security/ (SecretProtectorAdapter)
 └── mode
     ├── tablet                   tablets, latido, validación de red
-    └── desk                     modo escritorio (en construcción): configuración del operador
+    └── desk                     modo escritorio (en construcción): configuración desde el operador y el panel
         ├── domain/              Device, NetworkPolicy, TabletError
         ├── application/         TabletRules, casos de uso de QR, latido, validar y equipos
         └── infrastructure/      DeviceResource, QrTokenResource, TabletOperatorResource, DeviceEntity…

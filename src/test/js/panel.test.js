@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { problemaDeUbicacion } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
   csv, indicadores, minutosDeAtraso, ordenarPorAtraso, resumir,
@@ -53,7 +54,8 @@ test('csv: separador «;», comillas escapadas y horas locales', () => {
 let vista;
 const reloj = { cada: () => 1, parar: () => {} };
 const perfil = { name: 'Contadora', email: 'conta@demo.test', company: { name: 'Demo' },
-  permissions: ['ADMIN_MANAGE', 'EMPLOYEE_READ', 'EMPLOYEE_WRITE', 'PHOTO_READ', 'PIN_RESET', 'REPORT_READ'] };
+  permissions: ['ADMIN_MANAGE', 'COMPANY_SETTINGS', 'EMPLOYEE_READ', 'EMPLOYEE_WRITE', 'PHOTO_READ', 'PIN_RESET',
+    'REPORT_READ'] };
 const lectura = { ...perfil, permissions: ['EMPLOYEE_READ', 'PHOTO_READ', 'REPORT_READ'] };
 
 function modelo(cambios = {}) {
@@ -72,6 +74,10 @@ function modelo(cambios = {}) {
     cambiarRol: async () => null,
     darDeBajaAdministradora: async () => null,
     nuevoEnlace: async () => ({ link: 'https://x/activar.html#n' }),
+    ajustesMarcacion: async () => ({ punchMode: 'TABLET', latitude: null, longitude: null, radiusM: null }),
+    activarEscritorio: async ({ latitud, longitud, radio }) =>
+      ({ punchMode: 'DESK', latitude: latitud, longitude: longitud, radiusM: radio }),
+    volverATablet: async () => null,
     ...cambios,
   };
 }
@@ -122,13 +128,13 @@ test('restablecer PIN confirmado: muestra el PIN nuevo', async () => {
 // ---------- Roles ----------
 test('ADMIN: ve el alta de empleados y la pestaña de administradoras', async () => {
   await new PanelPresenter(vista, modelo(), reloj).iniciar();
-  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: true, administradoras: true });
+  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: true, administradoras: true, configuracion: true });
 });
 
 test('lectura: sin alta de empleados, sin administradoras y sin botones en las filas', async () => {
   const presentador = new PanelPresenter(vista, modelo({ perfil: async () => lectura }), reloj);
   await presentador.iniciar();
-  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: false, administradoras: false });
+  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: false, administradoras: false, configuracion: false });
   await presentador.cargarEmpleados();
   assert.deepEqual(vista.ultima('pintarEmpleados').args[1], { restablecerPin: false, bajaYReactivar: false });
 });
@@ -162,4 +168,49 @@ test('cambiar rol rechazado por el servidor: recarga la fila y muestra el motivo
 test('nuevo enlace: lo muestra una vez', async () => {
   await new PanelPresenter(vista, modelo(), reloj).accionAdministradora('enlace', { id: 3, name: 'Luis' });
   assert.deepEqual(vista.ultima('mostrarEnlace').args, ['Nuevo enlace de acceso de Luis', 'https://x/activar.html#n']);
+});
+
+// ---------- Configuración del modo de marcación ----------
+test('ubicación: el modo escritorio exige un punto en el mapa y un radio razonable', () => {
+  assert.equal(problemaDeUbicacion({ modo: 'TABLET', latitud: null, longitud: null, radio: 150 }), null);
+  assert.match(problemaDeUbicacion({ modo: 'DESK', latitud: null, longitud: null, radio: 150 }), /Toca el mapa/);
+  assert.match(problemaDeUbicacion({ modo: 'DESK', latitud: -2.17, longitud: -79.92, radio: 10 }), /entre 50 m/);
+  assert.equal(problemaDeUbicacion({ modo: 'DESK', latitud: -2.17, longitud: -79.92, radio: 150 }), null);
+});
+
+test('activar el modo escritorio sin elegir el punto: avisa y no llama a la API', async () => {
+  let llamadas = 0;
+  const p = new PanelPresenter(vista, modelo({ activarEscritorio: async () => { llamadas++; } }), reloj);
+  await p.guardarModo({ modo: 'DESK', latitud: null, longitud: null, radio: 150 });
+  assert.equal(llamadas, 0);
+  assert.match(vista.ultima('mostrarErrorConfiguracion').args[0], /Toca el mapa/);
+});
+
+test('activar el modo escritorio con el punto: guarda y confirma', async () => {
+  const pedidos = [];
+  const m = modelo({ activarEscritorio: async (d) => { pedidos.push(d); return { punchMode: 'DESK', latitude: d.latitud, longitude: d.longitud, radiusM: d.radio }; } });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.guardarModo({ modo: 'DESK', latitud: -2.17, longitud: -79.92, radio: 200 });
+  assert.deepEqual(pedidos, [{ modo: 'DESK', latitud: -2.17, longitud: -79.92, radio: 200 }]);
+  assert.equal(vista.ultima('mostrarConfiguracion').args[0].punchMode, 'DESK');
+  assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /escritorio/);
+});
+
+test('volver a la tablet pide confirmación', async () => {
+  let vueltas = 0;
+  const m = modelo({
+    ajustesMarcacion: async () => ({ punchMode: 'DESK', latitude: -2.17, longitude: -79.92, radiusM: 150 }),
+    volverATablet: async () => { vueltas++; },
+  });
+  const sinConfirmar = new PanelPresenter(vista, m, reloj);
+  await sinConfirmar.cargarConfiguracion();
+  await sinConfirmar.guardarModo({ modo: 'TABLET', latitud: null, longitud: null, radio: 150 });
+  assert.equal(vueltas, 0);
+
+  vista = vistaFalsa({ confirmar: true });
+  const confirmando = new PanelPresenter(vista, m, reloj);
+  await confirmando.cargarConfiguracion();
+  await confirmando.guardarModo({ modo: 'TABLET', latitud: null, longitud: null, radio: 150 });
+  assert.equal(vueltas, 1);
+  assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /tablet/);
 });

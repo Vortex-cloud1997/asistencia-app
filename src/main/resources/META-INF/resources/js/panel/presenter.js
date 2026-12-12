@@ -1,5 +1,5 @@
 import { hoyIso } from '../shared/tiempo.js';
-import { ROLES } from './model.js';
+import { problemaDeUbicacion, ROLES } from './model.js';
 import { csv, indicadores, ordenarPorAtraso, resumir, SUBTITULO } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
@@ -11,6 +11,8 @@ export class PanelPresenter {
   refresco = null;
   /** De la sesión: correo y permisos de su rol. El panel oculta lo que no puede; el servidor valida siempre. */
   perfil = { correo: null, permisos: new Set() };
+  /** Último modo leído del servidor: { punchMode, latitude, longitude, radiusM }. */
+  ajustes = null;
 
   constructor(vista, modelo, reloj = RELOJ) {
     this.vista = vista;
@@ -30,6 +32,7 @@ export class PanelPresenter {
     this.vista.alCrearAdministradora((datos) => this.crearAdministradora(datos));
     this.vista.alAccionAdministradora((accion, administradora, valor) =>
       this.accionAdministradora(accion, administradora, valor));
+    this.vista.alGuardarModo((datos) => this.guardarModo(datos));
     return this.revisarSesion();
   }
 
@@ -46,6 +49,7 @@ export class PanelPresenter {
     this.reloj.parar(this.refresco);
     this.resumen = [];
     this.perfil = { correo: null, permisos: new Set() };
+    this.ajustes = null;
     this.vista.olvidarFotos();
     this.vista.vaciarReporte();
     this.vista.ocultarEnlace();
@@ -72,6 +76,7 @@ export class PanelPresenter {
     this.vista.aplicarPermisos({
       altaEmpleados: this.puede('EMPLOYEE_WRITE'),
       administradoras: this.puede('ADMIN_MANAGE'),
+      configuracion: this.puede('COMPANY_SETTINGS'),
     });
     this.mostrarSeccion('asistencia');
     this.cargar();
@@ -96,6 +101,8 @@ export class PanelPresenter {
       this.cargarEmpleados();
     } else if (seccion === 'administradoras') {
       this.cargarAdministradoras();
+    } else if (seccion === 'configuracion') {
+      this.cargarConfiguracion();
     }
   }
 
@@ -239,5 +246,51 @@ export class PanelPresenter {
       return;
     }
     this.vista.mostrarErrorAdministradoras(error.mensaje);
+  }
+
+  // ---------- Configuración: cómo marca la empresa ----------
+  async cargarConfiguracion() {
+    try {
+      this.ajustes = await this.modelo.ajustesMarcacion();
+      this.vista.mostrarConfiguracion(this.ajustes);
+      this.vista.mostrarErrorConfiguracion(null);
+    } catch (error) {
+      this.errorConfiguracion(error);
+    }
+  }
+
+  /** datos: { modo, latitud, longitud, radio } leídos del formulario y del mapa. */
+  async guardarModo(datos) {
+    this.vista.mostrarExitoConfiguracion(null);
+    const problema = problemaDeUbicacion(datos);
+    if (problema) {
+      this.vista.mostrarErrorConfiguracion(problema);
+      return;
+    }
+    try {
+      if (datos.modo === 'DESK') {
+        this.ajustes = await this.modelo.activarEscritorio(datos);
+        this.vista.mostrarConfiguracion(this.ajustes);
+        this.vista.mostrarExitoConfiguracion('Listo: tus empleados marcarán desde su escritorio.');
+      } else if (this.ajustes?.punchMode === 'DESK') {
+        if (!this.vista.confirmar('¿Volver a la tablet en la entrada? Se descarta la ubicación de la oficina.')) return;
+        await this.modelo.volverATablet();
+        await this.cargarConfiguracion();
+        this.vista.mostrarExitoConfiguracion('Listo: tus empleados marcarán con la tablet de la entrada.');
+      } else {
+        this.vista.mostrarExitoConfiguracion('No hay cambios: ya marcan con la tablet de la entrada.');
+      }
+      this.vista.mostrarErrorConfiguracion(null);
+    } catch (error) {
+      this.errorConfiguracion(error);
+    }
+  }
+
+  errorConfiguracion(error) {
+    if (error.estado === 401) {
+      this.prepararIngreso(error.mensaje);
+      return;
+    }
+    this.vista.mostrarErrorConfiguracion(error.mensaje);
   }
 }

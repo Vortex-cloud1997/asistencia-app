@@ -46,6 +46,15 @@ public class ConfigureDeskModeService implements ConfigureDeskModeUseCase {
         companies.updatePunchMode(empresa(codigoEmpresa).enModoTablet());
     }
 
+    @Override
+    public PunchSettings ajustes(String codigoEmpresa) {
+        Company empresa = empresa(codigoEmpresa);
+        OfficeLocation oficina = empresa.oficina();
+        return oficina == null
+                ? new PunchSettings(empresa.punchMode().name(), null, null, null)
+                : new PunchSettings(empresa.punchMode().name(), oficina.latitud(), oficina.longitud(), oficina.radioMetros());
+    }
+
     private Company empresa(String codigo) {
         return companies.byCode(codigo).orElseThrow(() -> new DomainException(CoreError.EMPRESA_NO_ENCONTRADA));
     }

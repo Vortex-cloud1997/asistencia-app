@@ -7,11 +7,17 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
+import static com.asistencia.AdminTestSupport.CONTRASENA;
 import static com.asistencia.AdminTestSupport.LLAVE_OPERADOR;
+import static com.asistencia.AdminTestSupport.activar;
+import static com.asistencia.AdminTestSupport.login;
+import static com.asistencia.AdminTestSupport.sesionNueva;
+import static com.asistencia.AdminTestSupport.tokenDe;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 
 /** Modo escritorio por empresa: el operador lo activa con la ubicación de la oficina. Cada prueba usa su empresa. */
 @QuarkusTest
@@ -89,4 +95,41 @@ class DeskModeTest {
                 .put("/api/operator/companies/demo/desk-settings")
                 .then().statusCode(401).body("motivo", is("OPERADOR_NO_AUTORIZADO"));
     }
+
+    // ---------- Desde el panel (la ADMIN de la empresa) ----------
+
+    @Test
+    void laAdminActivaElModoEscritorioDesdeElPanel() {
+        crearEmpresa("escritorio-e");
+        String admin = sesionNueva("escritorio-e", "admin@escritorio-e.test");
+
+        given().cookie("admin_session", admin).get("/api/admin/company/punch-settings")
+                .then().statusCode(200).body("punchMode", is("TABLET")).body("latitude", nullValue());
+
+        given().cookie("admin_session", admin).contentType(ContentType.JSON).body(ubicacion(-2.17, -79.92, 200))
+                .put("/api/admin/company/desk-settings")
+                .then().statusCode(200).body("punchMode", is("DESK")).body("radiusM", is(200));
+        given().get("/api/empresas/escritorio-e").then().body("punchMode", is("DESK"));
+
+        given().cookie("admin_session", admin).delete("/api/admin/company/desk-settings").then().statusCode(204);
+        given().cookie("admin_session", admin).get("/api/admin/company/punch-settings")
+                .then().statusCode(200).body("punchMode", is("TABLET"));
+    }
+
+    @Test
+    void soloLaAdminConfiguraLaEmpresa() {
+        crearEmpresa("escritorio-f");
+        String admin = sesionNueva("escritorio-f", "admin@escritorio-f.test");
+        String enlace = given().cookie("admin_session", admin).contentType(ContentType.JSON)
+                .body(Map.of("name", "Lectura", "email", "lectura@escritorio-f.test", "role", "READER"))
+                .post("/api/admin/administrators").then().statusCode(201).extract().path("activationLink");
+        activar(tokenDe(enlace), CONTRASENA).then().statusCode(204);
+        String lectura = login("lectura@escritorio-f.test", CONTRASENA).getCookie("admin_session");
+
+        given().cookie("admin_session", lectura).get("/api/admin/company/punch-settings")
+                .then().statusCode(403).body("motivo", is("SIN_PERMISO"));
+        given().cookie("admin_session", lectura).contentType(ContentType.JSON).body(ubicacion(0, 0, 100))
+                .put("/api/admin/company/desk-settings").then().statusCode(403);
+    }
 }
+

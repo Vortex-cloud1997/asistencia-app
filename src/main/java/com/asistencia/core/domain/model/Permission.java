@@ -16,5 +16,7 @@ public enum Permission {
     /** Dar de alta, de baja y reactivar empleados. */
     EMPLOYEE_WRITE,
     /** Crear administradoras, cambiar su rol, darlas de baja y enviarles enlaces. */
-    ADMIN_MANAGE
+    ADMIN_MANAGE,
+    /** Configurar cómo marca la empresa (modo tablet o escritorio y la ubicación de la oficina). */
+    COMPANY_SETTINGS
 }

@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Panel · Asistencia</title>
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/estilos.css">
+  <!-- Orden: primero Leaflet (script clásico, define L), después el módulo que lo usa -->
+  <script src="vendor/leaflet/leaflet.js" defer></script>
   <script type="module" src="js/panel/main.js"></script>
 </head>
 <body>
@@ -54,6 +57,7 @@
       <button class="pestana" role="tab" type="button" data-seccion="asistencia" aria-selected="true">Asistencia</button>
       <button class="pestana" role="tab" type="button" data-seccion="empleados" aria-selected="false">Empleados</button>
       <button id="pestana-administradoras" class="pestana" role="tab" type="button" data-seccion="administradoras" aria-selected="false" hidden>Administradoras</button>
+      <button id="pestana-configuracion" class="pestana" role="tab" type="button" data-seccion="configuracion" aria-selected="false" hidden>Configuración</button>
     </nav>
 
     <!-- ===== Asistencia del día ===== -->
@@ -173,6 +177,43 @@
           <tbody id="filas-administradoras"></tbody>
         </table>
       </div>
+    </section>
+
+    <!-- ===== Configuración: cómo marca la empresa (solo rol ADMIN) ===== -->
+    <section id="seccion-configuracion" class="seccion" role="tabpanel" aria-label="Configuración" hidden>
+      <form id="form-modo" class="configuracion" novalidate>
+        <fieldset class="opciones-modo">
+          <legend class="panel__titulo">¿Cómo marcan tus empleados?</legend>
+          <label class="opcion-modo">
+            <input type="radio" name="modo" value="TABLET">
+            <span><strong>Tablet en la entrada</strong><br>
+              <span class="silencioso">El celular muestra su QR y la tablet lo lee. Valida que estén en la red de la empresa.</span></span>
+          </label>
+          <label class="opcion-modo">
+            <input type="radio" name="modo" value="DESK">
+            <span><strong>Desde su escritorio</strong><br>
+              <span class="silencioso">La PC de cada empleado muestra el QR y lo escanea con su celular. Valida la ubicación.</span></span>
+          </label>
+        </fieldset>
+
+        <div id="bloque-escritorio" class="bloque-escritorio" hidden>
+          <p class="silencioso">Toca el mapa donde está la oficina o arrastra el marcador. El círculo es la zona donde se puede marcar.</p>
+          <div id="mapa" class="mapa" role="application" aria-label="Mapa para elegir la ubicación de la oficina"></div>
+          <div class="panel__acciones">
+            <button id="mi-ubicacion" class="boton boton--secundario" type="button">Usar mi ubicación</button>
+            <div class="campo">
+              <label for="radio">Radio permitido: <output id="valor-radio" for="radio">150</output> m</label>
+              <input id="radio" type="range" min="50" max="1000" step="10" value="150">
+            </div>
+            <span id="coordenadas" class="silencioso"></span>
+          </div>
+          <p class="silencioso">Dentro de edificios el GPS del celular puede fallar por decenas de metros: 100 m o más evita rechazos injustos.</p>
+        </div>
+
+        <p id="error-configuracion" class="aviso aviso--peligro" role="alert" hidden></p>
+        <p id="exito-configuracion" class="aviso aviso--exito" role="status" hidden></p>
+        <button class="boton boton--primario" type="submit">Guardar</button>
+      </form>
     </section>
   </section>
 

@@ -33,7 +33,7 @@ import java.util.List;
         description = "Cookie `admin_session` con un valor aleatorio; la sesión vive en el servidor. La deja `POST /api/admin/login`.")
 public class AdminResource {
 
-    static final String SCHEME = "adminSession";
+    public static final String SCHEME = "adminSession";
 
     private final AdminAccessUseCase acceso;
     private final AdminSessionCookie cookie;

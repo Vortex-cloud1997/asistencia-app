@@ -12,6 +12,13 @@ public interface ConfigureDeskModeUseCase {
     /** Vuelve al modo tablet. */
     void desactivar(String codigoEmpresa);
 
+    /** Modo actual y, si es escritorio, la ubicación. Para el panel, que muestra los dos estados. */
+    PunchSettings ajustes(String codigoEmpresa);
+
     record DeskSettings(String code, double latitude, double longitude, int radiusM) {
+    }
+
+    /** latitude, longitude y radiusM son null en el modo tablet. */
+    record PunchSettings(String punchMode, Double latitude, Double longitude, Integer radiusM) {
     }
 }

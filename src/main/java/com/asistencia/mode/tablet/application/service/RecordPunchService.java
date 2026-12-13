@@ -9,6 +9,8 @@ import com.asistencia.core.application.port.out.QrTokenRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
+import com.asistencia.core.domain.model.EmployeeSession.Channel;
+import com.asistencia.core.domain.model.EmployeeSession;
 import com.asistencia.core.domain.model.LastPunch;
 import com.asistencia.core.domain.model.Punch;
 import com.asistencia.core.domain.model.PunchType;
@@ -79,8 +81,13 @@ public class RecordPunchService implements RecordPunchUseCase {
         Employee empleado = empleados.porIdParaMarcar(token.empleadoId())
                 .orElseThrow(() -> new DomainException(CoreError.TOKEN_NO_EXISTE));
         empleado.exigirActivo();
-        // Un QR de una sesión cerrada, reemplazada o vencida ya no sirve.
-        boolean sesionVigente = sesiones.byId(token.sessionId())
+        // Un QR de una sesión cerrada, reemplazada o vencida ya no sirve. La tablet solo lee el QR del
+        // celular: el de la PC (modo escritorio) lo escanea el celular registrado del mismo empleado.
+        Optional<EmployeeSession> sesionDelToken = sesiones.byId(token.sessionId());
+        if (sesionDelToken.map(EmployeeSession::channel).orElse(Channel.MOBILE) != Channel.MOBILE) {
+            throw new DomainException(CoreError.TOKEN_NO_EXISTE);
+        }
+        boolean sesionVigente = sesionDelToken
                 .map(sesion -> sesion.isUsable(ahora, reglasSesion.inactividadDe(sesion.channel())))
                 .orElse(false);
         if (!sesionVigente) {
@@ -97,7 +104,7 @@ public class RecordPunchService implements RecordPunchUseCase {
 
         // La validación también cuenta como latido.
         tokens.guardar(token);
-        marcaciones.guardar(new Punch(null, equipo.companyId(), empleado.id(), equipo.id(), tipo,
+        marcaciones.guardar(Punch.deTablet(equipo.companyId(), empleado.id(), equipo.id(), tipo,
                 momento, solicitud.ipEquipo(), solicitud.foto()));
         equipo.registrarLatido(solicitud.ipEquipo(), momento);
         equipos.guardar(equipo);

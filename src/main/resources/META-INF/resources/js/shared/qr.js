@@ -1,3 +1,8 @@
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Los QR de asistencia traen un UUID; cualquier otro QR se rechaza sin llamar al servidor. */
+export const esTokenDeAsistencia = (texto) => UUID.test(texto);
+
 /**
  * Dibuja un QR como un solo <path> SVG. Usa qrcode-generator (vendor/qrcode.js), cargado como script clásico
  * antes del módulo: la página debe incluirlo.

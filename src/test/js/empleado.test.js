@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { problemaDePin } from '../../main/resources/META-INF/resources/js/empleado/model.js';
-import { EmpleadoPresenter } from '../../main/resources/META-INF/resources/js/empleado/presenter.js';
+import { EmpleadoPresenter, avisoDeZona } from '../../main/resources/META-INF/resources/js/empleado/presenter.js';
+import { PROBLEMAS_UBICACION, leerUbicacion } from '../../main/resources/META-INF/resources/js/shared/ubicacion.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
 
 const EMPRESA = { code: 'demo', name: 'Demo' };
@@ -34,14 +35,17 @@ function modelo(cambios = {}) {
   };
 }
 
+const EN_LA_OFICINA = { latitud: -2.17, longitud: -79.92, precisionM: 15 };
+let sensores;
 const presentador = (m = modelo(), respuestas = {}) => {
   vista = vistaFalsa({ estaOculta: false, ...respuestas });
-  return new EmpleadoPresenter(vista, m, pwa, reloj);
+  return new EmpleadoPresenter(vista, m, pwa, reloj, sensores);
 };
 const vistas = () => vista.llamadas.filter((l) => l.metodo === 'mostrar').map((l) => l.args[0]);
 
 beforeEach(() => {
   temporizadores = [];
+  sensores = { ubicacion: async () => EN_LA_OFICINA };
   pwa = { iniciar() {}, revisar() {} };
 });
 
@@ -139,4 +143,111 @@ test('momento seguro para actualizar: nunca con el QR ni con un PIN a medio escr
 test('enlace de otra empresa con una sesión abierta: avisa y no mezcla identidades', async () => {
   await presentador(modelo({ empresaDelEnlace: 'otra' })).iniciar();
   assert.match(vista.ultima('mostrarAvisoOtraEmpresa').args[0], /sesión abierta en Demo/);
+});
+
+// ---------- Modo escritorio: el celular escanea el código de la PC ----------
+const PERFIL_ESCRITORIO = { ...PERFIL, empresa: { ...EMPRESA, punchMode: 'DESK' } };
+const MARCADO = { nombre: 'Ana', tipo: 'ENTRADA', fechaHora: '2026-12-14T13:02:00Z', fueraDeZona: false, distanciaM: 12 };
+const ESCRITORIO = {
+  escanear: Promise.resolve(TOKEN.token),
+  tomarSelfie: Promise.resolve('Zm90bw=='),
+};
+
+async function enMarcar(cambios = {}, respuestas = {}) {
+  const p = presentador(modelo({ perfil: async () => PERFIL_ESCRITORIO, ...cambios }), { ...ESCRITORIO, ...respuestas });
+  await p.iniciar();
+  return p;
+}
+
+test('modo escritorio: muestra «Marcar» y no pide el QR del celular', async () => {
+  let tokens = 0;
+  await enMarcar({ token: async () => { tokens++; return TOKEN; } });
+  await new Promise(setImmediate);
+  assert.deepEqual(vistas(), ['cargando', 'marcar']);
+  assert.equal(tokens, 0);
+});
+
+test('marcar: escanea, toma la foto y envía el token con la ubicación', async () => {
+  let enviado;
+  const p = await enMarcar({ marcar: async (datos) => { enviado = datos; return MARCADO; } });
+  await p.marcar();
+  assert.deepEqual(enviado, { token: TOKEN.token, latitud: -2.17, longitud: -79.92, precisionM: 15, foto: 'Zm90bw==' });
+  assert.deepEqual(vista.ultima('mostrarMarcado').args, [MARCADO, null]);
+  assert.ok(temporizadores.some((t) => t.ms === 10_000), 'vuelve al botón después de un rato');
+  assert.ok(vista.ultima('cancelarEscaneo'), 'apaga la cámara');
+});
+
+test('marcar sin ubicación: envía null y avisa por qué quedó fuera de zona', async () => {
+  sensores = { ubicacion: async () => ({ problema: 'DENEGADA' }) };
+  let enviado;
+  const p = await enMarcar({ marcar: async (datos) => { enviado = datos; return { ...MARCADO, fueraDeZona: true, distanciaM: null }; } });
+  await p.marcar();
+  assert.equal(enviado.latitud, null);
+  assert.equal(vista.ultima('mostrarMarcado').args[1], PROBLEMAS_UBICACION.DENEGADA);
+});
+
+test('cancelar el escaneo: no envía nada y vuelve al botón', async () => {
+  let envios = 0;
+  const p = await enMarcar({ marcar: async () => { envios++; } }, { escanear: Promise.resolve(null) });
+  await p.marcar();
+  assert.equal(envios, 0);
+  assert.deepEqual(vista.ultima('mostrarPasoMarcar').args, ['listo']);
+});
+
+test('sin cámara: explica que falta el permiso', async () => {
+  const p = await enMarcar({}, { escanear: Promise.reject(new Error('NotAllowedError')) });
+  await p.marcar();
+  assert.match(vista.ultima('mostrarErrorMarcar').args[0], /cámara/);
+});
+
+test('rechazo del servidor: muestra el motivo y se puede volver a intentar', async () => {
+  const otro = async () => { throw errorApi(422, 'TOKEN_DE_OTRO_EMPLEADO', 'Este código es de la PC de otra persona.'); };
+  const p = await enMarcar({ marcar: otro });
+  await p.marcar();
+  assert.deepEqual(vista.ultima('mostrarErrorMarcar').args, ['Este código es de la PC de otra persona.']);
+  assert.equal(p.marcando, false);
+});
+
+test('celular no registrado o sesión cerrada al marcar: vuelve al ingreso con el mensaje', async () => {
+  const cerrada = async () => { throw errorApi(401, 'SESION_REVOCADA', 'Tu sesión fue cerrada.'); };
+  const p = await enMarcar({ marcar: cerrada });
+  await p.marcar();
+  assert.equal(vistas().at(-1), 'login');
+  assert.deepEqual(vista.ultima('mostrarErrorLogin').args, ['Tu sesión fue cerrada.']);
+});
+
+test('si la empresa volvió a la tablet, recarga el perfil', async () => {
+  let perfiles = 0;
+  const tablet = async () => { throw errorApi(403, 'EMPRESA_EN_MODO_TABLET', '…'); };
+  const p = await enMarcar({ marcar: tablet, perfil: async () => { perfiles++; return PERFIL_ESCRITORIO; } });
+  await p.marcar();
+  assert.equal(perfiles, 2);
+});
+
+test('al pasar a segundo plano mientras escanea: apaga la cámara y no envía', async () => {
+  let envios = 0;
+  let leer;
+  const escaneo = new Promise((r) => { leer = r; });
+  const p = await enMarcar({ marcar: async () => { envios++; return MARCADO; } }, { escanear: escaneo });
+  const marcando = p.marcar();
+  p.cambioDeVisibilidad(true);
+  leer(TOKEN.token);
+  await marcando;
+  assert.equal(envios, 0);
+  assert.ok(vista.ultima('cancelarEscaneo'));
+});
+
+test('avisoDeZona: nada en la oficina; distancia en m o km si no', () => {
+  assert.equal(avisoDeZona({ fueraDeZona: false, distanciaM: 30 }, EN_LA_OFICINA), null);
+  assert.match(avisoDeZona({ fueraDeZona: true, distanciaM: 420 }, EN_LA_OFICINA), /a 420 m de la oficina/);
+  assert.match(avisoDeZona({ fueraDeZona: true, distanciaM: 1234 }, EN_LA_OFICINA), /a 1\.2 km de la oficina/);
+});
+
+test('leerUbicacion: coordenadas, permiso negado, sin señal y sin soporte', async () => {
+  const gps = (exito, error) => ({ getCurrentPosition: (ok, falla) => (exito ? ok(exito) : falla(error)) });
+  assert.deepEqual(await leerUbicacion(gps({ coords: { latitude: 1, longitude: 2, accuracy: 14.6 } })),
+    { latitud: 1, longitud: 2, precisionM: 15 });
+  assert.deepEqual(await leerUbicacion(gps(null, { code: 1 })), { problema: 'DENEGADA' });
+  assert.deepEqual(await leerUbicacion(gps(null, { code: 3 })), { problema: 'SIN_SENAL' });
+  assert.deepEqual(await leerUbicacion(null), { problema: 'NO_SOPORTADA' });
 });

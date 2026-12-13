@@ -1,15 +1,23 @@
+import { esTokenDeAsistencia } from '../shared/qr.js';
+import { PROBLEMAS_UBICACION, leerUbicacion } from '../shared/ubicacion.js';
 import { problemaDePin } from './model.js';
 
 const MARGEN_OCULTAR_S = 4;           // la vigencia supera a la renovación en ≥ 5 s (lo exige el servidor)
 const ESPERAS_REINTENTO_S = [5, 10, 20, 30];
 const SIN_CONEXION = 'No pudimos conectar con el servidor. Intenta nuevamente.';
 const ENLACE_NO_VALIDO = 'El enlace de tu empresa no es válido. Pide uno nuevo.';
+const SIN_CAMARA = 'No se pudo abrir la cámara. Revisa que el navegador tenga permiso para usarla.';
+const MOSTRAR_RESULTADO_S = 10;   // después vuelve al botón «Marcar»
 
 /** Tiempo real; las pruebas pasan uno falso. */
 const RELOJ = { despues: (f, ms) => setTimeout(f, ms), cancelar: (id) => clearTimeout(id) };
+/** GPS real; las pruebas pasan uno falso. */
+const SENSORES = { ubicacion: () => leerUbicacion() };
 
 /**
- * Máquina de estados de la credencial: cargando → login / pin / qr / sin-conexion / sin-empresa.
+ * Máquina de estados de la credencial: cargando → login / pin / qr / marcar / sin-conexion / sin-empresa.
+ * «qr» es el modo tablet (el celular muestra su código); «marcar», el modo escritorio (el celular escanea
+ * el código de la PC del empleado y envía su ubicación y una foto).
  * Cada cambio de pantalla abre un «ciclo» nuevo: las respuestas que llegan de un ciclo anterior se descartan.
  */
 export class EmpleadoPresenter {
@@ -19,13 +27,15 @@ export class EmpleadoPresenter {
   ocultador = null;      // oculta el QR si no llega uno nuevo a tiempo
   reintentos = 0;
   reintentar = () => this.iniciarSesion();
+  marcando = false;      // modo escritorio: hay una marcación en curso (cámara, foto o envío)
 
   /** @param pwa { iniciar({ esMomentoSeguro, antesDeActualizar }), revisar() } */
-  constructor(vista, modelo, pwa, reloj = RELOJ) {
+  constructor(vista, modelo, pwa, reloj = RELOJ, sensores = SENSORES) {
     this.vista = vista;
     this.modelo = modelo;
     this.pwa = pwa;
     this.reloj = reloj;
+    this.sensores = sensores;
   }
 
   iniciar() {
@@ -34,6 +44,7 @@ export class EmpleadoPresenter {
     v.alDefinirPin((pin, confirmacion) => this.definirPin(pin, confirmacion));
     v.alSalir(() => this.salir());   // también «cambiar de empresa»: al salir se presenta la del enlace
     v.alReintentarQr(() => this.refrescar());
+    v.alMarcar(() => this.marcar());
     v.alReintentarConexion(() => this.reintentarAhora());
     v.alCambiarVisibilidad((oculta) => this.cambioDeVisibilidad(oculta));
     v.alConectar(() => {
@@ -80,6 +91,7 @@ export class EmpleadoPresenter {
   /** Se actualiza solo cuando no hay un QR en pantalla ni un PIN a medio escribir. */
   esMomentoSeguro() {
     return this.vistaActual !== 'qr'
+      && !this.marcando
       && !(this.vistaActual === 'login' && this.vista.hayPinEscrito())
       && !(this.vistaActual === 'pin' && this.vista.hayPinNuevoEscrito());
   }
@@ -129,8 +141,8 @@ export class EmpleadoPresenter {
 
   cambioDeVisibilidad(oculta) {
     if (oculta) {
-      // En segundo plano no se piden tokens ni queda un QR en pantalla
-      if (this.vistaActual === 'qr') this.vaciarPantalla();
+      // En segundo plano no se piden tokens ni queda un QR (ni la cámara) en pantalla
+      if (this.vistaActual === 'qr' || this.vistaActual === 'marcar') this.vaciarPantalla();
     } else if (this.vistaActual === 'cargando' || this.vistaActual === 'sin-conexion') {
       this.reintentos = 0;
       this.iniciarSesion();
@@ -198,6 +210,11 @@ export class EmpleadoPresenter {
     if (perfil.cambiarPin) {   // PIN temporal: el servidor no entrega QR hasta que defina el suyo
       this.vista.mostrarErrorPin(null);
       this.mostrar('pin');
+      return;
+    }
+    if (perfil.empresa.punchMode === 'DESK') {
+      this.vista.prepararMarcar();
+      this.mostrar('marcar');
       return;
     }
     this.mostrar('qr');
@@ -279,4 +296,71 @@ export class EmpleadoPresenter {
     // Si el siguiente no llega a tiempo, no se queda en pantalla un QR vencido
     this.ocultador = this.reloj.despues(() => this.vista.ocultarQr(), (renovarEnSegundos + MARGEN_OCULTAR_S) * 1000);
   }
+
+  // ---------- Marcar (modo escritorio) ----------
+  /**
+   * Ubicación en paralelo → escanear el QR de la PC (cámara trasera) → selfie (cámara frontal) → enviar.
+   * Sin ubicación o sin foto igual se envía: el servidor decide (fuera de zona, sin foto).
+   */
+  async marcar() {
+    if (this.marcando || this.vistaActual !== 'marcar') return;
+    this.marcando = true;
+    const mio = this.nuevoCiclo();
+    const ubicacion = this.sensores.ubicacion();
+    try {
+      this.vista.mostrarPasoMarcar('escaneando');
+      let token;
+      try {
+        token = await this.vista.escanear(esTokenDeAsistencia);
+      } catch {
+        if (mio === this.ciclo) this.vista.mostrarErrorMarcar(SIN_CAMARA);
+        return;
+      }
+      if (mio !== this.ciclo) return;
+      if (!token) {   // canceló
+        this.vista.mostrarPasoMarcar('listo');
+        return;
+      }
+      this.vista.mostrarPasoMarcar('foto');
+      const foto = await this.vista.tomarSelfie();
+      if (mio !== this.ciclo) return;
+      this.vista.mostrarPasoMarcar('enviando');
+      const lugar = await ubicacion;
+      const resultado = await this.modelo.marcar({
+        token,
+        latitud: lugar.latitud ?? null,
+        longitud: lugar.longitud ?? null,
+        precisionM: lugar.precisionM ?? null,
+        foto,
+      });
+      if (mio !== this.ciclo) return;
+      this.vista.mostrarMarcado(resultado, avisoDeZona(resultado, lugar));
+      this.temporizador = this.reloj.despues(() => {
+        if (mio === this.ciclo) this.vista.mostrarPasoMarcar('listo');
+      }, MOSTRAR_RESULTADO_S * 1000);
+    } catch (error) {
+      if (mio === this.ciclo) await this.errorAlMarcar(error);
+    } finally {
+      this.marcando = false;
+      this.vista.cancelarEscaneo();
+    }
+  }
+
+  async errorAlMarcar(error) {
+    if (error.motivo === 'PIN_TEMPORAL' || error.motivo === 'EMPRESA_EN_MODO_TABLET') {
+      this.iniciarSesion();   // le restablecieron el PIN, o la empresa volvió a la tablet
+    } else if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
+      await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
+    } else {
+      this.vista.mostrarErrorMarcar(error.estado === 0 ? SIN_CONEXION : error.mensaje);
+    }
+  }
+}
+
+/** El aviso que acompaña a una marcación fuera de zona (null si fue en la oficina). */
+export function avisoDeZona({ fueraDeZona, distanciaM }, lugar) {
+  if (!fueraDeZona) return null;
+  if (lugar.problema) return PROBLEMAS_UBICACION[lugar.problema];
+  const lejos = distanciaM >= 1000 ? `${(distanciaM / 1000).toFixed(1)} km` : `${distanciaM} m`;
+  return `Quedó registrada como «fuera de zona»: estabas a ${lejos} de la oficina.`;
 }

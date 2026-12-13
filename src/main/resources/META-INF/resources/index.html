@@ -143,7 +143,24 @@
         <button id="reintentar" class="boton boton--secundario" type="button">Reintentar ahora</button>
       </div>
 
-      <div class="progreso" aria-hidden="true">
+      <!-- Modo escritorio: el celular escanea el código de la PC -->
+      <div id="bloque-marcar" class="marcar" hidden>
+        <div id="escaner" class="escaner" hidden>
+          <video id="video-marcar" muted playsinline></video>
+          <div id="escaner-marco" class="escaner__marco" aria-hidden="true"></div>
+        </div>
+        <p id="paso-marcar" class="marcar__paso" role="status"></p>
+        <div id="resultado-marcar" class="marcado" role="status" aria-live="assertive" hidden>
+          <span id="marcado-tipo" class="marcado__tipo"></span>
+          <span id="marcado-hora" class="marcado__hora"></span>
+        </div>
+        <p id="aviso-marcar" class="aviso aviso--naranja" role="alert" hidden></p>
+        <p id="error-marcar" class="aviso aviso--peligro" role="alert" hidden></p>
+        <button id="marcar" class="boton" type="button">Marcar</button>
+        <button id="cancelar-escaneo" class="boton boton--secundario" type="button" hidden>Cancelar</button>
+      </div>
+
+      <div id="progreso-qr" class="progreso" aria-hidden="true">
         <div class="progreso__pista"><div id="barra" class="progreso__barra"></div></div>
         <div class="progreso__textos"><span>Código de un solo uso</span><span id="ultima-revision"></span></div>
       </div>

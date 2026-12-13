@@ -48,5 +48,7 @@ export class EmpleadoModel {
   definirPin(pin) { return this.llamar('api/pin', { cuerpo: { pin } }); }
   salir() { return this.llamar('api/salir'); }
   token() { return this.llamar('api/qr/token'); }
+  /** Modo escritorio. datos: { token, latitud, longitud, precisionM, foto } */
+  marcar(datos) { return this.llamar('api/marcar', { cuerpo: datos }); }
   version() { return this.llamar('api/version', { metodo: 'GET' }); }
 }

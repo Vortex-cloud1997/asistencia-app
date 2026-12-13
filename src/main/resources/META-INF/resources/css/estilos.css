@@ -408,3 +408,9 @@
   .mapa { height: 360px; border-radius: 12px; border: 1px solid var(--borde, #d0d5dd); }
 }
 
+/* ---------- Escritorio (PC): mismo diseño que el celular, con el QR más grande ---------- */
+@layer pantallas {
+  .escritorio { max-width: 560px; }
+  .escritorio .credencial__qr svg { width: min(360px, 70vw, 48vh); }
+}
+

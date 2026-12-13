@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Marcar desde tu escritorio · MarcaQR</title>
+  <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/estilos.css">
+  <!-- Orden: primero la librería (script clásico), después el módulo que la usa -->
+  <script src="vendor/qrcode.js" defer></script>
+  <script type="module" src="js/escritorio/main.js"></script>
+</head>
+<body>
+<!-- Modo escritorio: la PC muestra el QR y el celular del empleado lo escanea. Sin service worker (no es la PWA). -->
+<main class="celular escritorio">
+
+  <section id="vista-cargando" aria-labelledby="texto-cargando">
+    <img class="marca-logo marca-logo--grande" src="img/pwa/icon-192.png" alt="">
+    <p id="texto-cargando" class="estado__texto" role="status">Cargando…</p>
+  </section>
+
+  <section id="vista-sin-conexion" hidden aria-labelledby="titulo-sin-conexion">
+    <img class="marca-logo marca-logo--grande" src="img/pwa/icon-192.png" alt="">
+    <h1 id="titulo-sin-conexion" class="estado__titulo">Sin conexión</h1>
+    <p class="estado__texto">No pudimos conectar con el servidor. Revisa la conexión de esta computadora.</p>
+    <button id="reintentar-conexion" class="boton boton--primario" type="button">Reintentar</button>
+    <p id="texto-reintento" class="silencioso estado__nota" role="status"></p>
+  </section>
+
+  <section id="vista-sin-empresa" hidden aria-labelledby="titulo-sin-empresa">
+    <img class="marca-logo marca-logo--grande" src="img/pwa/icon-192.png" alt="">
+    <h1 id="titulo-sin-empresa" class="estado__titulo">MarcaQR</h1>
+    <p id="texto-sin-empresa" class="estado__texto">Abre el enlace que te dio tu empresa para marcar desde tu escritorio.</p>
+  </section>
+
+  <section id="vista-login" hidden aria-labelledby="titulo-login">
+    <div class="encabezado__marca">
+      <img id="login-logo" class="marca-logo" src="img/pwa/icon-192.png" alt="">
+      <span id="login-empresa" class="encabezado__empresa"></span>
+    </div>
+    <div>
+      <h1 id="titulo-login" class="login__titulo">Marca desde tu escritorio</h1>
+      <p class="login__texto">Ingresa con tu código de empleado y tu PIN. Después escanea el código con tu celular.</p>
+    </div>
+    <form id="form-login" class="login__form" novalidate>
+      <div class="campo">
+        <label for="codigo">Código de empleado</label>
+        <input id="codigo" name="codigo" autocomplete="username" required>
+      </div>
+      <div class="campo">
+        <label for="pin">PIN</label>
+        <input id="pin" name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" required>
+      </div>
+      <p id="error-login" class="aviso aviso--peligro" role="alert" hidden></p>
+      <button class="boton boton--primario" type="submit">Ingresar</button>
+    </form>
+    <p class="silencioso" style="text-align:center;font-size:13px">¿Olvidaste tu PIN? Pídele uno nuevo a tu supervisor.</p>
+  </section>
+
+  <section id="vista-pin" hidden aria-labelledby="titulo-pin">
+    <div>
+      <h1 id="titulo-pin" class="login__titulo">Define tu PIN</h1>
+      <p class="login__texto">Ingresaste con un PIN temporal. Elige tus propios 4 dígitos: solo tú los conocerás.</p>
+    </div>
+    <form id="form-pin" class="login__form" novalidate>
+      <div class="campo">
+        <label for="pin-nuevo">PIN nuevo</label>
+        <input id="pin-nuevo" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required>
+      </div>
+      <div class="campo">
+        <label for="pin-confirmacion">Repite el PIN</label>
+        <input id="pin-confirmacion" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required>
+      </div>
+      <p id="error-pin" class="aviso aviso--peligro" role="alert" hidden></p>
+      <button class="boton boton--primario" type="submit">Guardar PIN</button>
+    </form>
+    <button id="salir-pin" class="enlace" type="button">Salir</button>
+  </section>
+
+  <section id="vista-qr" hidden aria-labelledby="nombre">
+    <header class="encabezado">
+      <div class="encabezado__marca">
+        <img id="qr-logo" class="marca-logo" src="img/pwa/icon-192.png" alt="">
+        <div>
+          <div id="encabezado-empresa" class="encabezado__empresa"></div>
+          <div id="fecha" class="encabezado__fecha"></div>
+        </div>
+      </div>
+      <time id="reloj" class="reloj"></time>
+    </header>
+
+    <div class="credencial">
+      <div class="credencial__persona">
+        <div id="iniciales" class="avatar" aria-hidden="true"></div>
+        <div>
+          <div id="nombre" class="credencial__nombre"></div>
+          <div id="cargo" class="credencial__cargo"></div>
+        </div>
+      </div>
+      <div id="bloque-qr" hidden>
+        <div class="credencial__qr">
+          <svg id="qr" role="img" aria-label="Código QR para marcar asistencia" shape-rendering="crispEdges">
+            <path id="qr-modulos" fill="#0f172a"></path>
+          </svg>
+        </div>
+      </div>
+      <div class="progreso" aria-hidden="true">
+        <div class="progreso__pista"><div id="barra" class="progreso__barra"></div></div>
+        <div class="progreso__textos"><span>Código de un solo uso</span><span id="ultima-revision"></span></div>
+      </div>
+    </div>
+
+    <p class="indicacion">Abre MarcaQR en tu celular, toca <strong>Marcar</strong> y escanea este código.</p>
+
+    <footer class="pie">
+      <span id="codigo-empleado"></span>
+      <button id="salir" class="enlace" type="button">Salir</button>
+    </footer>
+  </section>
+</main>
+</body>
+</html>

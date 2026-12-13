@@ -1,8 +1,7 @@
 package com.asistencia.core.application.port.in;
 
-import com.asistencia.core.domain.model.EmployeeSession.Channel;
-
 import com.asistencia.core.domain.model.Employee;
+import com.asistencia.core.domain.model.EmployeeSession.Channel;
 
 public interface LoginUseCase {
 

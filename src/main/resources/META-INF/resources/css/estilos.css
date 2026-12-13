@@ -414,3 +414,40 @@
   .escritorio .credencial__qr svg { width: min(360px, 70vw, 48vh); }
 }
 
+/* ---------- Celular en el modo escritorio: escanear el código de la PC ---------- */
+@layer pantallas {
+  .marcar { display: flex; flex-direction: column; gap: 14px; }
+  .marcar__paso { text-align: center; color: var(--texto-2); min-height: 1.4em; }
+  .escaner {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #0b0f19;
+    display: grid;
+    place-items: center;
+  }
+  .escaner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .escaner--selfie video { transform: scaleX(-1); }   /* como un espejo */
+  .escaner__marco {
+    position: relative;
+    width: 70%;
+    aspect-ratio: 1;
+    border-radius: 14px;
+    box-shadow: 0 0 0 100vmax rgb(11 15 25 / 0.45);
+    outline: 3px solid #a5b4fc;
+  }
+  .escaner--selfie .escaner__marco { border-radius: 50%; }
+  .marcado {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 20px;
+    border-radius: 16px;
+    background: var(--exito-fondo);
+    color: var(--exito-texto);
+  }
+  .marcado__tipo { font-family: var(--letra-titulo); font-weight: 700; font-size: 24px; }
+  .marcado__hora { font-family: var(--letra-titulo); font-weight: 600; font-size: 44px; font-variant-numeric: tabular-nums; }
+}

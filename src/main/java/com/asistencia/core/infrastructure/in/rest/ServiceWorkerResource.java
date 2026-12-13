@@ -45,7 +45,10 @@ public class ServiceWorkerResource {
             "js/shared/pin.js",
             "js/shared/qr.js",
             "js/shared/tiempo.js",
+            "js/shared/ubicacion.js",
             "vendor/qrcode.js",
+            "vendor/qr-scanner.min.js",          // modo escritorio: escanear el código de la PC
+            "vendor/qr-scanner-worker.min.js",   // lo carga qr-scanner.min.js con import() dinámico
             "img/icono.svg",
             "img/pwa/icon-192.png",
             "img/pwa/icon-512.png",

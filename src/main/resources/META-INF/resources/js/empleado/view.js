@@ -1,9 +1,20 @@
+import QrScanner from '../../vendor/qr-scanner.min.js';
 import { aviso, porId } from '../shared/dom.js';
 import { aplicarIdentidad as pintarIdentidad } from '../shared/identidad.js';
 import { borrarQr, dibujarQr } from '../shared/qr.js';
-import { fechaLarga, relojEn } from '../shared/tiempo.js';
+import { fechaLarga, hora, relojEn } from '../shared/tiempo.js';
 
 const VISTAS = ['cargando', 'sin-conexion', 'sin-empresa', 'login', 'pin', 'qr'];
+/** «marcar» (modo escritorio) usa la misma pantalla que «qr», sin el código y con el botón «Marcar». */
+const SECCION = { marcar: 'qr' };
+const PASOS_MARCAR = {
+  listo: 'Toca «Marcar» y escanea el código que muestra tu PC.',
+  escaneando: 'Apunta la cámara al código de tu PC.',
+  foto: 'Mira a la cámara: tomamos una foto como respaldo.',
+  enviando: 'Registrando tu marcación…',
+};
+const ESPERA_SELFIE_MS = 5_000;
+const AJUSTE_CAMARA_MS = 700;   // la cámara frontal tarda en ajustar la luz
 const ESTADOS_RED = {
   EN_RED: ['aviso--exito', 'Conectado a la red de la empresa'],
   SIN_REFERENCIA: ['aviso--neutro', 'Muestra tu código a la tablet para marcar'],
@@ -12,6 +23,10 @@ const ESTADOS_RED = {
 
 /** Vista de la credencial: DOM y eventos del navegador. No decide nada ni llama a la API. */
 export class EmpleadoView {
+  escaner = null;            // QrScanner mientras se escanea el código de la PC
+  terminarEscaneo = null;    // resuelve la promesa de escanear()
+  flujoSelfie = null;        // MediaStream de la cámara frontal
+
   // ---------- Eventos ----------
   alIngresar(manejador) {
     enviarFormulario('form-login', () => manejador(porId('codigo').value.trim(), porId('pin').value));
@@ -29,6 +44,11 @@ export class EmpleadoView {
 
   alReintentarQr(manejador) {
     porId('reintentar').addEventListener('click', () => manejador());
+  }
+
+  alMarcar(manejador) {
+    porId('marcar').addEventListener('click', () => manejador());
+    porId('cancelar-escaneo').addEventListener('click', () => this.cancelarEscaneo());
   }
 
   alReintentarConexion(manejador) {
@@ -67,8 +87,18 @@ export class EmpleadoView {
   // ---------- Pantallas ----------
   mostrar(vista) {
     document.querySelector('.celular').dataset.vista = vista;
+    const seccion = SECCION[vista] ?? vista;
     for (const v of VISTAS) {
-      porId(`vista-${v}`).hidden = v !== vista;
+      porId(`vista-${v}`).hidden = v !== seccion;
+    }
+    const escritorio = vista === 'marcar';
+    porId('bloque-marcar').hidden = !escritorio;
+    for (const id of ['progreso-qr', 'estado-red']) {
+      porId(id).hidden = escritorio;
+    }
+    if (escritorio) {
+      porId('bloque-fuera').hidden = true;
+      porId('indicacion').textContent = 'Marca con el código que muestra tu PC.';
     }
   }
 
@@ -91,6 +121,8 @@ export class EmpleadoView {
       porId(id).textContent = '';
     }
     this.ocultarQr();
+    this.cancelarEscaneo();
+    this.prepararMarcar();
   }
 
   prepararSinConexion({ cierrePendiente, espera }) {
@@ -165,6 +197,97 @@ export class EmpleadoView {
     barra.style.transition = `width ${segundos * 1000}ms linear`;
     barra.style.width = '0%';
   }
+
+  // ---------- Marcar (modo escritorio) ----------
+  prepararMarcar() {
+    this.mostrarPasoMarcar('listo');
+  }
+
+  /** listo · escaneando · foto · enviando */
+  mostrarPasoMarcar(paso) {
+    porId('paso-marcar').textContent = PASOS_MARCAR[paso];
+    porId('escaner').hidden = paso !== 'escaneando' && paso !== 'foto';
+    porId('escaner').classList.toggle('escaner--selfie', paso === 'foto');
+    porId('marcar').hidden = paso !== 'listo';
+    porId('cancelar-escaneo').hidden = paso !== 'escaneando';
+    if (paso !== 'listo') {
+      porId('resultado-marcar').hidden = true;
+      aviso(porId('aviso-marcar'), null);
+      aviso(porId('error-marcar'), null);
+    }
+  }
+
+  /** ENTRADA o SALIDA en grande, con la hora y, si fue fuera de zona, el aviso. */
+  mostrarMarcado({ tipo, fechaHora }, avisoZona) {
+    this.mostrarPasoMarcar('listo');
+    porId('paso-marcar').textContent = '';
+    porId('marcado-tipo').textContent = tipo === 'ENTRADA' ? 'Entrada registrada' : 'Salida registrada';
+    porId('marcado-hora').textContent = hora(fechaHora);
+    porId('resultado-marcar').hidden = false;
+    aviso(porId('aviso-marcar'), avisoZona);
+  }
+
+  mostrarErrorMarcar(mensaje) {
+    this.mostrarPasoMarcar('listo');
+    porId('resultado-marcar').hidden = true;
+    aviso(porId('aviso-marcar'), null);
+    aviso(porId('error-marcar'), mensaje);
+  }
+
+  /**
+   * Abre la cámara trasera hasta leer un código válido.
+   * @returns el texto del código, o null si se canceló. Falla si no se puede abrir la cámara.
+   */
+  async escanear(esValido) {
+    this.cancelarEscaneo();
+    const leido = new Promise((resolver) => { this.terminarEscaneo = resolver; });
+    this.escaner = new QrScanner(porId('video-marcar'), ({ data }) => {
+      if (esValido(data)) this.cancelarEscaneo(data);
+    }, { preferredCamera: 'environment', maxScansPerSecond: 5, returnDetailedScanResult: true });
+    try {
+      await this.escaner.start();
+    } catch (error) {
+      this.cancelarEscaneo();
+      throw error;
+    }
+    return leido;
+  }
+
+  /** Apaga las cámaras. Si se estaba escaneando, escanear() responde {@code valor} (null = cancelado). */
+  cancelarEscaneo(valor = null) {
+    this.escaner?.stop();
+    this.escaner?.destroy();
+    this.escaner = null;
+    this.flujoSelfie?.getTracks().forEach((pista) => pista.stop());
+    this.flujoSelfie = null;
+    const terminar = this.terminarEscaneo;
+    this.terminarEscaneo = null;
+    terminar?.(valor);
+  }
+
+  /** Foto pequeña (~30 KB) con la cámara frontal, en base64 sin «data:». Null si no se pudo: no impide marcar. */
+  async tomarSelfie() {
+    const video = porId('video-marcar');
+    try {
+      this.flujoSelfie = await conEspera(navigator.mediaDevices.getUserMedia(
+        { video: { facingMode: 'user', width: { ideal: 640 } }, audio: false }), ESPERA_SELFIE_MS);
+      video.srcObject = this.flujoSelfie;
+      await video.play();
+      await new Promise((listo) => { setTimeout(listo, AJUSTE_CAMARA_MS); });
+      if (!video.videoWidth) return null;
+      const lienzo = document.createElement('canvas');
+      lienzo.width = 320;
+      lienzo.height = Math.round(320 * video.videoHeight / video.videoWidth);
+      lienzo.getContext('2d').drawImage(video, 0, 0, lienzo.width, lienzo.height);
+      return lienzo.toDataURL('image/jpeg', 0.6).split(',')[1];
+    } catch {
+      return null;
+    } finally {
+      this.flujoSelfie?.getTracks().forEach((pista) => pista.stop());
+      this.flujoSelfie = null;
+      video.srcObject = null;
+    }
+  }
 }
 
 /** Envía un formulario con el botón deshabilitado mientras se procesa. */
@@ -179,4 +302,9 @@ function enviarFormulario(id, procesar) {
       if (boton) boton.disabled = false;
     }
   });
+}
+
+/** Rechaza si la promesa no termina a tiempo (p. ej. el permiso de la cámara quedó sin responder). */
+function conEspera(promesa, ms) {
+  return Promise.race([promesa, new Promise((_, rechazar) => { setTimeout(() => rechazar(new Error('tiempo')), ms); })]);
 }

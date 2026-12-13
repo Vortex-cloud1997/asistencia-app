@@ -5,10 +5,13 @@ import com.asistencia.core.application.port.out.PunchRepository;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.LastPunch;
 import com.asistencia.core.domain.model.Punch;
+import com.asistencia.core.domain.model.PunchLocation;
 import com.asistencia.core.domain.model.PunchType;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -26,8 +29,17 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
         entidad.fechaHora = m.fechaHora();
         entidad.ip = m.ip();
         entidad.foto = m.foto();
+        entidad.origen = m.origen();
+        PunchLocation ubicacion = m.ubicacion();
+        if (ubicacion != null) {
+            entidad.latitud = coordenada(ubicacion.latitud());
+            entidad.longitud = coordenada(ubicacion.longitud());
+            entidad.precisionM = ubicacion.precisionM();
+            entidad.distanciaM = ubicacion.distanciaM();
+            entidad.fueraDeZona = ubicacion.fueraDeZona();
+        }
         persist(entidad);
-        return new Punch(entidad.id, m.companyId(), m.empleadoId(), m.equipoId(), m.tipo(), m.fechaHora(), m.ip(), m.foto());
+        return m.conId(entidad.id);
     }
 
     @Override
@@ -70,5 +82,10 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
                 .getResultStream()
                 .filter(foto -> foto != null)
                 .findFirst();
+    }
+
+    /** Seis decimales (~11 cm), como la columna. */
+    private static BigDecimal coordenada(Double valor) {
+        return valor == null ? null : BigDecimal.valueOf(valor).setScale(6, RoundingMode.HALF_UP);
     }
 }

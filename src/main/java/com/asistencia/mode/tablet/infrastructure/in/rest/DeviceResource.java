@@ -6,6 +6,7 @@ import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase.PunchRe
 import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase;
 import com.asistencia.shared.infrastructure.rest.ApiError;
 import com.asistencia.shared.infrastructure.rest.ClientIp;
+import com.asistencia.shared.infrastructure.rest.PhotoPayload;
 import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
@@ -25,7 +26,6 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
 import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
-import java.util.Base64;
 import java.util.UUID;
 
 /** Endpoints del equipo de la entrada, autenticados con la cabecera X-Llave-Equipo. */
@@ -38,7 +38,6 @@ public class DeviceResource {
 
     static final String ESQUEMA = "llaveEquipo";
     static final String CABECERA_LLAVE = "X-Llave-Equipo";
-    private static final int FOTO_MAXIMA_BYTES = 200 * 1024;   // normalmente ~30 KB
 
     private final RecordHeartbeatUseCase registrarLatido;
     private final RecordPunchUseCase validarMarcacion;
@@ -96,23 +95,8 @@ public class DeviceResource {
         if (peticion == null || peticion.token() == null) {
             throw error(400, "SIN_TOKEN", "Falta el código QR.");
         }
-        byte[] foto = decodificarFoto(peticion.foto());
+        byte[] foto = PhotoPayload.decode(peticion.foto());
         return validarMarcacion.validar(new PunchRequest(peticion.token(), llave, ClientIp.de(request), foto));
-    }
-
-    private static byte[] decodificarFoto(String base64) {
-        if (base64 == null || base64.isBlank()) {
-            return null;   // la cámara pudo fallar: se acepta sin foto
-        }
-        try {
-            byte[] foto = Base64.getDecoder().decode(base64);
-            if (foto.length > FOTO_MAXIMA_BYTES) {
-                throw error(413, "FOTO_MUY_GRANDE", "La foto supera 200 KB.");
-            }
-            return foto;
-        } catch (IllegalArgumentException e) {
-            throw error(400, "FOTO_INVALIDA", "La foto no es base64 válido.");
-        }
     }
 
     private static WebApplicationException error(int estado, String motivo, String mensaje) {

@@ -60,13 +60,15 @@ Todas las páginas cuelgan de la misma base (en el lab, `https://<host>/asistenc
 
 | Página | URL | Quién la abre | Modo | Estado |
 |---|---|---|---|---|
-| App del empleado | `/asistencia/?empresa=CODIGO` | Empleado, en su celular (se instala como MarcaQR) | Los dos: en tablet muestra su QR; en escritorio, el botón «Marcar» | ✅ (botón «Marcar»: en construcción) |
+| App del empleado | `/asistencia/?empresa=CODIGO` | Empleado, en su celular (se instala como MarcaQR) | Los dos: en tablet muestra su QR; en escritorio, el botón «Marcar» | ✅ |
 | Validador | `/asistencia/validador.html` | La tablet de la entrada (se configura una vez con su llave) | Tablet | ✅ |
-| Escritorio | `/asistencia/escritorio.html?empresa=CODIGO` | Empleado, en su PC (sesión propia de 8 h) | Escritorio | ✅ Ingreso, PIN y QR que rota (el escaneo desde el celular: en construcción) |
+| Escritorio | `/asistencia/escritorio.html?empresa=CODIGO` | Empleado, en su PC (sesión propia de 8 h) | Escritorio | ✅ Ingreso, PIN y QR que rota |
 | Panel | `/asistencia/panel.html` | Administradoras de la empresa | Los dos | ✅ |
 | Activar cuenta | `/asistencia/activar.html#token` | Administradora nueva (llega con su enlace) | Los dos | ✅ |
 
-`CODIGO` es el código público de la empresa (por ejemplo `vmdental`). Mientras el escaneo desde el celular esté en construcción, el celular de una empresa en `DESK` sigue mostrando su QR para la tablet.
+`CODIGO` es el código público de la empresa (por ejemplo `vmdental`).
+
+**Marcar en el modo escritorio:** en el celular, «Marcar» → la cámara trasera lee el QR de la PC → la frontal toma una foto de respaldo → se envía con la ubicación (pedida en paralelo, hasta 10 s). El celular muestra «Entrada» o «Salida» en grande y, si estaba lejos de la oficina o sin ubicación, el aviso «fuera de zona». Solo sirve el QR de **la PC del mismo empleado**, desde **su celular registrado**. El sitio necesita permiso de cámara y de ubicación (en el lab, la cabecera `Permissions-Policy` del nginx del celular debe permitir `camera=(self)` y `geolocation=(self)`).
 
 El celular y la PC tienen **sesiones separadas** (cookies `sesion` y `sesion_pc`): entrar en una no cierra la otra, y la de la PC vence antes (8 h sin uso) porque la pantalla puede quedar a la vista.
 
@@ -161,6 +163,7 @@ Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `
 | `asistencia.ventana-latido` | `ASISTENCIA_VENTANA_LATIDO` | `3m` | Hasta cuándo un latido cuenta como reciente |
 | `asistencia.zona-horaria` | `ASISTENCIA_ZONA_HORARIA` | `America/Guayaquil` | Dónde empieza y termina "hoy" |
 | `asistencia.validar-red` | `ASISTENCIA_VALIDAR_RED` | `true` | `false` = **modo demo**: no compara IPs |
+| `asistencia.ubicacion.fuera-de-zona` | `ASISTENCIA_UBICACION_FUERA_DE_ZONA` | `REGISTRAR` | Modo escritorio, lejos de la oficina o sin ubicación: `REGISTRAR` la marca como «fuera de zona» (visible para la administradora); `RECHAZAR` no la registra (403 `FUERA_DE_ZONA`) |
 | `asistencia.sesion.inactividad` | `ASISTENCIA_SESION_INACTIVIDAD` | `360h` (15 días) | La sesión del celular vence tras este tiempo sin actividad |
 | `asistencia.sesion.inactividad-escritorio` | `ASISTENCIA_SESION_INACTIVIDAD_ESCRITORIO` | `8h` | La sesión de la PC (modo escritorio) vence tras este tiempo sin actividad |
 | `asistencia.sesion.renovar-cada` | `ASISTENCIA_SESION_RENOVAR_CADA` | `1h` | Cada cuánto se registra la actividad en la base |
@@ -195,6 +198,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/escritorio/qr` | PC (escritorio) | Cookie `sesion_pc` | `200` token y cuándo renovarlo · `401` · `403` |
 | `POST /api/escritorio/salir` | PC (escritorio) | — | `204` (no cierra la sesión del celular) |
 | `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
+| `POST /api/marcar` | Celular (escritorio) | Cookies `sesion` y `dispositivo` | `200` marcación + `fueraDeZona` y `distanciaM` · `400` · `401` · `403` · `409` · `413` · `422` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
 | `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `400` · `401` · `403` · `409` · `413` · `422` |
 | `POST /api/operator/companies` | Operador | Cabecera `X-Operator-Key` | `201` empresa · `400` · `401` · `409` |
@@ -249,6 +253,8 @@ Todos los errores tienen la misma forma:
 | `CREDENCIALES_INVALIDAS` | 401 | Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie desconocida o de otro canal (la de la PC no sirve en el celular, ni al revés) |
 | `EMPRESA_EN_MODO_TABLET` | 403 | La PC pidió un QR pero la empresa volvió al modo tablet |
+| `TOKEN_DE_OTRO_EMPLEADO` | 422 | Modo escritorio: el celular escaneó el QR de la PC de otra persona (el token no se gasta) |
+| `FUERA_DE_ZONA` | 403 | Modo escritorio con `RECHAZAR`: lejos de la oficina o sin ubicación |
 | `DISPOSITIVO_NO_REGISTRADO` | 403 | Modo escritorio: el empleado ya tiene otro celular registrado (o este perdió su cookie); soporte lo libera desde el panel |
 | `SESION_VENCIDA` | 401 | 15 días sin actividad: hay que ingresar de nuevo |
 | `SESION_REEMPLAZADA` | 401 | El empleado ingresó desde otro dispositivo (una sola sesión activa) |
@@ -411,6 +417,7 @@ Lo que ya hace:
 - **Llave del operador:** el servidor solo conoce su huella, compara en tiempo constante y, sin huella configurada, rechaza todo. No da acceso a empleados ni marcaciones. Cada alta queda en el log, nunca la llave.
 - **Sesión en el servidor:** la cookie solo lleva un valor aleatorio de 256 bits (`HttpOnly`, `SameSite=Strict`, `Secure` fuera de dev); en la base se guarda su hash SHA-256. Una sola sesión activa por empleado, vencimiento a los 15 días sin actividad y revocación inmediata. Los QR quedan atados a la sesión que los pidió.
 - **Celular registrado (modo escritorio):** el primer ingreso desde el celular lo registra con un secreto aleatorio en la cookie `dispositivo` (`HttpOnly`, `SameSite=Strict`, 400 días); en la base solo queda su huella SHA-256. Con el código y el PIN correctos, otro celular no entra (`DISPOSITIVO_NO_REGISTRADO`) y no cierra la sesión del registrado. Si el empleado cambia o pierde el celular, soporte lo libera en el panel: se cierra su sesión del celular y el próximo que ingrese queda registrado. La PC no registra ni exige celular.
+- **Marcar en el modo escritorio:** el QR de la PC vive 15 s y es de un solo uso; solo lo acepta el celular registrado **del mismo empleado** (otro empleado recibe `TOKEN_DE_OTRO_EMPLEADO` y el token queda sin gastar). La tablet no acepta el QR de una PC, ni un celular el QR de otro celular. La ubicación se compara con la oficina (Haversine); la precisión del GPS solo se guarda. Cualquier rechazo deshace todo: el token no se gasta. Limitación conocida: un GPS falso (apps de «ubicación simulada») no se detecta; la foto y la marca «fuera de zona» quedan como respaldo.
 - **Límite de intentos de ingreso** por empresa + código y por IP. En el panel, usar un enlace de acceso (activación o restablecimiento) borra los fallos de esa cuenta, no los de la IP.
 - **Mismo error** para código inexistente, PIN errado o empleado inactivo.
 - **La IP se lee de la conexión**, nunca de un dato del cuerpo de la petición.
@@ -583,7 +590,8 @@ src/main/java/com/asistencia
 - [x] Modo escritorio: configuración por empresa con mapa (Leaflet + OpenStreetMap)
 - [x] Modo escritorio: sesiones por canal y página de la PC (`escritorio.html`)
 - [x] Modo escritorio: celular registrado y «Liberar celular» en el panel
-- [ ] Modo escritorio: marcación con ubicación y foto, reporte con «fuera de zona»
+- [x] Modo escritorio: marcación desde el celular con ubicación y foto
+- [ ] Modo escritorio: reporte con origen, «fuera de zona», precisión y mapa
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

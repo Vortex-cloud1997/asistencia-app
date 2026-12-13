@@ -1,8 +1,10 @@
 package com.asistencia.core.infrastructure.out.persistence;
 
+import com.asistencia.core.domain.model.PunchOrigin;
 import com.asistencia.core.domain.model.PunchType;
 import jakarta.persistence.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
@@ -19,8 +21,8 @@ public class PunchEntity {
     @Column(name = "empleado_id", nullable = false)
     public Long empleadoId;
 
-    @Column(name = "equipo_id", nullable = false)
-    public Long equipoId;
+    @Column(name = "equipo_id")
+    public Long equipoId;           // null en las del modo escritorio
 
     /** Relación de solo lectura: da el "join" con el nombre del empleado en el reporte. El equipo se
      *  guarda solo como id: la marcación es del núcleo y no conoce la tabla de equipos del modo tablet. */
@@ -39,4 +41,24 @@ public class PunchEntity {
     public String ip;
 
     public byte[] foto;             // bytea (sin @Lob)
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    public PunchOrigin origen = PunchOrigin.TABLET;
+
+    // Ubicación del celular (modo escritorio)
+    @Column(precision = 9, scale = 6)
+    public BigDecimal latitud;
+
+    @Column(precision = 9, scale = 6)
+    public BigDecimal longitud;
+
+    @Column(name = "precision_m")
+    public Integer precisionM;
+
+    @Column(name = "distancia_m")
+    public Integer distanciaM;
+
+    @Column(name = "fuera_de_zona", nullable = false)
+    public boolean fueraDeZona;
 }

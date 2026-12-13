@@ -11,7 +11,14 @@ public interface LoginUseCase {
      */
     StartedSession iniciar(String empresa, String codigo, String pin, String ip, Channel canal);
 
+    /**
+     * Igual, con el secreto del celular (cookie {@code dispositivo}): un modo puede exigir que sea el celular
+     * registrado del empleado (ver {@code MobileDeviceGuard}).
+     */
+    StartedSession iniciar(String empresa, String codigo, String pin, String ip, Channel canal, String dispositivo);
+
     /** {@code tokenSesion} va en la cookie; en la base solo queda su hash. */
-    record StartedSession(Employee empleado, String tokenSesion) {
+    /** @param dispositivoNuevo secreto que el celular debe guardar en su cookie, o null si no hay nada que guardar */
+    record StartedSession(Employee empleado, String tokenSesion, String dispositivoNuevo) {
     }
 }

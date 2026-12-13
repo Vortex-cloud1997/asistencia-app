@@ -184,7 +184,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | Método y ruta | Quién | Autenticación | Respuesta |
 |---|---|---|---|
 | `GET /api/empresas/{code}` | Celular | — (pública) | `200` nombre, logo, color y `punchMode` (`TABLET` o `DESK`; nunca la ubicación) · `404` |
-| `POST /api/login` | Celular | — | `200` perfil + empresa + cookie · `401` · `429` |
+| `POST /api/login` | Celular | — (en modo escritorio, cookie `dispositivo` del celular registrado) | `200` perfil + empresa + cookie; en modo escritorio, el primer ingreso registra el celular y entrega la cookie `dispositivo` · `401` · `403` celular no registrado · `429` |
 | `GET /api/yo` | Celular | Cookie `sesion` | `200` perfil + empresa (no renueva la sesión) · `401` |
 | `GET /api/version` | Soporte | — | `200` versión desplegada (SHA corto) |
 | `POST /api/pin` | Celular | Cookie `sesion` | `204` PIN propio definido (solo con PIN temporal) · `400` · `401` · `409` |
@@ -215,6 +215,8 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/employees` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `201` empleado y PIN temporal (única vez) · `400` · `401` · `403` · `409` |
 | `POST /api/admin/employees/{id}/reset-pin` | `PIN_RESET` | Cookie `admin_session` | `200` PIN temporal nuevo; cierra su sesión · `401` · `403` · `404` |
 | `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` · `401` · `403` · `404` |
+| `GET /api/admin/mobile-devices` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` celulares registrados (`employeeId`, `registeredAt`; nunca el secreto) · `401` · `403` |
+| `DELETE /api/admin/mobile-devices/{employeeId}` | `DEVICE_RELEASE` | Cookie `admin_session` | `204` libera el celular y cierra su sesión del celular (idempotente) · `401` · `403` · `404` |
 | `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay) · `401` · `403` |
 | `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
 | `GET /api/admin/company/punch-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo (`TABLET`/`DESK`) y, en escritorio, la ubicación · `401` · `403` |
@@ -231,7 +233,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | Rol | Para quién | Permisos |
 |---|---|---|
 | `READER` (lectura) | Gerencia, auditoría | `REPORT_READ`, `PHOTO_READ`, `EMPLOYEE_READ` |
-| `SUPPORT` (soporte) | Equipo de soporte | Lo de lectura + `PIN_RESET` |
+| `SUPPORT` (soporte) | Equipo de soporte | Lo de lectura + `PIN_RESET` y `DEVICE_RELEASE` (liberar celular) |
 | `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluidos `ADMIN_MANAGE` y `COMPANY_SETTINGS` (modo de marcación) |
 
 La administradora que crea el operador siempre es `ADMIN`. Nadie cambia su propio rol ni se da de baja, y siempre queda al menos una `ADMIN` activa por empresa. Un cambio de rol toma efecto en la siguiente petición, sin volver a ingresar.
@@ -247,6 +249,7 @@ Todos los errores tienen la misma forma:
 | `CREDENCIALES_INVALIDAS` | 401 | Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie desconocida o de otro canal (la de la PC no sirve en el celular, ni al revés) |
 | `EMPRESA_EN_MODO_TABLET` | 403 | La PC pidió un QR pero la empresa volvió al modo tablet |
+| `CELULAR_NO_REGISTRADO` | 403 | Modo escritorio: el empleado ya tiene otro celular registrado (o este perdió su cookie); soporte lo libera desde el panel |
 | `SESION_VENCIDA` | 401 | 15 días sin actividad: hay que ingresar de nuevo |
 | `SESION_REEMPLAZADA` | 401 | El empleado ingresó desde otro dispositivo (una sola sesión activa) |
 | `SESION_REVOCADA` | 401 | Cerró sesión o la revocó soporte |
@@ -407,6 +410,7 @@ Lo que ya hace:
 - **Enlaces de acceso de un solo uso** (48 h): solo se guarda su hash, el token va tras `#` (no viaja al servidor al abrir la página) y la página lo quita de la barra de direcciones. Cada enlace nuevo anula los anteriores; definir la contraseña cierra las sesiones abiertas. Nadie más que la administradora conoce su contraseña.
 - **Llave del operador:** el servidor solo conoce su huella, compara en tiempo constante y, sin huella configurada, rechaza todo. No da acceso a empleados ni marcaciones. Cada alta queda en el log, nunca la llave.
 - **Sesión en el servidor:** la cookie solo lleva un valor aleatorio de 256 bits (`HttpOnly`, `SameSite=Strict`, `Secure` fuera de dev); en la base se guarda su hash SHA-256. Una sola sesión activa por empleado, vencimiento a los 15 días sin actividad y revocación inmediata. Los QR quedan atados a la sesión que los pidió.
+- **Celular registrado (modo escritorio):** el primer ingreso desde el celular lo registra con un secreto aleatorio en la cookie `dispositivo` (`HttpOnly`, `SameSite=Strict`, 400 días); en la base solo queda su huella SHA-256. Con el código y el PIN correctos, otro celular no entra (`CELULAR_NO_REGISTRADO`) y no cierra la sesión del registrado. Si el empleado cambia o pierde el celular, soporte lo libera en el panel: se cierra su sesión del celular y el próximo que ingrese queda registrado. La PC no registra ni exige celular.
 - **Límite de intentos de ingreso** por empresa + código y por IP. En el panel, usar un enlace de acceso (activación o restablecimiento) borra los fallos de esa cuenta, no los de la IP.
 - **Mismo error** para código inexistente, PIN errado o empleado inactivo.
 - **La IP se lee de la conexión**, nunca de un dato del cuerpo de la petición.
@@ -448,7 +452,9 @@ Instalarla es opcional: en el navegador funciona igual.
 
 **Después de un despliegue la app sigue en la versión anterior.** Es normal mientras el empleado tiene el QR en pantalla: se actualiza sola la próxima vez que abra la app o la deje en segundo plano. Si persiste: cerrar todas las pestañas de MarcaQR y abrir de nuevo.
 
-**Un teléfono quedó atascado** (no se actualiza, pantalla en blanco): en ese teléfono, ajustes del sitio → *Borrar datos*, y volver a abrir el enlace de la empresa. El empleado solo tendrá que ingresar de nuevo.
+**Un teléfono quedó atascado** (no se actualiza, pantalla en blanco): en ese teléfono, ajustes del sitio → *Borrar datos*, y volver a abrir el enlace de la empresa. El empleado solo tendrá que ingresar de nuevo. En una empresa en **modo escritorio**, borrar los datos borra también la cookie del celular registrado: además hay que liberar su celular (siguiente punto).
+
+**El empleado cambió o perdió su celular** (modo escritorio; al ingresar ve «Este celular no está registrado»). En el panel, pestaña Empleados, alguien con rol soporte o administración pulsa **Liberar celular** en su fila. Su sesión en el celular anterior se cierra al instante y el próximo celular con el que ingrese queda registrado.
 
 **Muchos teléfonos atascados por un service worker defectuoso** (procedimiento correctivo): desplegar con `ASISTENCIA_PWA_SERVICE_WORKER=false`. Cada teléfono, al abrir la app, recibe un `sw.js` que borra la caché de MarcaQR y se desinstala; desde la siguiente apertura todo viene de la red. La sesión del empleado se conserva (está en la cookie, no en la caché). Corregido el problema, volver a `true`. La variable queda en el `deployment.yaml` con `true` para que el interruptor esté a la vista.
 
@@ -576,7 +582,8 @@ src/main/java/com/asistencia
 - [x] Roles del panel (lectura, soporte, administración) y gestión de administradoras
 - [x] Modo escritorio: configuración por empresa con mapa (Leaflet + OpenStreetMap)
 - [x] Modo escritorio: sesiones por canal y página de la PC (`escritorio.html`)
-- [ ] Modo escritorio: celular registrado, marcación con ubicación y foto, reporte con «fuera de zona»
+- [x] Modo escritorio: celular registrado y «Liberar celular» en el panel
+- [ ] Modo escritorio: marcación con ubicación y foto, reporte con «fuera de zona»
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

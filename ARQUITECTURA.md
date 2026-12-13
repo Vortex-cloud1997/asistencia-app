@@ -32,6 +32,12 @@ Un edificio con tres pisos:
 **Por qué importa:** el producto se entrega por partes (por ejemplo, una copia con licencia que solo
 lleva `shared` + `core` + `mode/desk`). Si las fronteras se respetan, separar es borrar una carpeta.
 
+**Cuando el núcleo necesita algo de un modo** (inversión de dependencias): el núcleo declara un puerto de
+salida y trae una implementación por defecto marcada con `@DefaultBean`; el modo pone la suya y Quarkus
+la prefiere. Ejemplo: al ingresar desde el celular, `LoginService` llama a `MobileDeviceGuard`. En `core`,
+`NoMobileDeviceGuard` no exige nada; en `mode.desk`, `RegisteredPhoneGuard` exige el celular registrado.
+Si se borra `mode/desk`, el ingreso sigue funcionando sin celular registrado.
+
 ## 3. Capas hexagonales (dentro de cada zona)
 
 ```
@@ -102,6 +108,8 @@ con dos ya basta si el código es idéntico).
 3. Sus reglas en `mode/<modo>/application/<Modo>Rules` y su productor en `infrastructure/config`.
 4. Reutilizar del núcleo: `QrToken`, `LastPunch`, sesiones, repositorios.
 5. Agregar sus reglas de frontera en `ArchitectureTest` (que no use otros modos).
+6. Si el núcleo debe consultarlo en un flujo común (como el ingreso), implementar el puerto de extensión
+   del núcleo (ver §2), nunca un `if` por modo dentro de `core`.
 
 ## 8. Nombres e idioma
 

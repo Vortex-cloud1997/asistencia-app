@@ -13,6 +13,8 @@ public enum Permission {
     EMPLOYEE_READ,
     /** Restablecer el PIN de un empleado (genera uno temporal y cierra su sesión). */
     PIN_RESET,
+    /** Liberar el celular registrado de un empleado (modo escritorio) para que registre otro. */
+    DEVICE_RELEASE,
     /** Dar de alta, de baja y reactivar empleados. */
     EMPLOYEE_WRITE,
     /** Crear administradoras, cambiar su rol, darlas de baja y enviarles enlaces. */

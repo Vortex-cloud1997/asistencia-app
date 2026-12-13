@@ -44,8 +44,7 @@ class ArchitectureTest {
     static final ArchRule deskNoConoceTablet = noClasses()
             .that().resideInAPackage("com.asistencia.mode.desk..")
             .should().dependOnClassesThat().resideInAPackage("com.asistencia.mode.tablet..")
-            .because("cada modo se puede quitar sin romper el otro")
-            .allowEmptyShould(true);   // mode.desk todavía no tiene clases
+            .because("cada modo se puede quitar sin romper el otro");
 
     // ---------- Capas hexagonales (en cada zona) ----------
 

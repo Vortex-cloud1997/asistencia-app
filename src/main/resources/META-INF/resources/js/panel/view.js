@@ -1,5 +1,5 @@
 import { aviso, crear, mostrarSolo, porId } from '../shared/dom.js';
-import { hora } from '../shared/tiempo.js';
+import { fechaCorta, hora } from '../shared/tiempo.js';
 import { ROLES, urlFoto } from './model.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
@@ -271,17 +271,23 @@ export class PanelView {
     porId('aviso-pin').hidden = true;
   }
 
-  #filaEmpleado(empleado, { restablecerPin, bajaYReactivar }) {
-    const { code, name, position, active, pinPending } = empleado;
+  #filaEmpleado(empleado, { restablecerPin, bajaYReactivar, escritorio, liberarCelular }) {
+    const { code, name, position, active, pinPending, celularDesde } = empleado;
     const tr = document.createElement('tr');
     const estado = celda();
     estado.firstChild.append(crear('span', active ? 'chip chip--exito' : 'chip chip--neutro', active ? 'Activo' : 'De baja'));
     if (active && pinPending) {
       estado.firstChild.append(' ', crear('span', 'chip chip--ambar', 'PIN por definir'));
     }
+    if (escritorio && active) {
+      estado.firstChild.append(' ', celularDesde
+        ? crear('span', 'chip chip--neutro', `Celular desde ${fechaCorta(celularDesde)}`)
+        : crear('span', 'chip chip--ambar', 'Sin celular'));
+    }
     const acciones = celda();
     const botones = [];
     if (active && restablecerPin) botones.push(this.#accion('Restablecer PIN', 'restablecer-pin', empleado));
+    if (active && liberarCelular && celularDesde) botones.push(this.#accion('Liberar celular', 'liberar-celular', empleado));
     if (active && bajaYReactivar) botones.push(this.#accion('Dar de baja', 'dar-de-baja', empleado));
     if (!active && bajaYReactivar) botones.push(this.#accion('Reactivar', 'reactivar', empleado));
     botones.forEach((boton, i) => acciones.firstChild.append(...(i ? [' ', boton] : [boton])));

@@ -7,6 +7,7 @@ import com.asistencia.core.application.port.in.CurrentSessionUseCase;
 import com.asistencia.core.application.port.in.LoginUseCase.StartedSession;
 import com.asistencia.core.application.port.in.LoginUseCase;
 import com.asistencia.core.application.port.in.LogoutUseCase;
+import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.shared.infrastructure.rest.ApiError;
 import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.vertx.core.http.HttpServerRequest;
@@ -71,7 +72,7 @@ public class SessionResource {
             @Schema(description = "true si ingresó con un PIN temporal: debe definir el suyo antes de ver su QR")
             boolean cambiarPin) {
 
-        static Profile de(SessionProfile perfil) {
+        public static Profile de(SessionProfile perfil) {
             return new Profile(perfil.empleado().nombre(), perfil.empleado().iniciales(), perfil.empleado().cargo(),
                     perfil.empleado().codigo(), perfil.empresa(), perfil.empleado().pinTemporal());
         }
@@ -96,8 +97,8 @@ public class SessionResource {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     public Response login(LoginRequest peticion, @Context HttpServerRequest request) {
         StartedSession sesion = iniciarSesion.iniciar(peticion.empresa(), peticion.codigo(), peticion.pin(),
-                ClientIp.de(request));
-        return Response.ok(Profile.de(sesionActual.current(sesion.tokenSesion())))
+                ClientIp.de(request), Channel.MOBILE);
+        return Response.ok(Profile.de(sesionActual.current(sesion.tokenSesion(), Channel.MOBILE)))
                 .cookie(cookie.crear(sesion.tokenSesion()))
                 .build();
     }
@@ -113,7 +114,7 @@ public class SessionResource {
     @APIResponse(responseCode = "401", description = "Sin sesión, o sesión vencida, reemplazada o revocada",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     public Profile yo(@Parameter(hidden = true) @CookieParam(SessionCookie.NOMBRE) String sesion) {
-        return Profile.de(sesionActual.current(sesion));
+        return Profile.de(sesionActual.current(sesion, Channel.MOBILE));
     }
 
     @POST
@@ -130,7 +131,7 @@ public class SessionResource {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     public Response pin(@Parameter(hidden = true) @CookieParam(SessionCookie.NOMBRE) String sesion,
                         PinChangeRequest peticion) {
-        definirPin.definir(sesion, peticion == null ? null : peticion.pin());
+        definirPin.definir(sesion, peticion == null ? null : peticion.pin(), Channel.MOBILE);
         return Response.noContent().build();
     }
 

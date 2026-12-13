@@ -62,11 +62,13 @@ Todas las páginas cuelgan de la misma base (en el lab, `https://<host>/asistenc
 |---|---|---|---|---|
 | App del empleado | `/asistencia/?empresa=CODIGO` | Empleado, en su celular (se instala como MarcaQR) | Los dos: en tablet muestra su QR; en escritorio, el botón «Marcar» | ✅ (botón «Marcar»: en construcción) |
 | Validador | `/asistencia/validador.html` | La tablet de la entrada (se configura una vez con su llave) | Tablet | ✅ |
-| Escritorio | `/asistencia/escritorio.html?empresa=CODIGO` | Empleado, en su PC | Escritorio | 🔜 En construcción |
+| Escritorio | `/asistencia/escritorio.html?empresa=CODIGO` | Empleado, en su PC (sesión propia de 8 h) | Escritorio | ✅ Ingreso, PIN y QR que rota (el escaneo desde el celular: en construcción) |
 | Panel | `/asistencia/panel.html` | Administradoras de la empresa | Los dos | ✅ |
 | Activar cuenta | `/asistencia/activar.html#token` | Administradora nueva (llega con su enlace) | Los dos | ✅ |
 
-`CODIGO` es el código público de la empresa (por ejemplo `vmdental`). Mientras el modo escritorio esté en construcción, una empresa en `DESK` sigue marcando igual que en tablet.
+`CODIGO` es el código público de la empresa (por ejemplo `vmdental`). Mientras el escaneo desde el celular esté en construcción, el celular de una empresa en `DESK` sigue mostrando su QR para la tablet.
+
+El celular y la PC tienen **sesiones separadas** (cookies `sesion` y `sesion_pc`): entrar en una no cierra la otra, y la de la PC vence antes (8 h sin uso) porque la pantalla puede quedar a la vista.
 
 ### Poner en marcha una empresa
 
@@ -159,7 +161,8 @@ Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `
 | `asistencia.ventana-latido` | `ASISTENCIA_VENTANA_LATIDO` | `3m` | Hasta cuándo un latido cuenta como reciente |
 | `asistencia.zona-horaria` | `ASISTENCIA_ZONA_HORARIA` | `America/Guayaquil` | Dónde empieza y termina "hoy" |
 | `asistencia.validar-red` | `ASISTENCIA_VALIDAR_RED` | `true` | `false` = **modo demo**: no compara IPs |
-| `asistencia.sesion.inactividad` | `ASISTENCIA_SESION_INACTIVIDAD` | `360h` (15 días) | La sesión vence tras este tiempo sin actividad |
+| `asistencia.sesion.inactividad` | `ASISTENCIA_SESION_INACTIVIDAD` | `360h` (15 días) | La sesión del celular vence tras este tiempo sin actividad |
+| `asistencia.sesion.inactividad-escritorio` | `ASISTENCIA_SESION_INACTIVIDAD_ESCRITORIO` | `8h` | La sesión de la PC (modo escritorio) vence tras este tiempo sin actividad |
 | `asistencia.sesion.renovar-cada` | `ASISTENCIA_SESION_RENOVAR_CADA` | `1h` | Cada cuánto se registra la actividad en la base |
 | `asistencia.login.max-fallos-cuenta` | `ASISTENCIA_LOGIN_MAX_FALLOS_CUENTA` | `5` | Intentos fallidos por empresa + código en la ventana |
 | `asistencia.login.max-fallos-ip` | `ASISTENCIA_LOGIN_MAX_FALLOS_IP` | `20` | Intentos fallidos por IP en la ventana |
@@ -186,6 +189,11 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `GET /api/version` | Soporte | — | `200` versión desplegada (SHA corto) |
 | `POST /api/pin` | Celular | Cookie `sesion` | `204` PIN propio definido (solo con PIN temporal) · `400` · `401` · `409` |
 | `POST /api/salir` | Celular | — | `204` |
+| `POST /api/escritorio/login` | PC (escritorio) | — | `200` perfil + empresa + cookie `sesion_pc` (solo empresas en modo escritorio) · `401` · `429` |
+| `GET /api/escritorio/yo` | PC (escritorio) | Cookie `sesion_pc` | `200` perfil + empresa · `401` |
+| `POST /api/escritorio/pin` | PC (escritorio) | Cookie `sesion_pc` | `204` PIN propio definido · `400` · `401` · `409` |
+| `POST /api/escritorio/qr` | PC (escritorio) | Cookie `sesion_pc` | `200` token y cuándo renovarlo · `401` · `403` |
+| `POST /api/escritorio/salir` | PC (escritorio) | — | `204` (no cierra la sesión del celular) |
 | `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
 | `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `400` · `401` · `403` · `409` · `413` · `422` |
@@ -237,7 +245,8 @@ Todos los errores tienen la misma forma:
 | `motivo` | HTTP | Cuándo |
 |---|---|---|
 | `CREDENCIALES_INVALIDAS` | 401 | Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
-| `SESION_INVALIDA` | 401 | Sin cookie o cookie desconocida |
+| `SESION_INVALIDA` | 401 | Sin cookie, cookie desconocida o de otro canal (la de la PC no sirve en el celular, ni al revés) |
+| `EMPRESA_EN_MODO_TABLET` | 403 | La PC pidió un QR pero la empresa volvió al modo tablet |
 | `SESION_VENCIDA` | 401 | 15 días sin actividad: hay que ingresar de nuevo |
 | `SESION_REEMPLAZADA` | 401 | El empleado ingresó desde otro dispositivo (una sola sesión activa) |
 | `SESION_REVOCADA` | 401 | Cerró sesión o la revocó soporte |
@@ -538,7 +547,7 @@ src/main/java/com/asistencia
 │       └── out/                 persistence/ (JPA y Panache) · security/ (SecretProtectorAdapter)
 └── mode
     ├── tablet                   tablets, latido, validación de red
-    └── desk                     modo escritorio (en construcción): configuración desde el operador y el panel
+    └── desk                     modo escritorio (en construcción): configuración, sesión y QR de la PC
         ├── domain/              Device, NetworkPolicy, TabletError
         ├── application/         TabletRules, casos de uso de QR, latido, validar y equipos
         └── infrastructure/      DeviceResource, QrTokenResource, TabletOperatorResource, DeviceEntity…
@@ -566,7 +575,8 @@ src/main/java/com/asistencia
 - [x] Arquitectura en zonas (`shared` / `core` / `mode`) verificada con ArchUnit; frontend con MVP y pruebas con node:test
 - [x] Roles del panel (lectura, soporte, administración) y gestión de administradoras
 - [x] Modo escritorio: configuración por empresa con mapa (Leaflet + OpenStreetMap)
-- [ ] Modo escritorio: página de la PC, celular registrado, marcación con ubicación y foto, reporte con «fuera de zona»
+- [x] Modo escritorio: sesiones por canal y página de la PC (`escritorio.html`)
+- [ ] Modo escritorio: celular registrado, marcación con ubicación y foto, reporte con «fuera de zona»
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

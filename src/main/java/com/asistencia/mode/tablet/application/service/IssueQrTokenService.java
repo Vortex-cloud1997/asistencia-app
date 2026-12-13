@@ -8,6 +8,7 @@ import com.asistencia.core.application.port.out.QrTokenRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
+import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession;
 import com.asistencia.core.domain.model.QrToken;
 import com.asistencia.mode.tablet.application.TabletRules;
@@ -60,7 +61,8 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
         }
         EmployeeSession sesion = sesiones.byTokenHash(secretos.huellaDeLlave(tokenSesion))
                 .orElseThrow(() -> new DomainException(CoreError.SESION_INVALIDA));
-        sesion.ensureUsable(ahora, reglasSesion.inactividad());
+        sesion.ensureChannel(Channel.MOBILE);   // el QR del modo tablet lo pide el celular
+        sesion.ensureUsable(ahora, reglasSesion.inactividadDe(Channel.MOBILE));
 
         // Sin bloqueo: se llama cada pocos segundos y no debe frenar las marcaciones.
         Employee empleado = empleados.porId(sesion.employeeId())

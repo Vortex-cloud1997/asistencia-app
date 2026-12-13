@@ -5,16 +5,7 @@ const EMPRESA = 'asistencia.empresa';                    // última empresa usad
 const CIERRE_PENDIENTE = 'asistencia.cierrePendiente';   // salir sin conexión
 const PERFIL_ANTIGUO = 'asistencia.perfil';              // versiones anteriores guardaban el perfil aquí
 
-/** Regla del PIN propio. Devuelve el problema, o null si está bien (el servidor valida el resto). */
-export function problemaDePin(pin, confirmacion) {
-  if (!/^\d{4}$/.test(pin)) {
-    return 'El PIN debe tener 4 dígitos.';
-  }
-  if (pin !== confirmacion) {
-    return 'Los PIN no coinciden.';
-  }
-  return null;
-}
+export { problemaDePin } from '../shared/pin.js';
 
 /** Lo que se recuerda en el teléfono y las llamadas a la API. No sabe que existe una pantalla. */
 export class EmpleadoModel {

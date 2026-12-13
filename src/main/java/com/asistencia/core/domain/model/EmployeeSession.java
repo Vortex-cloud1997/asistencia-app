@@ -11,20 +11,30 @@ public class EmployeeSession {
 
     public enum RevokeReason { LOGOUT, REPLACED, ADMIN, PIN_CHANGED }
 
+    /** Desde dónde se abrió: cada canal tiene su propia sesión activa, su cookie y su vencimiento. */
+    public enum Channel {
+        /** El celular del empleado (la app MarcaQR). */
+        MOBILE,
+        /** La web de la PC en el modo escritorio. */
+        DESK
+    }
+
     private final Long id;
     private final Long companyId;
     private final Long employeeId;
+    private final Channel channel;
     private final String tokenHash;
     private final Instant createdAt;
     private Instant lastActivityAt;
     private Instant revokedAt;
     private RevokeReason revokeReason;
 
-    public EmployeeSession(Long id, Long companyId, Long employeeId, String tokenHash, Instant createdAt,
-                           Instant lastActivityAt, Instant revokedAt, RevokeReason revokeReason) {
+    public EmployeeSession(Long id, Long companyId, Long employeeId, Channel channel, String tokenHash,
+                           Instant createdAt, Instant lastActivityAt, Instant revokedAt, RevokeReason revokeReason) {
         this.id = id;
         this.companyId = companyId;
         this.employeeId = employeeId;
+        this.channel = channel;
         this.tokenHash = tokenHash;
         this.createdAt = createdAt;
         this.lastActivityAt = lastActivityAt;
@@ -32,8 +42,15 @@ public class EmployeeSession {
         this.revokeReason = revokeReason;
     }
 
-    public static EmployeeSession open(Long companyId, Long employeeId, String tokenHash, Instant now) {
-        return new EmployeeSession(null, companyId, employeeId, tokenHash, now, now, null, null);
+    public static EmployeeSession open(Long companyId, Long employeeId, Channel channel, String tokenHash, Instant now) {
+        return new EmployeeSession(null, companyId, employeeId, channel, tokenHash, now, now, null, null);
+    }
+
+    /** Una sesión de la PC no sirve en los endpoints del celular, ni al revés: se trata como inexistente. */
+    public void ensureChannel(Channel expected) {
+        if (channel != expected) {
+            throw new DomainException(CoreError.SESION_INVALIDA);
+        }
     }
 
     public boolean isUsable(Instant now, Duration inactivityLimit) {
@@ -70,6 +87,7 @@ public class EmployeeSession {
     public Long id() { return id; }
     public Long companyId() { return companyId; }
     public Long employeeId() { return employeeId; }
+    public Channel channel() { return channel; }
     public String tokenHash() { return tokenHash; }
     public Instant createdAt() { return createdAt; }
     public Instant lastActivityAt() { return lastActivityAt; }

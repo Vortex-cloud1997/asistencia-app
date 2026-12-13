@@ -39,6 +39,7 @@ class ServiceWorkerTest {
                         not(containsString("\"activar.html\"")),
                         not(containsString("js/validador/")),
                         not(containsString("js/panel/")),
+                        not(containsString("escritorio")),
                         not(containsString("\"api/"))));
     }
 }

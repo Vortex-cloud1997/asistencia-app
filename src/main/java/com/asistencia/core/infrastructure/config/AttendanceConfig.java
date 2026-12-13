@@ -98,9 +98,13 @@ public interface AttendanceConfig {
 
     interface Session {
 
-        /** La sesión vence tras este tiempo sin actividad válida (15 días). */
+        /** La sesión del celular vence tras este tiempo sin actividad válida (15 días). */
         @WithDefault("360h")
         Duration inactividad();
+
+        /** La sesión de la PC (modo escritorio) vence antes: la pantalla puede quedar a la vista de otros. */
+        @WithDefault("8h")
+        Duration inactividadEscritorio();
 
         /** La actividad se registra en la base como mucho una vez por este periodo. */
         @WithDefault("1h")

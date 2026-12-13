@@ -10,8 +10,10 @@ import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Company;
 import com.asistencia.core.domain.model.Employee;
+import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
 import com.asistencia.core.domain.model.EmployeeSession;
+import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -45,7 +47,7 @@ public class LoginService implements LoginUseCase {
 
     @Override
     @Transactional(dontRollbackOn = DomainException.class)   // el intento fallido debe quedar registrado
-    public StartedSession iniciar(String empresa, String codigo, String pin, String ip) {
+    public StartedSession iniciar(String empresa, String codigo, String pin, String ip, Channel canal) {
         Instant ahora = reloj.instant();
         Instant desde = ahora.minus(reglas.ventanaIntentos());
         if (fallos.countForAccountSince(empresa, codigo, desde) >= reglas.maxFallosCuenta()
@@ -56,6 +58,7 @@ public class LoginService implements LoginUseCase {
         // Mismo error en todos los casos para no revelar qué empresas o códigos existen.
         Optional<Employee> valido = companies.byCode(empresa)
                 .filter(Company::active)
+                .filter(company -> canal != Channel.DESK || company.punchMode() == PunchMode.DESK)
                 .flatMap(company -> empleados.porCodigo(company.id(), codigo))
                 .filter(Employee::activo)
                 .filter(empleado -> secretos.pinCoincide(pin, empleado.pinHash()));
@@ -67,10 +70,10 @@ public class LoginService implements LoginUseCase {
 
         // Mismo bloqueo que al marcar: logins simultáneos del empleado se procesan uno por uno.
         empleados.porIdParaMarcar(empleado.id());
-        sesiones.revokeActive(empleado.id(), ahora, RevokeReason.REPLACED);
+        sesiones.revokeActive(empleado.id(), canal, ahora, RevokeReason.REPLACED);
 
         String token = secretos.nuevoSecretoAleatorio();
-        sesiones.save(EmployeeSession.open(empleado.companyId(), empleado.id(), secretos.huellaDeLlave(token), ahora));
+        sesiones.save(EmployeeSession.open(empleado.companyId(), empleado.id(), canal, secretos.huellaDeLlave(token), ahora));
         return new StartedSession(empleado, token);
     }
 }

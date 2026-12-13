@@ -81,7 +81,7 @@ public class RecordPunchService implements RecordPunchUseCase {
         empleado.exigirActivo();
         // Un QR de una sesión cerrada, reemplazada o vencida ya no sirve.
         boolean sesionVigente = sesiones.byId(token.sessionId())
-                .map(sesion -> sesion.isUsable(ahora, reglasSesion.inactividad()))
+                .map(sesion -> sesion.isUsable(ahora, reglasSesion.inactividadDe(sesion.channel())))
                 .orElse(false);
         if (!sesionVigente) {
             throw new DomainException(CoreError.TOKEN_DE_SESION_CERRADA);

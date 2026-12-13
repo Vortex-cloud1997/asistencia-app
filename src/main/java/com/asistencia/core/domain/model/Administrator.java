@@ -18,9 +18,9 @@ public class Administrator {
     public enum Role {
         /** Gerencia o auditoría: solo mira. */
         READER(EnumSet.of(Permission.REPORT_READ, Permission.PHOTO_READ, Permission.EMPLOYEE_READ)),
-        /** Equipo de soporte: mira y ayuda con los PIN. */
+        /** Equipo de soporte: mira y ayuda con los PIN y los celulares. */
         SUPPORT(EnumSet.of(Permission.REPORT_READ, Permission.PHOTO_READ, Permission.EMPLOYEE_READ,
-                Permission.PIN_RESET)),
+                Permission.PIN_RESET, Permission.DEVICE_RELEASE)),
         /** Recursos Humanos o contabilidad: todo lo de su empresa. */
         ADMIN(EnumSet.allOf(Permission.class));
 

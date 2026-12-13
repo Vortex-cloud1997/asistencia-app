@@ -43,15 +43,17 @@ public class SessionResource {
     private final CurrentSessionUseCase sesionActual;
     private final ChangeTemporaryPinUseCase definirPin;
     private final SessionCookie cookie;
+    private final DeviceCookie cookieCelular;
 
     public SessionResource(LoginUseCase iniciarSesion, LogoutUseCase cerrarSesion,
                            CurrentSessionUseCase sesionActual, ChangeTemporaryPinUseCase definirPin,
-                           SessionCookie cookie) {
+                           SessionCookie cookie, DeviceCookie cookieCelular) {
         this.iniciarSesion = iniciarSesion;
         this.cerrarSesion = cerrarSesion;
         this.sesionActual = sesionActual;
         this.definirPin = definirPin;
         this.cookie = cookie;
+        this.cookieCelular = cookieCelular;
     }
 
     @Schema(name = "LoginPeticion")
@@ -95,12 +97,17 @@ public class SessionResource {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @APIResponse(responseCode = "429", description = "Demasiados intentos fallidos",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
-    public Response login(LoginRequest peticion, @Context HttpServerRequest request) {
+    public Response login(LoginRequest peticion,
+                          @Parameter(hidden = true) @CookieParam(DeviceCookie.NOMBRE) String dispositivo,
+                          @Context HttpServerRequest request) {
         StartedSession sesion = iniciarSesion.iniciar(peticion.empresa(), peticion.codigo(), peticion.pin(),
-                ClientIp.de(request), Channel.MOBILE);
-        return Response.ok(Profile.de(sesionActual.current(sesion.tokenSesion(), Channel.MOBILE)))
-                .cookie(cookie.crear(sesion.tokenSesion()))
-                .build();
+                ClientIp.de(request), Channel.MOBILE, dispositivo);
+        Response.ResponseBuilder respuesta = Response.ok(Profile.de(sesionActual.current(sesion.tokenSesion(), Channel.MOBILE)))
+                .cookie(cookie.crear(sesion.tokenSesion()));
+        if (sesion.dispositivoNuevo() != null) {
+            respuesta.cookie(cookieCelular.crear(sesion.dispositivoNuevo()));   // primer ingreso: este celular queda registrado
+        }
+        return respuesta.build();
     }
 
     @GET

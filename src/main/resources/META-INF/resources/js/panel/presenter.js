@@ -11,6 +11,9 @@ export class PanelPresenter {
   refresco = null;
   /** De la sesión: correo y permisos de su rol. El panel oculta lo que no puede; el servidor valida siempre. */
   perfil = { correo: null, permisos: new Set() };
+
+  /** TABLET o DESK. En el modo escritorio la lista de empleados muestra su celular registrado. */
+  modo = 'TABLET';
   /** Último modo leído del servidor: { punchMode, latitude, longitude, radiusM }. */
   ajustes = null;
 
@@ -72,6 +75,7 @@ export class PanelPresenter {
 
   entrar({ name, email, company, permissions = [] }) {
     this.perfil = { correo: email, permisos: new Set(permissions) };
+    this.modo = company.punchMode ?? 'TABLET';
     this.vista.mostrarPanel({ empresa: company.name, administradora: name, fecha: hoyIso() });
     this.vista.aplicarPermisos({
       altaEmpleados: this.puede('EMPLOYEE_WRITE'),
@@ -129,9 +133,16 @@ export class PanelPresenter {
   // ---------- Empleados ----------
   async cargarEmpleados() {
     try {
-      this.vista.pintarEmpleados(await this.modelo.empleados(), {
+      const escritorio = this.modo === 'DESK';
+      const [empleados, celulares] = await Promise.all([
+        this.modelo.empleados(),
+        escritorio ? this.modelo.celulares() : [],
+      ]);
+      this.vista.pintarEmpleados(conCelular(empleados, celulares), {
         restablecerPin: this.puede('PIN_RESET'),
         bajaYReactivar: this.puede('EMPLOYEE_WRITE'),
+        escritorio,
+        liberarCelular: escritorio && this.puede('DEVICE_RELEASE'),
       });
       this.vista.mostrarErrorEmpleados(null);
     } catch (error) {
@@ -155,6 +166,7 @@ export class PanelPresenter {
       case 'restablecer-pin': return this.restablecerPin(id, name);
       case 'dar-de-baja': return this.darDeBaja(id, name);
       case 'reactivar': return this.accionSimple(() => this.modelo.reactivar(id));
+      case 'liberar-celular': return this.liberarCelular(id, name);
       default: return undefined;
     }
   }
@@ -173,6 +185,12 @@ export class PanelPresenter {
   async darDeBaja(id, nombre) {
     if (!this.vista.confirmar(`¿Dar de baja a ${nombre}? No podrá ingresar ni marcar; su historial se conserva.`)) return;
     await this.accionSimple(() => this.modelo.darDeBaja(id));
+  }
+
+  async liberarCelular(id, nombre) {
+    if (!this.vista.confirmar(`¿Liberar el celular de ${nombre}? Su sesión en ese celular se cerrará `
+      + 'y el próximo celular con el que ingrese quedará registrado.')) return;
+    await this.accionSimple(() => this.modelo.liberarCelular(id));
   }
 
   async accionSimple(llamada) {
@@ -270,11 +288,13 @@ export class PanelPresenter {
     try {
       if (datos.modo === 'DESK') {
         this.ajustes = await this.modelo.activarEscritorio(datos);
+        this.modo = 'DESK';
         this.vista.mostrarConfiguracion(this.ajustes);
         this.vista.mostrarExitoConfiguracion('Listo: tus empleados marcarán desde su escritorio.');
       } else if (this.ajustes?.punchMode === 'DESK') {
         if (!this.vista.confirmar('¿Volver a la tablet en la entrada? Se descarta la ubicación de la oficina.')) return;
         await this.modelo.volverATablet();
+        this.modo = 'TABLET';
         await this.cargarConfiguracion();
         this.vista.mostrarExitoConfiguracion('Listo: tus empleados marcarán con la tablet de la entrada.');
       } else {
@@ -293,4 +313,10 @@ export class PanelPresenter {
     }
     this.vista.mostrarErrorConfiguracion(error.mensaje);
   }
+}
+
+/** A cada empleado le agrega la fecha en que registró su celular (null si no tiene). */
+export function conCelular(empleados, celulares) {
+  const registrados = new Map(celulares.map((c) => [c.employeeId, c.registeredAt]));
+  return empleados.map((e) => ({ ...e, celularDesde: registrados.get(e.id) ?? null }));
 }

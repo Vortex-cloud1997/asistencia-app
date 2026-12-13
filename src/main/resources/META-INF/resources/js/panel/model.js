@@ -23,6 +23,10 @@ export class PanelModel {
   darDeBaja(id) { return this.llamar(`api/admin/employees/${id}/deactivate`); }
   reactivar(id) { return this.llamar(`api/admin/employees/${id}/reactivate`); }
 
+  // Celulares registrados (modo escritorio)
+  celulares() { return this.llamar('api/admin/mobile-devices', { metodo: 'GET' }); }
+  liberarCelular(id) { return this.llamar(`api/admin/mobile-devices/${id}`, { metodo: 'DELETE' }); }
+
   // Administradoras (solo rol ADMIN)
   administradoras() { return this.llamar('api/admin/administrators', { metodo: 'GET' }); }
   crearAdministradora({ nombre, correo, rol }) {

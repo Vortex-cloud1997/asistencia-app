@@ -6,6 +6,7 @@ import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
 import com.asistencia.core.application.port.out.LoginFailureRepository;
+import com.asistencia.core.application.port.out.MobileDeviceGuard;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Company;
@@ -31,11 +32,12 @@ public class LoginService implements LoginUseCase {
     private final LoginFailureRepository fallos;
     private final SecretProtector secretos;
     private final SessionRules reglas;
+    private final MobileDeviceGuard celulares;
     private final Clock reloj;
 
     public LoginService(CompanyRepository companies, EmployeeRepository empleados,
                                  EmployeeSessionRepository sesiones, LoginFailureRepository fallos,
-                                 SecretProtector secretos, SessionRules reglas, Clock reloj) {
+                                 SecretProtector secretos, SessionRules reglas, Clock reloj, MobileDeviceGuard celulares) {
         this.companies = companies;
         this.empleados = empleados;
         this.sesiones = sesiones;
@@ -43,11 +45,20 @@ public class LoginService implements LoginUseCase {
         this.secretos = secretos;
         this.reglas = reglas;
         this.reloj = reloj;
+        this.celulares = celulares;
+    }
+
+    /** Llamar al otro método desde aquí no pasa por el interceptor: por eso este también abre la transacción. */
+    @Override
+    @Transactional(dontRollbackOn = DomainException.class)
+    public StartedSession iniciar(String empresa, String codigo, String pin, String ip, Channel canal) {
+        return iniciar(empresa, codigo, pin, ip, canal, null);
     }
 
     @Override
     @Transactional(dontRollbackOn = DomainException.class)   // el intento fallido debe quedar registrado
-    public StartedSession iniciar(String empresa, String codigo, String pin, String ip, Channel canal) {
+    public StartedSession iniciar(String empresa, String codigo, String pin, String ip, Channel canal,
+                                  String dispositivo) {
         Instant ahora = reloj.instant();
         Instant desde = ahora.minus(reglas.ventanaIntentos());
         if (fallos.countForAccountSince(empresa, codigo, desde) >= reglas.maxFallosCuenta()
@@ -56,9 +67,10 @@ public class LoginService implements LoginUseCase {
         }
 
         // Mismo error en todos los casos para no revelar qué empresas o códigos existen.
-        Optional<Employee> valido = companies.byCode(empresa)
+        Optional<Company> laEmpresa = companies.byCode(empresa)
                 .filter(Company::active)
-                .filter(company -> canal != Channel.DESK || company.punchMode() == PunchMode.DESK)
+                .filter(company -> canal != Channel.DESK || company.punchMode() == PunchMode.DESK);
+        Optional<Employee> valido = laEmpresa
                 .flatMap(company -> empleados.porCodigo(company.id(), codigo))
                 .filter(Employee::activo)
                 .filter(empleado -> secretos.pinCoincide(pin, empleado.pinHash()));
@@ -70,10 +82,14 @@ public class LoginService implements LoginUseCase {
 
         // Mismo bloqueo que al marcar: logins simultáneos del empleado se procesan uno por uno.
         empleados.porIdParaMarcar(empleado.id());
+        // El modo puede exigir el celular registrado (antes de tocar las sesiones: si lo rechaza, nada cambia)
+        String dispositivoNuevo = canal == Channel.MOBILE
+                ? celulares.alIngresar(laEmpresa.get(), empleado, dispositivo, ahora).orElse(null)
+                : null;
         sesiones.revokeActive(empleado.id(), canal, ahora, RevokeReason.REPLACED);
 
         String token = secretos.nuevoSecretoAleatorio();
         sesiones.save(EmployeeSession.open(empleado.companyId(), empleado.id(), canal, secretos.huellaDeLlave(token), ahora));
-        return new StartedSession(empleado, token);
+        return new StartedSession(empleado, token, dispositivoNuevo);
     }
 }

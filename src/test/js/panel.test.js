@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { problemaDeUbicacion } from '../../main/resources/META-INF/resources/js/panel/model.js';
-import { PanelPresenter } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
+import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
   csv, indicadores, minutosDeAtraso, ordenarPorAtraso, resumir,
 } from '../../main/resources/META-INF/resources/js/panel/reporte.js';
@@ -78,6 +78,8 @@ function modelo(cambios = {}) {
     activarEscritorio: async ({ latitud, longitud, radio }) =>
       ({ punchMode: 'DESK', latitude: latitud, longitude: longitud, radiusM: radio }),
     volverATablet: async () => null,
+    celulares: async () => [],
+    liberarCelular: async () => null,
     ...cambios,
   };
 }
@@ -136,7 +138,8 @@ test('lectura: sin alta de empleados, sin administradoras y sin botones en las f
   await presentador.iniciar();
   assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: false, administradoras: false, configuracion: false });
   await presentador.cargarEmpleados();
-  assert.deepEqual(vista.ultima('pintarEmpleados').args[1], { restablecerPin: false, bajaYReactivar: false });
+  assert.deepEqual(vista.ultima('pintarEmpleados').args[1],
+    { restablecerPin: false, bajaYReactivar: false, escritorio: false, liberarCelular: false });
 });
 
 test('crear administradora: muestra el enlace una vez y recarga la lista', async () => {
@@ -213,4 +216,66 @@ test('volver a la tablet pide confirmación', async () => {
   await confirmando.guardarModo({ modo: 'TABLET', latitud: null, longitud: null, radio: 150 });
   assert.equal(vueltas, 1);
   assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /tablet/);
+});
+
+// ---------- Celular registrado (modo escritorio) ----------
+const escritorio = (permissions) => ({ ...perfil, company: { name: 'Demo', punchMode: 'DESK' }, permissions });
+
+test('conCelular: agrega la fecha de registro o null', () => {
+  const lista = conCelular([{ id: 1, name: 'Ana' }, { id: 2, name: 'Beto' }],
+    [{ employeeId: 2, registeredAt: '2026-12-10T15:00:00Z' }]);
+  assert.deepEqual(lista.map((e) => e.celularDesde), [null, '2026-12-10T15:00:00Z']);
+});
+
+test('modo tablet: no pide los celulares', async () => {
+  let pedidos = 0;
+  const presentador = new PanelPresenter(vista, modelo({ celulares: async () => { pedidos++; return []; } }), reloj);
+  await presentador.iniciar();
+  await presentador.cargarEmpleados();
+  assert.equal(pedidos, 0);
+  assert.equal(vista.ultima('pintarEmpleados').args[1].escritorio, false);
+});
+
+test('modo escritorio con soporte: muestra los celulares y permite liberar', async () => {
+  const m = modelo({
+    perfil: async () => escritorio(['EMPLOYEE_READ', 'PIN_RESET', 'DEVICE_RELEASE']),
+    empleados: async () => [{ id: 1, name: 'Ana', active: true }],
+    celulares: async () => [{ employeeId: 1, registeredAt: '2026-12-10T15:00:00Z' }],
+  });
+  const presentador = new PanelPresenter(vista, m, reloj);
+  await presentador.iniciar();
+  await presentador.cargarEmpleados();
+  const [empleados, permitidas] = vista.ultima('pintarEmpleados').args;
+  assert.equal(empleados[0].celularDesde, '2026-12-10T15:00:00Z');
+  assert.equal(permitidas.escritorio, true);
+  assert.equal(permitidas.liberarCelular, true);
+});
+
+test('modo escritorio con lectura: ve los celulares pero no puede liberar', async () => {
+  const presentador = new PanelPresenter(vista, modelo({ perfil: async () => escritorio(['EMPLOYEE_READ']) }), reloj);
+  await presentador.iniciar();
+  await presentador.cargarEmpleados();
+  assert.equal(vista.ultima('pintarEmpleados').args[1].liberarCelular, false);
+});
+
+test('liberar celular: sin confirmar no llama; confirmado libera y recarga', async () => {
+  const liberados = [];
+  const m = modelo({ liberarCelular: async (id) => { liberados.push(id); } });
+  await new PanelPresenter(vista, m, reloj).accionEmpleado('liberar-celular', { id: 7, name: 'Ana' });
+  assert.deepEqual(liberados, []);
+  vista = vistaFalsa({ confirmar: true });
+  let listados = 0;
+  const m2 = modelo({ liberarCelular: async (id) => { liberados.push(id); }, empleados: async () => { listados++; return []; } });
+  await new PanelPresenter(vista, m2, reloj).accionEmpleado('liberar-celular', { id: 7, name: 'Ana' });
+  assert.deepEqual(liberados, [7]);
+  assert.equal(listados, 1);
+});
+
+test('al activar el modo escritorio, la lista de empleados ya pide los celulares', async () => {
+  let pedidos = 0;
+  const presentador = new PanelPresenter(vista, modelo({ celulares: async () => { pedidos++; return []; } }), reloj);
+  await presentador.iniciar();
+  await presentador.guardarModo({ modo: 'DESK', latitud: -2.17, longitud: -79.9, radio: 150 });
+  await presentador.cargarEmpleados();
+  assert.equal(pedidos, 1);
 });

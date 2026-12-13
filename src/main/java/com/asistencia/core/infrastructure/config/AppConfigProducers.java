@@ -23,7 +23,8 @@ public class AppConfigProducers {
     @Produces
     @Singleton
     SessionRules reglasSesion(AttendanceConfig config) {
-        return new SessionRules(config.sesion().inactividad(), config.sesion().renovarCada(),
+        return new SessionRules(config.sesion().inactividad(), config.sesion().inactividadEscritorio(),
+                config.sesion().renovarCada(),
                 config.login().maxFallosCuenta(), config.login().maxFallosIp(), config.login().ventana());
     }
 

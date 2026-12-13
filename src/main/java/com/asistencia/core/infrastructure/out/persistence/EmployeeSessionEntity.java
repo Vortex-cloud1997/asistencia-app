@@ -1,5 +1,6 @@
 package com.asistencia.core.infrastructure.out.persistence;
 
+import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,6 +26,10 @@ public class EmployeeSessionEntity {
 
     @Column(name = "employee_id", nullable = false)
     public Long employeeId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    public Channel channel = Channel.MOBILE;
 
     @Column(name = "token_hash", nullable = false, unique = true, length = 64)
     public String tokenHash;

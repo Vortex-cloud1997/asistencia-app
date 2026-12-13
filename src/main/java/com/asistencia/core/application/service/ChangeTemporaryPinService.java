@@ -8,6 +8,7 @@ import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession;
+import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -34,13 +35,14 @@ public class ChangeTemporaryPinService implements ChangeTemporaryPinUseCase {
 
     @Override
     @Transactional
-    public void definir(String tokenSesion, String pinNuevo) {
+    public void definir(String tokenSesion, String pinNuevo, Channel canal) {
         if (tokenSesion == null || tokenSesion.isBlank()) {
             throw new DomainException(CoreError.SESION_INVALIDA);
         }
         EmployeeSession sesion = sesiones.byTokenHash(secretos.huellaDeLlave(tokenSesion))
                 .orElseThrow(() -> new DomainException(CoreError.SESION_INVALIDA));
-        sesion.ensureUsable(reloj.instant(), reglas.inactividad());
+        sesion.ensureChannel(canal);
+        sesion.ensureUsable(reloj.instant(), reglas.inactividadDe(canal));
 
         Employee empleado = empleados.porIdParaMarcar(sesion.employeeId())
                 .orElseThrow(() -> new DomainException(CoreError.EMPLEADO_INACTIVO));

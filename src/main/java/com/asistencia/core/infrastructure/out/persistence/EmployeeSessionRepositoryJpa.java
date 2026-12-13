@@ -1,6 +1,7 @@
 package com.asistencia.core.infrastructure.out.persistence;
 
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
+import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
 import com.asistencia.core.domain.model.EmployeeSession;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
@@ -29,11 +30,18 @@ public class EmployeeSessionRepositoryJpa implements EmployeeSessionRepository, 
     }
 
     @Override
+    public void revokeActive(Long employeeId, Channel channel, Instant now, RevokeReason reason) {
+        update("revokedAt = ?1, revokeReason = ?2 where employeeId = ?3 and channel = ?4 and revokedAt is null",
+                now, reason, employeeId, channel);
+    }
+
+    @Override
     public void save(EmployeeSession session) {
         EmployeeSessionEntity entity = session.id() == null ? new EmployeeSessionEntity() : findById(session.id());
         if (session.id() == null) {
             entity.companyId = session.companyId();
             entity.employeeId = session.employeeId();
+            entity.channel = session.channel();
             entity.tokenHash = session.tokenHash();
             entity.createdAt = session.createdAt();
         }
@@ -46,7 +54,7 @@ public class EmployeeSessionRepositoryJpa implements EmployeeSessionRepository, 
     }
 
     private static EmployeeSession toDomain(EmployeeSessionEntity e) {
-        return new EmployeeSession(e.id, e.companyId, e.employeeId, e.tokenHash, e.createdAt,
+        return new EmployeeSession(e.id, e.companyId, e.employeeId, e.channel, e.tokenHash, e.createdAt,
                 e.lastActivityAt, e.revokedAt, e.revokeReason);
     }
 }

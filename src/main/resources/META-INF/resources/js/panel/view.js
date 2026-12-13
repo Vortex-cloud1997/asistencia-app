@@ -459,7 +459,8 @@ export class PanelView {
         this.#elegir({ lat: coords.latitude, lng: coords.longitude });
         this.mapa.setView([this.punto.lat, this.punto.lng], 17);
       },
-      () => this.mostrarErrorConfiguracion('No se pudo obtener tu ubicación (¿diste el permiso?). Toca el mapa para elegirla.'),
+      (error) => this.mostrarErrorConfiguracion(`${MOTIVOS_UBICACION[error.code] ?? 'No se pudo obtener tu ubicación.'} `
+        + 'También puedes tocar el mapa para elegirla.'),
       { enableHighAccuracy: true, timeout: 10_000 },
     );
   }
@@ -472,6 +473,13 @@ function celda() {
 }
 
 const texto = (valor) => crear('td', null, valor);
+
+/** Por qué falló la ubicación (códigos de GeolocationPositionError). */
+const MOTIVOS_UBICACION = {
+  1: 'No hay permiso para la ubicación: revisa el permiso del sitio (candado junto a la dirección); si no te lo pregunta, lo bloquea el servidor (cabecera Permissions-Policy).',
+  2: 'No se pudo determinar la ubicación: revisa que la localización del equipo esté activada.',
+  3: 'La ubicación tardó demasiado.',
+};
 
 /** Seis decimales (~11 cm), lo mismo que guarda la base. */
 const redondear = (grados) => Math.round(grados * 1e6) / 1e6;

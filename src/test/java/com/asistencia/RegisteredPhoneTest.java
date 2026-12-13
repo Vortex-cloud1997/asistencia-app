@@ -85,8 +85,8 @@ class RegisteredPhoneTest {
         assertThat(otraVez.getCookie("dispositivo"), nullValue());
 
         // Otro celular (sin cookie o con una inventada) no entra, aunque el PIN sea correcto
-        loginCelular(e, null).then().statusCode(403).body("motivo", is("CELULAR_NO_REGISTRADO"));
-        loginCelular(e, "otro-celular").then().statusCode(403).body("motivo", is("CELULAR_NO_REGISTRADO"));
+        loginCelular(e, null).then().statusCode(403).body("motivo", is("DISPOSITIVO_NO_REGISTRADO"));
+        loginCelular(e, "otro-celular").then().statusCode(403).body("motivo", is("DISPOSITIVO_NO_REGISTRADO"));
 
         given().cookie("admin_session", e.admin()).get("/api/admin/mobile-devices")
                 .then().statusCode(200).body("$", hasSize(1)).body("employeeId", hasItem(e.empleadoId()));
@@ -117,7 +117,7 @@ class RegisteredPhoneTest {
         given().cookie("sesion", sesionVieja).get("/api/yo").then().statusCode(401);
         String dispositivoNuevo = loginCelular(e, null).then().statusCode(200).extract().cookie("dispositivo");
         assertThat(dispositivoNuevo, notNullValue());
-        loginCelular(e, dispositivoViejo).then().statusCode(403).body("motivo", is("CELULAR_NO_REGISTRADO"));
+        loginCelular(e, dispositivoViejo).then().statusCode(403).body("motivo", is("DISPOSITIVO_NO_REGISTRADO"));
         loginCelular(e, dispositivoNuevo).then().statusCode(200);
 
         // Liberar de nuevo es idempotente

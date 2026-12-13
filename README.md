@@ -249,7 +249,7 @@ Todos los errores tienen la misma forma:
 | `CREDENCIALES_INVALIDAS` | 401 | Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie desconocida o de otro canal (la de la PC no sirve en el celular, ni al revés) |
 | `EMPRESA_EN_MODO_TABLET` | 403 | La PC pidió un QR pero la empresa volvió al modo tablet |
-| `CELULAR_NO_REGISTRADO` | 403 | Modo escritorio: el empleado ya tiene otro celular registrado (o este perdió su cookie); soporte lo libera desde el panel |
+| `DISPOSITIVO_NO_REGISTRADO` | 403 | Modo escritorio: el empleado ya tiene otro celular registrado (o este perdió su cookie); soporte lo libera desde el panel |
 | `SESION_VENCIDA` | 401 | 15 días sin actividad: hay que ingresar de nuevo |
 | `SESION_REEMPLAZADA` | 401 | El empleado ingresó desde otro dispositivo (una sola sesión activa) |
 | `SESION_REVOCADA` | 401 | Cerró sesión o la revocó soporte |
@@ -410,7 +410,7 @@ Lo que ya hace:
 - **Enlaces de acceso de un solo uso** (48 h): solo se guarda su hash, el token va tras `#` (no viaja al servidor al abrir la página) y la página lo quita de la barra de direcciones. Cada enlace nuevo anula los anteriores; definir la contraseña cierra las sesiones abiertas. Nadie más que la administradora conoce su contraseña.
 - **Llave del operador:** el servidor solo conoce su huella, compara en tiempo constante y, sin huella configurada, rechaza todo. No da acceso a empleados ni marcaciones. Cada alta queda en el log, nunca la llave.
 - **Sesión en el servidor:** la cookie solo lleva un valor aleatorio de 256 bits (`HttpOnly`, `SameSite=Strict`, `Secure` fuera de dev); en la base se guarda su hash SHA-256. Una sola sesión activa por empleado, vencimiento a los 15 días sin actividad y revocación inmediata. Los QR quedan atados a la sesión que los pidió.
-- **Celular registrado (modo escritorio):** el primer ingreso desde el celular lo registra con un secreto aleatorio en la cookie `dispositivo` (`HttpOnly`, `SameSite=Strict`, 400 días); en la base solo queda su huella SHA-256. Con el código y el PIN correctos, otro celular no entra (`CELULAR_NO_REGISTRADO`) y no cierra la sesión del registrado. Si el empleado cambia o pierde el celular, soporte lo libera en el panel: se cierra su sesión del celular y el próximo que ingrese queda registrado. La PC no registra ni exige celular.
+- **Celular registrado (modo escritorio):** el primer ingreso desde el celular lo registra con un secreto aleatorio en la cookie `dispositivo` (`HttpOnly`, `SameSite=Strict`, 400 días); en la base solo queda su huella SHA-256. Con el código y el PIN correctos, otro celular no entra (`DISPOSITIVO_NO_REGISTRADO`) y no cierra la sesión del registrado. Si el empleado cambia o pierde el celular, soporte lo libera en el panel: se cierra su sesión del celular y el próximo que ingrese queda registrado. La PC no registra ni exige celular.
 - **Límite de intentos de ingreso** por empresa + código y por IP. En el panel, usar un enlace de acceso (activación o restablecimiento) borra los fallos de esa cuenta, no los de la IP.
 - **Mismo error** para código inexistente, PIN errado o empleado inactivo.
 - **La IP se lee de la conexión**, nunca de un dato del cuerpo de la petición.

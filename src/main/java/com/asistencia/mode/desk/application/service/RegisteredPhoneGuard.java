@@ -47,7 +47,7 @@ public class RegisteredPhoneGuard implements MobileDeviceGuard {
         boolean esElMismo = secretoDelCelular != null && !secretoDelCelular.isBlank()
                 && registrado.get().matches(secretos.huellaDeLlave(secretoDelCelular));
         if (!esElMismo) {
-            throw new DomainException(DeskError.CELULAR_NO_REGISTRADO);
+            throw new DomainException(DeskError.DISPOSITIVO_NO_REGISTRADO);
         }
         return Optional.empty();
     }

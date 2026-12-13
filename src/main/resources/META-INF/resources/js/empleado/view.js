@@ -1,8 +1,9 @@
 import { aviso, porId } from '../shared/dom.js';
+import { aplicarIdentidad as pintarIdentidad } from '../shared/identidad.js';
+import { borrarQr, dibujarQr } from '../shared/qr.js';
 import { fechaLarga, relojEn } from '../shared/tiempo.js';
 
 const VISTAS = ['cargando', 'sin-conexion', 'sin-empresa', 'login', 'pin', 'qr'];
-const LOGO_MARCAQR = 'img/pwa/icon-192.png';
 const ESTADOS_RED = {
   EN_RED: ['aviso--exito', 'Conectado a la red de la empresa'],
   SIN_REFERENCIA: ['aviso--neutro', 'Muestra tu código a la tablet para marcar'],
@@ -82,18 +83,7 @@ export class EmpleadoView {
 
   /** Logo, nombre y color de la empresa; sin empresa, la marca MarcaQR. */
   aplicarIdentidad(empresa) {
-    const logo = empresa?.logoPath || LOGO_MARCAQR;
-    porId('login-logo').src = logo;
-    porId('qr-logo').src = logo;
-    const nombre = empresa?.name ?? 'MarcaQR';
-    porId('login-empresa').textContent = nombre;
-    porId('encabezado-empresa').textContent = nombre;
-    const raiz = document.querySelector('.celular');
-    if (/^#[0-9a-f]{6}$/i.test(empresa?.primaryColor ?? '')) {
-      raiz.style.setProperty('--acento', empresa.primaryColor);
-    } else {
-      raiz.style.removeProperty('--acento');
-    }
+    pintarIdentidad(empresa);
   }
 
   limpiarDatosPersonales() {
@@ -155,27 +145,13 @@ export class EmpleadoView {
     porId('estado-red').textContent = texto;
   }
 
-  /** QR como un solo <path> SVG (qrcode-generator, cargado como script clásico). */
   mostrarQr(texto) {
-    const qr = window.qrcode(0, 'M');   // 0 = tamaño automático, M = corrección de errores media
-    qr.addData(texto);
-    qr.make();
-    const n = qr.getModuleCount();
-    let d = '';
-    for (let fila = 0; fila < n; fila++) {
-      for (let col = 0; col < n; col++) {
-        if (qr.isDark(fila, col)) {
-          d += `M${col} ${fila}h1v1h-1z`;
-        }
-      }
-    }
-    porId('qr').setAttribute('viewBox', `0 0 ${n} ${n}`);
-    porId('qr-modulos').setAttribute('d', d);
+    dibujarQr(porId('qr'), porId('qr-modulos'), texto);
     porId('bloque-qr').hidden = false;
   }
 
   ocultarQr() {
-    porId('qr-modulos').setAttribute('d', '');
+    borrarQr(porId('qr-modulos'));
     porId('bloque-qr').hidden = true;
   }
 

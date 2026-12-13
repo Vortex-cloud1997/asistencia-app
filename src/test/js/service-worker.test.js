@@ -13,7 +13,8 @@ function modulosDe(archivo, vistos = new Set()) {
   if (vistos.has(archivo)) return vistos;
   vistos.add(archivo);
   const codigo = readFileSync(join(RECURSOS, archivo), 'utf8');
-  for (const [, ruta] of codigo.matchAll(/^import\s[^'"]*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+  // import … from '…' y también export … from '…' (reexportar también carga el módulo)
+  for (const [, ruta] of codigo.matchAll(/^(?:import|export)\s[^'"]*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
     modulosDe(normalize(join(dirname(archivo), ruta)), vistos);
   }
   return vistos;

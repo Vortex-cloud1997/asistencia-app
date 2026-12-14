@@ -10,6 +10,7 @@ import java.util.Map;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 
 /** Procedimiento correctivo: con el service worker desactivado, sw.js se desinstala solo. */
 @QuarkusTest
@@ -29,5 +30,10 @@ class ServiceWorkerRetirementTest {
                 .then().statusCode(200)
                 .body(containsString("unregister()"))
                 .body(not(containsString("const VERSION")));
+    }
+
+    @Test
+    void apiVersionNoInformaVersionDeLaApp() {
+        given().get("/api/version").then().statusCode(200).body("app", nullValue());
     }
 }

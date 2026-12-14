@@ -8,13 +8,64 @@ const ENTRADA = new URL('index.html', self.registration.scope).href;
 
 const esEntrada = (url) => url.pathname === ALCANCE || url.pathname === `${ALCANCE}index.html`;
 
-// Paquete completo o nada: si falla un archivo, la instalación falla y sigue la versión anterior
+// Paquete completo o nada: si falla un archivo, la instalación falla y sigue la versión anterior.
+// No pide todo de golpe (un proxy con límite de peticiones respondería 429 y la versión nueva nunca
+// llegaría): descarga de a pocos, reintenta lo pasajero y recién al final guarda en la caché.
+const SIMULTANEOS = 4;
+const REINTENTOS = 4;   // esperas de 0,5 · 1 · 2 · 4 s, o lo que pida Retry-After (máx. 10 s)
+
 self.addEventListener('install', (evento) => {
-  evento.waitUntil(
-    caches.open(CACHE).then((cache) =>
-      cache.addAll(ARCHIVOS.map((archivo) => new Request(archivo, { cache: 'reload' })))),
-  );
+  evento.waitUntil(instalar());
 });
+
+async function instalar() {
+  const respuestas = new Map();
+  const pendientes = [...ARCHIVOS];
+  const descargarSiguientes = async () => {
+    while (pendientes.length) {
+      const archivo = pendientes.shift();
+      respuestas.set(archivo, await descargar(archivo));
+    }
+  };
+  await Promise.all(Array.from({ length: SIMULTANEOS }, descargarSiguientes));
+  try {
+    const cache = await caches.open(CACHE);
+    await Promise.all(ARCHIVOS.map((archivo) => cache.put(archivo, respuestas.get(archivo))));
+  } catch (error) {
+    await caches.delete(CACHE);   // sin cachés a medias
+    throw error;
+  }
+}
+
+/** 429, 5xx y fallas de red se reintentan; cualquier otra respuesta mala falla de inmediato. */
+async function descargar(archivo) {
+  let anterior = null;
+  for (let intento = 0; intento <= REINTENTOS; intento++) {
+    if (intento > 0) {
+      await new Promise((listo) => { setTimeout(listo, espera(anterior, intento)); });
+    }
+    let respuesta;
+    try {
+      respuesta = await fetch(new Request(archivo, { cache: 'reload' }));
+    } catch {
+      anterior = null;   // sin red por un momento
+      continue;
+    }
+    if (respuesta.ok) {
+      return respuesta;
+    }
+    if (respuesta.status !== 429 && respuesta.status < 500) {
+      break;
+    }
+    anterior = respuesta;
+  }
+  throw new Error(`MarcaQR: no se pudo descargar ${archivo}`);
+}
+
+function espera(respuesta, intento) {
+  const segundos = Number(respuesta?.headers.get('Retry-After'));
+  return segundos > 0 ? Math.min(segundos, 10) * 1000 : 500 * 2 ** (intento - 1);
+}
 
 // Solo borra cachés propias de versiones anteriores
 self.addEventListener('activate', (evento) => {
@@ -28,10 +79,12 @@ self.addEventListener('activate', (evento) => {
   })());
 });
 
-// La versión nueva se activa solo cuando el empleado toca «Actualizar»
+// La página decide cuándo activar la versión nueva (en un momento seguro) y pregunta cuál es esta
 self.addEventListener('message', (evento) => {
   if (evento.data === 'ACTIVAR') {
     self.skipWaiting();
+  } else if (evento.data === 'VERSION') {
+    evento.ports[0]?.postMessage(VERSION);
   }
 });
 

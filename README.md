@@ -189,7 +189,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `GET /api/empresas/{code}` | Celular | — (pública) | `200` nombre, logo, color y `punchMode` (`TABLET` o `DESK`; nunca la ubicación) · `404` |
 | `POST /api/login` | Celular | — (en modo escritorio, cookie `dispositivo` del celular registrado) | `200` perfil + empresa + cookie; en modo escritorio, el primer ingreso registra el celular y entrega la cookie `dispositivo` · `401` · `403` celular no registrado · `429` |
 | `GET /api/yo` | Celular | Cookie `sesion` | `200` perfil + empresa (no renueva la sesión) · `401` |
-| `GET /api/version` | Soporte | — | `200` versión desplegada (SHA corto) |
+| `GET /api/version` | Soporte | — | `200` versión desplegada (`version`, SHA corto) y la de la app del empleado (`app`, la `VERSION` de `sw.js`) |
 | `POST /api/pin` | Celular | Cookie `sesion` | `204` PIN propio definido (solo con PIN temporal) · `400` · `401` · `409` |
 | `POST /api/salir` | Celular | — | `204` |
 | `POST /api/escritorio/login` | PC (escritorio) | — | `200` perfil + empresa + cookie `sesion_pc` (solo empresas en modo escritorio) · `401` · `429` |
@@ -440,9 +440,9 @@ Pendiente antes de producción:
 - **QR:** el servidor indica cuándo renovarlo (`renovarEnSegundos`); si el siguiente no llega a tiempo, se oculta.
 - **Salir sin conexión:** borra lo local de inmediato y completa el cierre en el servidor al recuperar conexión, antes de restaurar el acceso.
 - **Caché HTTP:** API `no-store`; páginas, JS, CSS, imágenes y manifest `no-cache` (se revalidan).
-- **Versión:** al pie del ingreso (`v·SHA`), para soporte.
+- **Versión:** al pie (`v·3e43170 · app ac16e2`): la del servidor y la del código que usa el teléfono. Si el teléfono quedó con código viejo, agrega «(se está actualizando)» y busca la versión nueva.
 - **Service worker (`sw.js`):** guarda solo la interfaz genérica del empleado (lista fija en `ServiceWorkerResource`); la API, el validador y el panel siempre van a la red. Su `VERSION` es la huella de esos archivos, así cada cambio llega solo.
-- **Actualización automática:** la versión nueva se descarga en segundo plano y se aplica sola en un momento seguro: al abrir o volver a la app («Actualizando tu credencial…»), en el ingreso o al pasar a segundo plano. Nunca mientras se muestra el QR ni con un PIN a medio escribir.
+- **Actualización automática:** la versión nueva se descarga en segundo plano y se aplica sola en un momento seguro: al abrir o volver a la app («Actualizando tu credencial…»), en el ingreso o al pasar a segundo plano. Nunca mientras se muestra el QR ni con un PIN a medio escribir. Si al abrir la app ya hay una versión descargada esperando, se aplica antes de mostrar nada. La descarga va de a 4 archivos y reintenta los `429`, `5xx` y cortes de red pasajeros (un proxy con límite de peticiones rechazaba la descarga en ráfaga).
 - **Despliegues:** compatibles con la versión anterior del frontend, porque durante un rato conviven teléfonos con ambas. Si hay que romper la API, en dos despliegues.
 
 ### Instalar MarcaQR en el teléfono
@@ -457,7 +457,7 @@ Instalarla es opcional: en el navegador funciona igual.
 
 ## Soporte
 
-**Después de un despliegue la app sigue en la versión anterior.** Es normal mientras el empleado tiene el QR en pantalla: se actualiza sola la próxima vez que abra la app o la deje en segundo plano. Si persiste: cerrar todas las pestañas de MarcaQR y abrir de nuevo.
+**Después de un despliegue la app sigue en la versión anterior** (el pie dice «(se está actualizando)»). El teléfono descarga la versión nueva en segundo plano y la aplica en un momento seguro: al volver a abrir la app, o al dejarla en segundo plano (nunca con un QR en pantalla). La descarga va de a 4 archivos y reintenta los `429` y `5xx` pasajeros. Si persiste, revisar en el inspector del navegador la consola del service worker (`MarcaQR: no se pudo descargar …` dice qué archivo falla) y que el proxy no limite los archivos estáticos (ver el `limit_req` del nginx del borde).
 
 **Un teléfono quedó atascado** (no se actualiza, pantalla en blanco): en ese teléfono, ajustes del sitio → *Borrar datos*, y volver a abrir el enlace de la empresa. El empleado solo tendrá que ingresar de nuevo. En una empresa en **modo escritorio**, borrar los datos borra también la cookie del celular registrado: además hay que liberar su celular (siguiente punto).
 

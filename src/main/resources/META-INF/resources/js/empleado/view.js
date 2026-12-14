@@ -107,8 +107,8 @@ export class EmpleadoView {
     relojEn(porId('reloj'));
   }
 
-  mostrarVersion(version) {
-    porId('version').textContent = `v·${version}`;
+  mostrarVersion(texto) {
+    porId('version').textContent = texto;
   }
 
   /** Logo, nombre y color de la empresa; sin empresa, la marca MarcaQR. */

@@ -56,6 +56,48 @@ export function iniciarPwa({ esMomentoSeguro, antesDeActualizar }) {
   });
 }
 
+/**
+ * Al abrir la app, antes de mostrar nada: si una versión nueva ya se descargó y espera, se activa y se recarga.
+ * Así basta con abrir la app después de un despliegue (no hace falta mandarla a segundo plano).
+ *
+ * @returns true si va a recargar (la página no debe arrancar)
+ */
+export async function actualizarAlAbrir(esperaMs = 3000) {
+  if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
+    return false;
+  }
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+  if (!reg?.waiting) {
+    return false;
+  }
+  const activada = new Promise((listo) => {
+    navigator.serviceWorker.addEventListener('controllerchange', listo, { once: true });
+  });
+  reg.waiting.postMessage('ACTIVAR');
+  await Promise.race([activada, new Promise((listo) => { setTimeout(listo, esperaMs); })]);
+  location.reload();
+  return true;
+}
+
+/** La versión del código que está usando este teléfono (la VERSION de su service worker), o null. */
+export function versionLocal(esperaMs = 2000) {
+  const sw = navigator.serviceWorker?.controller;
+  if (!sw) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolver) => {
+    const canal = new MessageChannel();
+    canal.port1.onmessage = ({ data }) => resolver(typeof data === 'string' ? data : null);
+    sw.postMessage('VERSION', [canal.port2]);
+    setTimeout(() => resolver(null), esperaMs);   // un service worker anterior a esta función no responde
+  });
+}
+
+/** Pide al navegador que busque ya una versión nueva (por ejemplo, si el servidor dice que la de aquí es vieja). */
+export function buscarActualizacion() {
+  registro?.update().catch(() => {});
+}
+
 /** El presentador del empleado lo llama cada vez que cambia de pantalla. */
 export function revisarActualizacion() {
   if (!pendiente || aplicando || !esSeguro()) {

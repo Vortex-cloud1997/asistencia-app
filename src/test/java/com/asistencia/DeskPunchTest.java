@@ -110,6 +110,23 @@ class DeskPunchTest {
     }
 
     @Test
+    void laFotoDelCelularQuedaEnLaMarcacionYSinFotoTambienSeRegistra() {
+        String admin = empresaEnEscritorio("mc-foto");
+        Empleado ana = empleado("mc-foto", admin, "F1");
+        Empleado beto = empleado("mc-foto", admin, "F2");
+
+        marcar(ana, qrDeLaPc(ana), LAT, LNG).then().statusCode(200);
+        // La cámara frontal pudo fallar: la marcación se registra igual, sin foto
+        Map<String, Object> sinFoto = new HashMap<>(Map.of("token", qrDeLaPc(beto), "latitud", LAT, "longitud", LNG));
+        given().contentType(ContentType.JSON).body(sinFoto).cookie("sesion", beto.celular())
+                .cookie("dispositivo", beto.dispositivo()).post("/api/marcar").then().statusCode(200);
+
+        given().cookie("admin_session", admin).get("/api/admin/daily-report").then().statusCode(200)
+                .body("find { it.nombre == 'Empleado F1' }.conFoto", is(true))
+                .body("find { it.nombre == 'Empleado F2' }.conFoto", is(false));
+    }
+
+    @Test
     void lejosOSinUbicacionSeRegistraFueraDeZona() {
         String admin = empresaEnEscritorio("mc-lejos");
         Empleado ana = empleado("mc-lejos", admin, "A1");

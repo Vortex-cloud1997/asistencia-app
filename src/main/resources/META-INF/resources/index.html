@@ -147,6 +147,9 @@
       <div id="bloque-marcar" class="marcar" hidden>
         <div id="escaner" class="escaner" hidden>
           <video id="video-marcar" muted playsinline></video>
+          <!-- Otra etiqueta para la foto: qr-scanner suelta su cámara 300 ms después de parar y
+               cortaría la de la foto si compartieran el mismo <video> -->
+          <video id="video-selfie" muted playsinline></video>
           <div id="escaner-marco" class="escaner__marco" aria-hidden="true"></div>
         </div>
         <p id="paso-marcar" class="marcar__paso" role="status"></p>

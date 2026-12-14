@@ -1,5 +1,5 @@
 import { esTokenDeAsistencia } from '../shared/qr.js';
-import { PROBLEMAS_UBICACION, leerUbicacion } from '../shared/ubicacion.js';
+import { PROBLEMAS_UBICACION, seguirUbicacion } from '../shared/ubicacion.js';
 import { problemaDePin } from './model.js';
 
 const MARGEN_OCULTAR_S = 4;           // la vigencia supera a la renovación en ≥ 5 s (lo exige el servidor)
@@ -12,7 +12,7 @@ const MOSTRAR_RESULTADO_S = 10;   // después vuelve al botón «Marcar»
 /** Tiempo real; las pruebas pasan uno falso. */
 const RELOJ = { despues: (f, ms) => setTimeout(f, ms), cancelar: (id) => clearTimeout(id) };
 /** GPS real; las pruebas pasan uno falso. */
-const SENSORES = { ubicacion: () => leerUbicacion() };
+const SENSORES = { ubicacion: () => seguirUbicacion() };
 
 /**
  * Máquina de estados de la credencial: cargando → login / pin / qr / marcar / sin-conexion / sin-empresa.
@@ -337,7 +337,7 @@ export class EmpleadoPresenter {
       const foto = await this.vista.tomarSelfie();
       if (mio !== this.ciclo) return;
       this.vista.mostrarPasoMarcar('enviando');
-      const lugar = await ubicacion;
+      const lugar = await ubicacion.mejor();   // la más precisa que haya llegado mientras escaneaba
       const resultado = await this.modelo.marcar({
         token,
         latitud: lugar.latitud ?? null,
@@ -354,6 +354,7 @@ export class EmpleadoPresenter {
       if (mio === this.ciclo) await this.errorAlMarcar(error);
     } finally {
       this.marcando = false;
+      ubicacion.detener();
       this.vista.cancelarEscaneo();
     }
   }

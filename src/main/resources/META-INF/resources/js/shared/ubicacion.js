@@ -5,24 +5,68 @@ export const PROBLEMAS_UBICACION = {
   NO_SOPORTADA: 'Este navegador no da la ubicación: la marcación queda «fuera de zona».',
 };
 
+const RELOJ = { despues: (f, ms) => setTimeout(f, ms), cancelar: (id) => clearTimeout(id) };
+
 /**
- * Lee la ubicación una vez, con alta precisión. Nunca falla: si no se puede, responde el problema.
+ * Escucha la ubicación y se queda con la lectura más precisa. Dentro de un edificio la primera suele ser
+ * gruesa (Wi-Fi o antena, ± decenas de metros) y las siguientes mejoran: por eso se empieza a escuchar
+ * al tocar «Marcar» y se aprovecha el tiempo del escaneo y de la foto.
  *
- * @returns {Promise<{latitud: number, longitud: number, precisionM: number} | {problema: string}>}
+ * @param suficienteM con una lectura así de precisa deja de escuchar
+ * @param limiteMs    pasado este tiempo deja de escuchar, haya o no lectura
+ * @returns { mejor(esperaMs), detener() }. mejor() nunca falla: da { latitud, longitud, precisionM } o { problema }
  */
-export function leerUbicacion(geo = globalThis.navigator?.geolocation, esperaMs = 10_000) {
-  if (!geo) {
-    return Promise.resolve({ problema: 'NO_SOPORTADA' });
+export function seguirUbicacion(geo = globalThis.navigator?.geolocation,
+  { suficienteM = 30, limiteMs = 12_000, reloj = RELOJ } = {}) {
+  let mejor = null;
+  let problema = geo ? null : 'NO_SOPORTADA';
+  let terminado = !geo;
+  let id = null;
+  let limite = null;
+  const interesados = new Set();
+  const avisar = () => [...interesados].forEach((revisar) => revisar());
+
+  const detener = () => {
+    if (id !== null) geo.clearWatch(id);
+    id = null;
+    reloj.cancelar(limite);
+    terminado = true;
+    avisar();
+  };
+
+  if (geo) {
+    id = geo.watchPosition(({ coords }) => {
+      const lectura = { latitud: coords.latitude, longitud: coords.longitude, precisionM: Math.round(coords.accuracy) };
+      if (!mejor || lectura.precisionM < mejor.precisionM) mejor = lectura;
+      if (mejor.precisionM <= suficienteM) detener();
+      else avisar();
+    }, (error) => {
+      if (error.code === 1) {   // PERMISSION_DENIED: no va a cambiar
+        problema = 'DENEGADA';
+        detener();
+      }   // sin señal por ahora: sigue escuchando hasta el límite
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: limiteMs });
+    limite = reloj.despues(detener, limiteMs);
   }
-  return new Promise((resolver) => {
-    geo.getCurrentPosition(
-      ({ coords }) => resolver({
-        latitud: coords.latitude,
-        longitud: coords.longitude,
-        precisionM: Math.round(coords.accuracy),
-      }),
-      (error) => resolver({ problema: error.code === 1 ? 'DENEGADA' : 'SIN_SENAL' }),   // 1 = PERMISSION_DENIED
-      { enableHighAccuracy: true, timeout: esperaMs, maximumAge: 0 },
-    );
+
+  /**
+   * Espera hasta esperaMs una lectura suficiente; si no llega, da la mejor que haya. Si todavía no hay
+   * ninguna, espera la primera (o el límite).
+   */
+  const mejorLectura = (esperaMs = 3_000) => new Promise((resolver) => {
+    let vencio = false;
+    let plazo = null;
+    const revisar = () => {
+      const lista = terminado || (mejor && mejor.precisionM <= suficienteM) || (vencio && mejor);
+      if (!lista) return;
+      interesados.delete(revisar);
+      reloj.cancelar(plazo);
+      resolver(mejor ?? { problema: problema ?? 'SIN_SENAL' });
+    };
+    interesados.add(revisar);
+    plazo = reloj.despues(() => { vencio = true; revisar(); }, esperaMs);
+    revisar();
   });
+
+  return { mejor: mejorLectura, detener };
 }

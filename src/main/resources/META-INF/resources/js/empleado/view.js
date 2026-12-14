@@ -14,7 +14,8 @@ const PASOS_MARCAR = {
   enviando: 'Registrando tu marcación…',
 };
 const ESPERA_SELFIE_MS = 5_000;
-const AJUSTE_CAMARA_MS = 700;   // la cámara frontal tarda en ajustar la luz
+const ESPERA_IMAGEN_MS = 2_000;   // hasta que la cámara frontal entrega su primera imagen
+const AJUSTE_CAMARA_MS = 500;     // y un poco más para que ajuste la luz
 const ESTADOS_RED = {
   EN_RED: ['aviso--exito', 'Conectado a la red de la empresa'],
   SIN_REFERENCIA: ['aviso--neutro', 'Muestra tu código a la tablet para marcar'],
@@ -255,7 +256,9 @@ export class EmpleadoView {
 
   /** Apaga las cámaras. Si se estaba escaneando, escanear() responde {@code valor} (null = cancelado). */
   cancelarEscaneo(valor = null) {
-    this.escaner?.stop();
+    // pause(true) suelta la cámara trasera ya (stop() lo haría 300 ms después): en el iPhone solo puede
+    // haber una cámara encendida, y la frontal se pide enseguida para la foto
+    this.escaner?.pause(true);
     this.escaner?.destroy();
     this.escaner = null;
     this.flujoSelfie?.getTracks().forEach((pista) => pista.stop());
@@ -267,20 +270,20 @@ export class EmpleadoView {
 
   /** Foto pequeña (~30 KB) con la cámara frontal, en base64 sin «data:». Null si no se pudo: no impide marcar. */
   async tomarSelfie() {
-    const video = porId('video-marcar');
+    const video = porId('video-selfie');
     try {
-      this.flujoSelfie = await conEspera(navigator.mediaDevices.getUserMedia(
-        { video: { facingMode: 'user', width: { ideal: 640 } }, audio: false }), ESPERA_SELFIE_MS);
+      this.flujoSelfie = await camaraFrontal();
       video.srcObject = this.flujoSelfie;
       await video.play();
+      if (!(await primeraImagen(video, ESPERA_IMAGEN_MS))) return null;
       await new Promise((listo) => { setTimeout(listo, AJUSTE_CAMARA_MS); });
-      if (!video.videoWidth) return null;
       const lienzo = document.createElement('canvas');
       lienzo.width = 320;
       lienzo.height = Math.round(320 * video.videoHeight / video.videoWidth);
       lienzo.getContext('2d').drawImage(video, 0, 0, lienzo.width, lienzo.height);
       return lienzo.toDataURL('image/jpeg', 0.6).split(',')[1];
-    } catch {
+    } catch (error) {
+      console.warn('MarcaQR: se marca sin foto', error);   // se ve en el inspector del navegador
       return null;
     } finally {
       this.flujoSelfie?.getTracks().forEach((pista) => pista.stop());
@@ -307,4 +310,30 @@ function enviarFormulario(id, procesar) {
 /** Rechaza si la promesa no termina a tiempo (p. ej. el permiso de la cámara quedó sin responder). */
 function conEspera(promesa, ms) {
   return Promise.race([promesa, new Promise((_, rechazar) => { setTimeout(() => rechazar(new Error('tiempo')), ms); })]);
+}
+
+/** La cámara frontal. Si el teléfono todavía está soltando la trasera, reintenta una vez. */
+async function camaraFrontal() {
+  const pedir = () => conEspera(navigator.mediaDevices.getUserMedia(
+    { video: { facingMode: 'user', width: { ideal: 640 } }, audio: false }), ESPERA_SELFIE_MS);
+  try {
+    return await pedir();
+  } catch (error) {
+    if (error?.name === 'NotAllowedError') throw error;   // sin permiso: reintentar no sirve
+    await new Promise((listo) => { setTimeout(listo, 400); });
+    return pedir();
+  }
+}
+
+/** Espera a que el video tenga imagen (en Safari, play() puede terminar antes). false si no llega a tiempo. */
+function primeraImagen(video, esperaMs) {
+  const limite = performance.now() + esperaMs;
+  return new Promise((responder) => {
+    const revisar = () => {
+      if (video.videoWidth > 0 && video.readyState >= 2) responder(true);
+      else if (performance.now() > limite) responder(false);
+      else requestAnimationFrame(revisar);
+    };
+    revisar();
+  });
 }

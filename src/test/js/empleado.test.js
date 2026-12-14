@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { problemaDePin } from '../../main/resources/META-INF/resources/js/empleado/model.js';
 import { EmpleadoPresenter, avisoDeZona, textoDeVersion } from '../../main/resources/META-INF/resources/js/empleado/presenter.js';
-import { PROBLEMAS_UBICACION, leerUbicacion } from '../../main/resources/META-INF/resources/js/shared/ubicacion.js';
+import { PROBLEMAS_UBICACION, seguirUbicacion } from '../../main/resources/META-INF/resources/js/shared/ubicacion.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
 
 const EMPRESA = { code: 'demo', name: 'Demo' };
@@ -36,6 +36,7 @@ function modelo(cambios = {}) {
 }
 
 const EN_LA_OFICINA = { latitud: -2.17, longitud: -79.92, precisionM: 15 };
+const conUbicacion = (lectura) => ({ ubicacion: () => ({ mejor: async () => lectura, detener() {} }) });
 let sensores;
 const presentador = (m = modelo(), respuestas = {}) => {
   vista = vistaFalsa({ estaOculta: false, ...respuestas });
@@ -45,7 +46,7 @@ const vistas = () => vista.llamadas.filter((l) => l.metodo === 'mostrar').map((l
 
 beforeEach(() => {
   temporizadores = [];
-  sensores = { ubicacion: async () => EN_LA_OFICINA };
+  sensores = conUbicacion(EN_LA_OFICINA);
   pwa = { iniciar() {}, revisar() {} };
 });
 
@@ -178,7 +179,7 @@ test('marcar: escanea, toma la foto y envía el token con la ubicación', async 
 });
 
 test('marcar sin ubicación: envía null y avisa por qué quedó fuera de zona', async () => {
-  sensores = { ubicacion: async () => ({ problema: 'DENEGADA' }) };
+  sensores = conUbicacion({ problema: 'DENEGADA' });
   let enviado;
   const p = await enMarcar({ marcar: async (datos) => { enviado = datos; return { ...MARCADO, fueraDeZona: true, distanciaM: null }; } });
   await p.marcar();
@@ -243,13 +244,83 @@ test('avisoDeZona: nada en la oficina; distancia en m o km si no', () => {
   assert.match(avisoDeZona({ fueraDeZona: true, distanciaM: 1234 }, EN_LA_OFICINA), /a 1\.2 km de la oficina/);
 });
 
-test('leerUbicacion: coordenadas, permiso negado, sin señal y sin soporte', async () => {
-  const gps = (exito, error) => ({ getCurrentPosition: (ok, falla) => (exito ? ok(exito) : falla(error)) });
-  assert.deepEqual(await leerUbicacion(gps({ coords: { latitude: 1, longitude: 2, accuracy: 14.6 } })),
-    { latitud: 1, longitud: 2, precisionM: 15 });
-  assert.deepEqual(await leerUbicacion(gps(null, { code: 1 })), { problema: 'DENEGADA' });
-  assert.deepEqual(await leerUbicacion(gps(null, { code: 3 })), { problema: 'SIN_SENAL' });
-  assert.deepEqual(await leerUbicacion(null), { problema: 'NO_SOPORTADA' });
+// ---------- seguirUbicacion: se queda con la lectura más precisa ----------
+/** GPS falso: la prueba decide cuándo llega cada lectura. Reloj falso: la prueba avanza el tiempo. */
+function gpsFalso() {
+  const gps = { detenido: false };
+  gps.watchPosition = (ok, falla) => { gps.leer = (precision, lat = -2.17) => ok({ coords: { latitude: lat, longitude: -79.92, accuracy: precision } }); gps.fallar = (code) => falla({ code }); return 1; };
+  gps.clearWatch = () => { gps.detenido = true; };
+  return gps;
+}
+function relojFalso() {
+  let ahora = 0;
+  const pendientes = new Map();
+  let siguiente = 1;
+  return {
+    despues: (f, ms) => { pendientes.set(siguiente, { f, en: ahora + ms }); return siguiente++; },
+    cancelar: (id) => pendientes.delete(id),
+    avanzar(ms) {
+      ahora += ms;
+      for (const [id, { f, en }] of [...pendientes]) if (en <= ahora && pendientes.delete(id)) f();
+    },
+  };
+}
+
+test('seguirUbicacion: una lectura suficiente (≤ 30 m) responde enseguida y deja de escuchar', async () => {
+  const gps = gpsFalso();
+  const u = seguirUbicacion(gps, { reloj: relojFalso() });
+  gps.leer(62.4);   // la primera, gruesa
+  gps.leer(8);      // llega una buena
+  assert.deepEqual(await u.mejor(), { latitud: -2.17, longitud: -79.92, precisionM: 8 });
+  assert.equal(gps.detenido, true);
+});
+
+test('seguirUbicacion: si no llega una buena a tiempo, da la mejor que hubo', async () => {
+  const gps = gpsFalso();
+  const reloj = relojFalso();
+  const u = seguirUbicacion(gps, { reloj });
+  gps.leer(120);
+  gps.leer(62);
+  gps.leer(90);     // peor que la anterior: no la reemplaza
+  const mejor = u.mejor(3000);
+  reloj.avanzar(3000);
+  assert.equal((await mejor).precisionM, 62);
+});
+
+test('seguirUbicacion: sin ninguna lectura espera la primera, aunque pase el plazo', async () => {
+  const gps = gpsFalso();
+  const reloj = relojFalso();
+  const u = seguirUbicacion(gps, { reloj });
+  const mejor = u.mejor(3000);
+  reloj.avanzar(5000);
+  gps.leer(45);
+  assert.equal((await mejor).precisionM, 45);
+});
+
+test('seguirUbicacion: permiso negado, sin señal hasta el límite y sin soporte', async () => {
+  const negado = gpsFalso();
+  const u1 = seguirUbicacion(negado, { reloj: relojFalso() });
+  negado.fallar(1);
+  assert.deepEqual(await u1.mejor(), { problema: 'DENEGADA' });
+
+  const sinSenal = gpsFalso();
+  const reloj = relojFalso();
+  const u2 = seguirUbicacion(sinSenal, { reloj, limiteMs: 12_000 });
+  sinSenal.fallar(3);   // timeout pasajero: sigue escuchando
+  const espera = u2.mejor(3000);
+  reloj.avanzar(12_000);
+  assert.deepEqual(await espera, { problema: 'SIN_SENAL' });
+  assert.equal(sinSenal.detenido, true);
+
+  assert.deepEqual(await seguirUbicacion(null).mejor(), { problema: 'NO_SOPORTADA' });
+});
+
+test('marcar: al terminar deja de escuchar la ubicación', async () => {
+  let detenida = false;
+  sensores = { ubicacion: () => ({ mejor: async () => EN_LA_OFICINA, detener: () => { detenida = true; } }) };
+  const p = await enMarcar({ marcar: async () => MARCADO });
+  await p.marcar();
+  assert.equal(detenida, true);
 });
 
 // ---------- Versión del teléfono y del servidor ----------

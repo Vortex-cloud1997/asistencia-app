@@ -2,6 +2,7 @@ package com.asistencia.core.infrastructure.in.rest;
 
 import com.asistencia.core.infrastructure.config.AttendanceConfig;
 import com.asistencia.shared.infrastructure.security.Fingerprints;
+import jakarta.inject.Singleton;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
  */
 @Path("/sw.js")
 @Tag(name = "Diagnóstico")
+@Singleton   // explícito: VersionResource lo inyecta para informar la versión de la app
 public class ServiceWorkerResource {
 
     /**
@@ -55,9 +57,23 @@ public class ServiceWorkerResource {
             "img/pwa/apple-touch-icon.png");
 
     private final String contenido;
+    private final String version;   // null con el service worker de retiro
 
     public ServiceWorkerResource(AttendanceConfig config) {
-        this.contenido = config.pwa().serviceWorker() ? generar() : leer("pwa/sw-retiro.js");
+        if (config.pwa().serviceWorker()) {
+            String plantilla = leer("pwa/sw-plantilla.js");
+            this.version = huella(plantilla);
+            String lista = ARCHIVOS.stream().map(a -> "\"" + a + "\"").collect(Collectors.joining(", "));
+            this.contenido = "const VERSION = \"" + version + "\";\nconst ARCHIVOS = [" + lista + "];\n\n" + plantilla;
+        } else {
+            this.version = null;
+            this.contenido = leer("pwa/sw-retiro.js");
+        }
+    }
+
+    /** La versión de la app del empleado que tiene que terminar en los teléfonos (null si se está retirando). */
+    public String version() {
+        return version;
     }
 
     @GET
@@ -67,16 +83,14 @@ public class ServiceWorkerResource {
         return contenido;
     }
 
-    private static String generar() {
-        String plantilla = leer("pwa/sw-plantilla.js");
+    /** Huella de la plantilla y de cada archivo de la lista: cualquier cambio da una versión nueva. */
+    private static String huella(String plantilla) {
         MessageDigest sha = Fingerprints.newSha256();
         sha.update(plantilla.getBytes(StandardCharsets.UTF_8));
         for (String archivo : ARCHIVOS) {
             sha.update(bytes("META-INF/resources/" + archivo));   // falla al arrancar si falta uno
         }
-        String version = HexFormat.of().formatHex(sha.digest()).substring(0, 12);
-        String lista = ARCHIVOS.stream().map(a -> "\"" + a + "\"").collect(Collectors.joining(", "));
-        return "const VERSION = \"" + version + "\";\nconst ARCHIVOS = [" + lista + "];\n\n" + plantilla;
+        return HexFormat.of().formatHex(sha.digest()).substring(0, 12);
     }
 
     private static String leer(String recurso) {

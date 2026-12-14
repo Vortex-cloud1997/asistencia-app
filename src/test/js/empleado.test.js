@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { problemaDePin } from '../../main/resources/META-INF/resources/js/empleado/model.js';
-import { EmpleadoPresenter, avisoDeZona } from '../../main/resources/META-INF/resources/js/empleado/presenter.js';
+import { EmpleadoPresenter, avisoDeZona, textoDeVersion } from '../../main/resources/META-INF/resources/js/empleado/presenter.js';
 import { PROBLEMAS_UBICACION, leerUbicacion } from '../../main/resources/META-INF/resources/js/shared/ubicacion.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
 
@@ -250,4 +250,29 @@ test('leerUbicacion: coordenadas, permiso negado, sin señal y sin soporte', asy
   assert.deepEqual(await leerUbicacion(gps(null, { code: 1 })), { problema: 'DENEGADA' });
   assert.deepEqual(await leerUbicacion(gps(null, { code: 3 })), { problema: 'SIN_SENAL' });
   assert.deepEqual(await leerUbicacion(null), { problema: 'NO_SOPORTADA' });
+});
+
+// ---------- Versión del teléfono y del servidor ----------
+test('textoDeVersion: solo el servidor, ambas, y el aviso si el teléfono quedó viejo', () => {
+  assert.equal(textoDeVersion({ version: '3e43170' }, null, false), 'v·3e43170');
+  assert.equal(textoDeVersion({ version: '3e43170' }, 'ac16e24b14a3', false), 'v·3e43170 · app ac16e2');
+  assert.equal(textoDeVersion({ version: '3e43170' }, 'c0fca1e401fd', true), 'v·3e43170 · app c0fca1 (se está actualizando)');
+});
+
+test('teléfono desactualizado: lo muestra y pide buscar la versión nueva', async () => {
+  let busquedas = 0;
+  pwa = { iniciar() {}, revisar() {}, versionLocal: async () => 'c0fca1e401fd', buscarActualizacion: () => { busquedas++; } };
+  await presentador(modelo({ version: async () => ({ version: '3e43170', app: 'ac16e24b14a3' }) })).iniciar();
+  await new Promise(setImmediate);
+  assert.equal(vista.ultima('mostrarVersion').args[0], 'v·3e43170 · app c0fca1 (se está actualizando)');
+  assert.equal(busquedas, 1);
+});
+
+test('teléfono al día: no busca nada', async () => {
+  let busquedas = 0;
+  pwa = { iniciar() {}, revisar() {}, versionLocal: async () => 'ac16e24b14a3', buscarActualizacion: () => { busquedas++; } };
+  await presentador(modelo({ version: async () => ({ version: '3e43170', app: 'ac16e24b14a3' }) })).iniciar();
+  await new Promise(setImmediate);
+  assert.equal(vista.ultima('mostrarVersion').args[0], 'v·3e43170 · app ac16e2');
+  assert.equal(busquedas, 0);
 });

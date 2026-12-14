@@ -28,6 +28,22 @@ class ServiceWorkerTest {
     }
 
     @Test
+    void laVersionDeLaAppSeInformaEnApiVersion() {
+        String version = given().get("/sw.js").then().extract().asString().substring(17, 29);
+        given().get("/api/version").then().statusCode(200).body("app", is(version));
+    }
+
+    @Test
+    void noPideTodosLosArchivosDeGolpeYReintenta() {
+        // Un proxy con límite de peticiones respondía 429 a cache.addAll y la versión nueva nunca llegaba
+        given().get("/sw.js")
+                .then().body(allOf(
+                        not(containsString("addAll")),
+                        containsString("const SIMULTANEOS = 4;"),
+                        containsString("status !== 429")));
+    }
+
+    @Test
     void soloGuardaLaInterfazDelEmpleado() {
         given().get("/sw.js")
                 .then().body(allOf(

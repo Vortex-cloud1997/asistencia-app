@@ -63,8 +63,20 @@ export class EmpleadoPresenter {
       antesDeActualizar: () => this.vaciarPantalla(),
     });
     this.modelo.olvidarPerfilAntiguo();
-    this.modelo.version().then(({ version }) => v.mostrarVersion(version)).catch(() => {});
+    this.mostrarVersiones();
     return this.iniciarSesion();
+  }
+
+  /** Versión del servidor y la del código de este teléfono; si quedó vieja, pide buscar la nueva. */
+  async mostrarVersiones() {
+    try {
+      const [servidor, local] = await Promise.all([this.modelo.version(), this.pwa.versionLocal?.() ?? null]);
+      const desactualizada = Boolean(local && servidor.app && local !== servidor.app);
+      this.vista.mostrarVersion(textoDeVersion(servidor, local, desactualizada));
+      if (desactualizada) this.pwa.buscarActualizacion?.();
+    } catch {
+      // sin conexión: el pie queda vacío
+    }
   }
 
   // ---------- Utilidades del ciclo ----------
@@ -363,4 +375,10 @@ export function avisoDeZona({ fueraDeZona, distanciaM }, lugar) {
   if (lugar.problema) return PROBLEMAS_UBICACION[lugar.problema];
   const lejos = distanciaM >= 1000 ? `${(distanciaM / 1000).toFixed(1)} km` : `${distanciaM} m`;
   return `Quedó registrada como «fuera de zona»: estabas a ${lejos} de la oficina.`;
+}
+
+/** «v·3e43170 · app ac16e2», y «(se está actualizando)» si el código del teléfono no es el del servidor. */
+export function textoDeVersion({ version }, local, desactualizada) {
+  if (!local) return `v·${version}`;
+  return `v·${version} · app ${local.slice(0, 6)}${desactualizada ? ' (se está actualizando)' : ''}`;
 }

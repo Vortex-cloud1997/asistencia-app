@@ -453,3 +453,11 @@
   .marcado__tipo { font-family: var(--letra-titulo); font-weight: 700; font-size: 24px; }
   .marcado__hora { font-family: var(--letra-titulo); font-weight: 600; font-size: 44px; font-variant-numeric: tabular-nums; }
 }
+
+/* ---------- Panel: hora de la marcación y desde dónde ---------- */
+@layer pantallas {
+  .marcacion { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .marcacion__hora { font-variant-numeric: tabular-nums; }
+  .marcacion__detalle { font-size: 13px; }
+  .marcacion__mapa { color: var(--acento); }
+}

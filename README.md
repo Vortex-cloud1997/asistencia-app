@@ -68,6 +68,8 @@ Todas las páginas cuelgan de la misma base (en el lab, `https://<host>/asistenc
 
 `CODIGO` es el código público de la empresa (por ejemplo `vmdental`).
 
+**En el panel** (pestaña Asistencia), debajo de cada hora se ve desde dónde se marcó: «Tablet», o «Celular · a 55 m · Ver mapa» (abre OpenStreetMap en el punto; la precisión del GPS aparece al pasar el mouse), con la etiqueta **«Fuera de zona»** cuando corresponde. En el modo escritorio hay además una tarjeta con cuántos marcaron fuera de zona. El CSV trae las mismas columnas.
+
 **Marcar en el modo escritorio:** en el celular, «Marcar» → la cámara trasera lee el QR de la PC → la frontal toma una foto de respaldo → se envía con la ubicación (pedida en paralelo, hasta 10 s). El celular muestra «Entrada» o «Salida» en grande y, si estaba lejos de la oficina o sin ubicación, el aviso «fuera de zona». Solo sirve el QR de **la PC del mismo empleado**, desde **su celular registrado**. El sitio necesita permiso de cámara y de ubicación (en el lab, la cabecera `Permissions-Policy` del nginx del celular debe permitir `camera=(self)` y `geolocation=(self)`).
 
 El celular y la PC tienen **sesiones separadas** (cookies `sesion` y `sesion_pc`): entrar en una no cierra la otra, y la de la PC vence antes (8 h sin uso) porque la pantalla puede quedar a la vista.
@@ -221,7 +223,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` · `401` · `403` · `404` |
 | `GET /api/admin/mobile-devices` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` celulares registrados (`employeeId`, `registeredAt`; nunca el secreto) · `401` · `403` |
 | `DELETE /api/admin/mobile-devices/{employeeId}` | `DEVICE_RELEASE` | Cookie `admin_session` | `204` libera el celular y cierra su sesión del celular (idempotente) · `401` · `403` · `404` |
-| `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay) · `401` · `403` |
+| `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay), con su `origen` (`TABLET`/`DESK`) y, en las del celular, `ubicacion` (coordenadas, precisión, distancia y `fueraDeZona`) · `401` · `403` |
 | `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
 | `GET /api/admin/company/punch-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo (`TABLET`/`DESK`) y, en escritorio, la ubicación · `401` · `403` |
 | `PUT /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo escritorio con la ubicación elegida en el mapa · `400` · `401` · `403` |
@@ -591,7 +593,7 @@ src/main/java/com/asistencia
 - [x] Modo escritorio: sesiones por canal y página de la PC (`escritorio.html`)
 - [x] Modo escritorio: celular registrado y «Liberar celular» en el panel
 - [x] Modo escritorio: marcación desde el celular con ubicación y foto
-- [ ] Modo escritorio: reporte con origen, «fuera de zona», precisión y mapa
+- [x] Modo escritorio: reporte con origen, «fuera de zona», precisión y mapa (OpenStreetMap)
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

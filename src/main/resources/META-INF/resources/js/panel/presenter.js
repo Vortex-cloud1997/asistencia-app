@@ -115,7 +115,9 @@ export class PanelPresenter {
     try {
       const registros = await this.modelo.reporte(this.vista.fecha());
       this.resumen = resumir(registros);
-      this.vista.pintarReporte(ordenarPorAtraso(this.resumen), indicadores(this.resumen));
+      const resumen = indicadores(this.resumen);
+      this.vista.pintarReporte(ordenarPorAtraso(this.resumen), resumen,
+        { fueraDeZona: this.modo === 'DESK' || resumen.fueraDeZona > 0 });
       this.vista.mostrarErrorReporte(null);
     } catch (error) {
       if (error.estado === 401) {

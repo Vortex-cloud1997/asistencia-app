@@ -1,5 +1,6 @@
 package com.asistencia.core.application.port.in;
 
+import com.asistencia.core.domain.model.PunchOrigin;
 import com.asistencia.core.domain.model.PunchType;
 
 import java.time.Instant;
@@ -16,6 +17,14 @@ public interface DailyReportUseCase {
      * La foto no viaja aquí: {@code conFoto} indica si se puede pedir aparte por {@code marcacionId}.
      */
     record DailyRecord(Long marcacionId, Long empleadoId, String nombre, String iniciales,
-                       PunchType tipo, Instant fechaHora, boolean conFoto) {
+                       PunchType tipo, Instant fechaHora, boolean conFoto,
+                       PunchOrigin origen, Location ubicacion) {
+    }
+
+    /**
+     * Dónde estaba el celular (solo en las del modo escritorio; null en las de la tablet).
+     * Sin ubicación, latitud, longitud, precisión y distancia son null y {@code fueraDeZona} es true.
+     */
+    record Location(Double latitud, Double longitud, Integer precisionM, Integer distanciaM, boolean fueraDeZona) {
     }
 }

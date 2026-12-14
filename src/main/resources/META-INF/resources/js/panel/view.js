@@ -156,13 +156,16 @@ export class PanelView {
     porId('filas').replaceChildren();
   }
 
-  pintarReporte(filas, { presentes, aTiempo, atrasos, salieron }) {
+  /** mostrar.fueraDeZona: la tarjeta «Fuera de zona» (modo escritorio, o si hay alguna). */
+  pintarReporte(filas, { presentes, aTiempo, atrasos, salieron, fueraDeZona }, mostrar = {}) {
     porId('filas').replaceChildren(...filas.map((f) => this.#filaReporte(f)));
     porId('vacio').hidden = filas.length > 0;
     porId('k-presentes').textContent = presentes;
     porId('k-a-tiempo').textContent = aTiempo;
     porId('k-atrasos').textContent = atrasos;
     porId('k-salieron').textContent = salieron;
+    porId('caja-fuera').hidden = !mostrar.fueraDeZona;
+    porId('k-fuera').textContent = fueraDeZona;
   }
 
   mostrarErrorReporte(mensaje) {
@@ -178,7 +181,7 @@ export class PanelView {
     URL.revokeObjectURL(enlace.href);
   }
 
-  #filaReporte({ nombre, iniciales, entrada, salida, atraso, fotoEntrada, fotoSalida }) {
+  #filaReporte({ nombre, iniciales, entrada, salida, atraso, fotoEntrada, fotoSalida, lugarEntrada, lugarSalida }) {
     const tr = document.createElement('tr');
     const persona = celda();
     persona.firstChild.className = 'persona';
@@ -198,7 +201,7 @@ export class PanelView {
       estado.firstChild.append(crear('span', 'chip chip--exito', 'A tiempo'));
     }
 
-    tr.append(persona, texto(entrada ? hora(entrada) : '—'), texto(salida ? hora(salida) : '—'), estado);
+    tr.append(persona, marcacion(entrada, lugarEntrada), marcacion(salida, lugarSalida), estado);
     return tr;
   }
 
@@ -479,6 +482,42 @@ function celda() {
 }
 
 const texto = (valor) => crear('td', null, valor);
+
+/**
+ * La hora y, debajo, desde dónde: «Tablet», o «Celular · a 55 m · Ver mapa» con «Fuera de zona» si corresponde.
+ * La precisión del GPS va en el título (al pasar el mouse).
+ */
+function marcacion(instante, lugar) {
+  if (!instante) {
+    return texto('—');
+  }
+  const td = celda();
+  const caja = td.firstChild;
+  caja.className = 'marcacion';
+  caja.append(crear('span', 'marcacion__hora', hora(instante)));
+  if (lugar) {
+    const detalle = crear('span', 'marcacion__detalle silencioso',
+      lugar.distancia ? `${lugar.origen} · a ${lugar.distancia}` : lugar.origen);
+    if (lugar.precision) {
+      detalle.title = `Precisión del GPS: ${lugar.precision}`;
+    }
+    if (lugar.origen === 'Celular' && !lugar.mapa) {
+      detalle.textContent = 'Celular · sin ubicación';
+    }
+    if (lugar.mapa) {
+      const enlace = crear('a', 'marcacion__mapa', 'Ver mapa');
+      enlace.href = lugar.mapa;
+      enlace.target = '_blank';
+      enlace.rel = 'noopener noreferrer';
+      detalle.append(' · ', enlace);
+    }
+    caja.append(detalle);
+    if (lugar.fueraDeZona) {
+      caja.append(crear('span', 'chip chip--ambar', 'Fuera de zona'));
+    }
+  }
+  return td;
+}
 
 /** Por qué falló la ubicación (códigos de GeolocationPositionError). */
 const MOTIVOS_UBICACION = {

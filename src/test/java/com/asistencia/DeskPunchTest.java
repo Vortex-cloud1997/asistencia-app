@@ -127,6 +127,25 @@ class DeskPunchTest {
     }
 
     @Test
+    void elReporteDiceDesdeDondeSeMarco() {
+        String admin = empresaEnEscritorio("mc-reporte");
+        Empleado ana = empleado("mc-reporte", admin, "R1");
+        Empleado beto = empleado("mc-reporte", admin, "R2");
+
+        marcar(ana, qrDeLaPc(ana), LAT + 0.0005, LNG).then().statusCode(200);
+        marcar(beto, qrDeLaPc(beto), null, null).then().statusCode(200);
+
+        given().cookie("admin_session", admin).get("/api/admin/daily-report").then().statusCode(200)
+                .body("find { it.nombre == 'Empleado R1' }.origen", is("DESK"))
+                .body("find { it.nombre == 'Empleado R1' }.ubicacion.latitud", is((float) (LAT + 0.0005)))
+                .body("find { it.nombre == 'Empleado R1' }.ubicacion.precisionM", is(18))
+                .body("find { it.nombre == 'Empleado R1' }.ubicacion.distanciaM", greaterThan(40))
+                .body("find { it.nombre == 'Empleado R1' }.ubicacion.fueraDeZona", is(false))
+                .body("find { it.nombre == 'Empleado R2' }.ubicacion.latitud", nullValue())
+                .body("find { it.nombre == 'Empleado R2' }.ubicacion.fueraDeZona", is(true));
+    }
+
+    @Test
     void lejosOSinUbicacionSeRegistraFueraDeZona() {
         String admin = empresaEnEscritorio("mc-lejos");
         Empleado ana = empleado("mc-lejos", admin, "A1");

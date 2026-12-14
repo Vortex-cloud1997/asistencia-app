@@ -43,7 +43,9 @@ public class DailyReportResource {
     @GET
     @RequiresPermission(Permission.REPORT_READ)
     @Operation(summary = "Marcaciones de un día",
-            description = "Marcaciones del día de la empresa de la sesión, en su zona horaria y en orden.")
+            description = "Marcaciones del día de la empresa de la sesión, en su zona horaria y en orden. Cada una dice "
+                    + "su `origen` (TABLET o DESK); las del modo escritorio traen `ubicacion`: coordenadas, precisión del GPS, "
+                    + "distancia a la oficina y `fueraDeZona`.")
     @APIResponse(responseCode = "401", description = "Sin sesión del panel, o sesión vencida o revocada",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     public List<DailyRecord> consultar(

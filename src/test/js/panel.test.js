@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { problemaDeUbicacion } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
-  csv, indicadores, minutosDeAtraso, ordenarPorAtraso, resumir,
+  csv, indicadores, lugar, metros, minutosDeAtraso, ordenarPorAtraso, resumir, urlMapa,
 } from '../../main/resources/META-INF/resources/js/panel/reporte.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
 
@@ -42,12 +42,14 @@ test('ordenar: atrasos primero; indicadores del día', () => {
   const filas = resumir([registro(1, 'Ana', 'ENTRADA', '12:58'), registro(2, 'Beto', 'ENTRADA', '13:20'),
     registro(3, 'Caro', 'SALIDA', '22:00')]);
   assert.deepEqual(ordenarPorAtraso(filas).map((f) => f.nombre), ['Beto', 'Ana', 'Caro']);
-  assert.deepEqual(indicadores(filas), { presentes: 2, aTiempo: 1, atrasos: 1, salieron: 1 });
+  assert.deepEqual(indicadores(filas), { presentes: 2, aTiempo: 1, atrasos: 1, salieron: 1, fueraDeZona: 0 });
 });
 
 test('csv: separador «;», comillas escapadas y horas locales', () => {
   const contenido = csv(resumir([registro(1, 'Ana "la jefa"', 'ENTRADA', '13:20')]));
-  assert.equal(contenido, '"Empleado";"Entrada";"Salida";"Atraso (min)"\r\n"Ana ""la jefa""";"08:20";"";"20"');
+  const [cabecera, fila] = contenido.split('\r\n');
+  assert.ok(cabecera.startsWith('"Empleado";"Entrada";"Salida";"Atraso (min)";"Origen entrada"'));
+  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"No";"";"";"";"";"";""');
 });
 
 // ---------- Presentador ----------
@@ -278,4 +280,65 @@ test('al activar el modo escritorio, la lista de empleados ya pide los celulares
   await presentador.guardarModo({ modo: 'DESK', latitud: -2.17, longitud: -79.9, radio: 150 });
   await presentador.cargarEmpleados();
   assert.equal(pedidos, 1);
+});
+
+// ---------- Desde dónde se marcó (modo escritorio) ----------
+const desdeCelular = (empleadoId, nombre, tipo, hhmmUtc, ubicacion) => ({
+  ...registro(empleadoId, nombre, tipo, hhmmUtc), origen: 'DESK', ubicacion,
+});
+
+test('lugar: tablet, celular en zona, celular lejos y celular sin ubicación', () => {
+  assert.deepEqual(lugar({ origen: 'TABLET', ubicacion: null }),
+    { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null });
+  const enZona = lugar({ origen: 'DESK',
+    ubicacion: { latitud: -2.17, longitud: -79.92, precisionM: 18, distanciaM: 55, fueraDeZona: false } });
+  assert.equal(enZona.origen, 'Celular');
+  assert.equal(enZona.distancia, '55 m');
+  assert.equal(enZona.precision, '±18 m');
+  assert.equal(enZona.fueraDeZona, false);
+  assert.equal(enZona.mapa, urlMapa(-2.17, -79.92));
+  assert.equal(lugar({ origen: 'DESK',
+    ubicacion: { latitud: -2.16, longitud: -79.92, precisionM: 10, distanciaM: 1112, fueraDeZona: true } }).distancia, '1,1 km');
+  const sinUbicacion = lugar({ origen: 'DESK',
+    ubicacion: { latitud: null, longitud: null, precisionM: null, distanciaM: null, fueraDeZona: true } });
+  assert.equal(sinUbicacion.fueraDeZona, true);
+  assert.equal(sinUbicacion.mapa, null);
+});
+
+test('metros y urlMapa', () => {
+  assert.equal(metros(0), '0 m');
+  assert.equal(metros(999), '999 m');
+  assert.equal(metros(1500), '1,5 km');
+  assert.equal(urlMapa(-2.17, -79.92), 'https://www.openstreetmap.org/?mlat=-2.17&mlon=-79.92#map=18/-2.17/-79.92');
+});
+
+test('resumir: cada fila sabe desde dónde fue la entrada y la salida; cuenta las fuera de zona', () => {
+  const lejos = { latitud: -2.16, longitud: -79.92, precisionM: 12, distanciaM: 1112, fueraDeZona: true };
+  const cerca = { latitud: -2.17, longitud: -79.92, precisionM: 12, distanciaM: 20, fueraDeZona: false };
+  const filas = resumir([
+    desdeCelular(1, 'Ana', 'ENTRADA', '13:00', cerca),
+    desdeCelular(1, 'Ana', 'SALIDA', '22:00', lejos),
+    { ...registro(2, 'Beto', 'ENTRADA', '13:01'), origen: 'TABLET', ubicacion: null },
+  ]);
+  const ana = filas.find((f) => f.nombre === 'Ana');
+  assert.equal(ana.lugarEntrada.fueraDeZona, false);
+  assert.equal(ana.lugarSalida.fueraDeZona, true);
+  assert.equal(filas.find((f) => f.nombre === 'Beto').lugarEntrada.origen, 'Tablet');
+  assert.equal(indicadores(filas).fueraDeZona, 1);
+  assert.match(csv(filas), /"Celular";"Sí";"1,1 km";"https:\/\/www\.openstreetmap\.org/);
+});
+
+test('la tarjeta «Fuera de zona» se muestra en el modo escritorio', async () => {
+  const escritorio = { ...perfil, company: { name: 'Demo', punchMode: 'DESK' } };
+  const p = new PanelPresenter(vista, modelo({ perfil: async () => escritorio }), reloj);
+  await p.iniciar();
+  await p.cargar();
+  assert.deepEqual(vista.ultima('pintarReporte').args[2], { fueraDeZona: true });
+});
+
+test('en el modo tablet, sin marcaciones fuera de zona, no se muestra', async () => {
+  const p = new PanelPresenter(vista, modelo(), reloj);
+  await p.iniciar();
+  await p.cargar();
+  assert.deepEqual(vista.ultima('pintarReporte').args[2], { fueraDeZona: false });
 });

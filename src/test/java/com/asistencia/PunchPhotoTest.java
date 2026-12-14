@@ -32,6 +32,8 @@ class PunchPhotoTest {
                 .then().statusCode(200).body("find { it.marcacionId == " + marcacionId + " }.foto", nullValue())
                 .extract().path("findAll { it.marcacionId == " + marcacionId + " }");
         assertEquals(true, reporte.getFirst().get("conFoto"));
+        assertEquals("TABLET", reporte.getFirst().get("origen"));   // las de la tablet no traen ubicación
+        assertEquals(null, reporte.getFirst().get("ubicacion"));
 
         byte[] recibida = given().cookie("admin_session", panelDemo).get("/api/admin/punches/" + marcacionId + "/photo")
                 .then().statusCode(200).contentType("image/jpeg").header("Cache-Control", "no-store")

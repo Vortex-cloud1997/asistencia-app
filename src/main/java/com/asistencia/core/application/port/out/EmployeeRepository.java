@@ -21,6 +21,9 @@ public interface EmployeeRepository {
     /** Todos los empleados de la empresa, activos o no, ordenados por código. */
     List<Employee> deEmpresa(Long companyId);
 
-    /** Inserta si no tiene id; si lo tiene, actualiza PIN y estado (código, nombre y cargo no cambian aquí). */
+    /** Cuántos empleados activos tiene la sede. */
+    long activosEnSede(Long siteId);
+
+    /** Inserta si no tiene id; si lo tiene, actualiza sede, PIN y estado (código, nombre y cargo no cambian aquí). */
     Employee guardar(Employee employee);
 }

@@ -10,7 +10,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import java.math.BigDecimal;
 
 @Entity
 @Table(name = "company")
@@ -38,14 +37,4 @@ public class CompanyEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "punch_mode", nullable = false, length = 10)
     public PunchMode punchMode = PunchMode.TABLET;
-
-    /** NUMERIC(9,6): seis decimales son unos 11 cm, más que suficiente para una oficina. */
-    @Column(name = "office_lat", precision = 9, scale = 6)
-    public BigDecimal officeLat;
-
-    @Column(name = "office_lng", precision = 9, scale = 6)
-    public BigDecimal officeLng;
-
-    @Column(name = "office_radius_m")
-    public Integer officeRadiusM;
 }

@@ -61,4 +61,11 @@ public class PunchEntity {
 
     @Column(name = "fuera_de_zona", nullable = false)
     public boolean fueraDeZona;
+
+    /** La sede donde se marcó (V14); null si fue fuera de zona. */
+    @Column(name = "site_id")
+    public Long siteId;
+
+    @Column(name = "otra_sede", nullable = false)
+    public boolean otraSede;
 }

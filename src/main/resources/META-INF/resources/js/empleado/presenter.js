@@ -371,7 +371,8 @@ export class EmpleadoPresenter {
 }
 
 /** El aviso que acompaña a una marcación fuera de zona (null si fue en la oficina). */
-export function avisoDeZona({ fueraDeZona, distanciaM }, lugar) {
+export function avisoDeZona({ fueraDeZona, distanciaM, sede, otraSede }, lugar) {
+  if (otraSede) return `Quedó registrada en otra sede: ${sede}.`;
   if (!fueraDeZona) return null;
   if (lugar.problema) return PROBLEMAS_UBICACION[lugar.problema];
   const lejos = distanciaM >= 1000 ? `${(distanciaM / 1000).toFixed(1)} km` : `${distanciaM} m`;

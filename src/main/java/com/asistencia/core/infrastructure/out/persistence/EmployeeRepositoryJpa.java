@@ -34,10 +34,16 @@ public class EmployeeRepositoryJpa implements EmployeeRepository, PanacheReposit
     }
 
     @Override
+    public long activosEnSede(Long siteId) {
+        return count("siteId = ?1 and activo = true", siteId);
+    }
+
+    @Override
     public Employee guardar(Employee empleado) {
         if (empleado.id() == null) {
             EmployeeEntity entidad = new EmployeeEntity();
             entidad.companyId = empleado.companyId();
+            entidad.siteId = empleado.siteId();
             entidad.codigo = empleado.codigo();
             entidad.nombre = empleado.nombre();
             entidad.cargo = empleado.cargo();
@@ -48,6 +54,7 @@ public class EmployeeRepositoryJpa implements EmployeeRepository, PanacheReposit
             return aDominio(entidad);
         }
         EmployeeEntity entidad = findById(empleado.id());
+        entidad.siteId = empleado.siteId();
         entidad.pinHash = empleado.pinHash();
         entidad.activo = empleado.activo();
         entidad.pinTemporal = empleado.pinTemporal();
@@ -55,6 +62,6 @@ public class EmployeeRepositoryJpa implements EmployeeRepository, PanacheReposit
     }
 
     static Employee aDominio(EmployeeEntity e) {
-        return new Employee(e.id, e.companyId, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo, e.pinTemporal);
+        return new Employee(e.id, e.companyId, e.siteId, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo, e.pinTemporal);
     }
 }

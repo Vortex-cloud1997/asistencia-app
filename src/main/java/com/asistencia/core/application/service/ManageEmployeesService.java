@@ -3,6 +3,7 @@ package com.asistencia.core.application.service;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
+import com.asistencia.core.application.port.out.OfficeSiteRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
@@ -18,13 +19,15 @@ import java.util.List;
 public class ManageEmployeesService implements ManageEmployeesUseCase {
 
     private final EmployeeRepository empleados;
+    private final OfficeSiteRepository sedes;
     private final EmployeeSessionRepository sesiones;
     private final SecretProtector secretos;
     private final Clock reloj;
 
     public ManageEmployeesService(EmployeeRepository empleados, EmployeeSessionRepository sesiones,
-                                  SecretProtector secretos, Clock reloj) {
+                                  SecretProtector secretos, OfficeSiteRepository sedes, Clock reloj) {
         this.empleados = empleados;
+        this.sedes = sedes;
         this.sesiones = sesiones;
         this.secretos = secretos;
         this.reloj = reloj;
@@ -33,7 +36,8 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
     @Override
     public List<EmployeeSummary> listar(Long companyId) {
         return empleados.deEmpresa(companyId).stream()
-                .map(e -> new EmployeeSummary(e.id(), e.codigo(), e.nombre(), e.cargo(), e.activo(), e.pinTemporal()))
+                .map(e -> new EmployeeSummary(e.id(), e.codigo(), e.nombre(), e.cargo(), e.activo(), e.pinTemporal(),
+                        e.siteId()))
                 .toList();
     }
 
@@ -41,7 +45,8 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
     @Transactional
     public CreatedEmployee crear(Long companyId, String codigo, String nombre, String cargo) {
         String pin = secretos.nuevoPinTemporal();
-        Employee nuevo = Employee.nuevo(companyId, codigo, nombre, cargo, secretos.hashPin(pin));
+        Long sede = sedes.principalDe(companyId).orElseThrow(() -> new DomainException(CoreError.EMPRESA_NO_ENCONTRADA)).id();
+        Employee nuevo = Employee.nuevo(companyId, sede, codigo, nombre, cargo, secretos.hashPin(pin));
         if (empleados.porCodigo(companyId, nuevo.codigo()).isPresent()) {
             throw new DomainException(CoreError.CODIGO_YA_REGISTRADO);
         }
@@ -75,6 +80,18 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
     }
 
     /** Bloquea la fila: un cambio de PIN no se cruza con una marcación en curso del mismo empleado. */
+    @Override
+    @Transactional
+    public void cambiarSede(Long companyId, Long employeeId, Long siteId) {
+        Employee empleado = deLaEmpresa(companyId, employeeId);
+        boolean activa = siteId != null && sedes.deLaEmpresa(companyId, siteId)
+                .orElseThrow(() -> new DomainException(CoreError.SEDE_NO_ENCONTRADA)).activa();
+        if (!activa) {
+            throw new DomainException(CoreError.SEDE_INACTIVA);
+        }
+        empleados.guardar(empleado.enSede(siteId));
+    }
+
     private Employee deLaEmpresa(Long companyId, Long employeeId) {
         return empleados.porIdParaMarcar(employeeId)
                 .filter(e -> e.companyId().equals(companyId))

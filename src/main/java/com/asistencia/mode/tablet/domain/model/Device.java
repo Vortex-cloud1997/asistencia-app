@@ -12,16 +12,18 @@ public class Device {
 
     private final Long id;
     private final Long companyId;
+    private final Long siteId;          // la sede donde está la tablet
     private final String nombre;
     private final String huellaLlave;   // SHA-256 de la llave del equipo, nunca la llave
     private String ultimaIp;
     private Instant ultimoLatido;
     private boolean activo;
 
-    public Device(Long id, Long companyId, String nombre, String huellaLlave, String ultimaIp, Instant ultimoLatido,
-                  boolean activo) {
+    public Device(Long id, Long companyId, Long siteId, String nombre, String huellaLlave, String ultimaIp,
+                  Instant ultimoLatido, boolean activo) {
         this.id = id;
         this.companyId = companyId;
+        this.siteId = siteId;
         this.nombre = nombre;
         this.huellaLlave = huellaLlave;
         this.ultimaIp = ultimaIp;
@@ -30,11 +32,11 @@ public class Device {
     }
 
     /** Tablet recién registrada: activa y sin latidos. */
-    public static Device nuevo(Long companyId, String nombre, String huellaLlave) {
+    public static Device nuevo(Long companyId, Long siteId, String nombre, String huellaLlave) {
         if (nombre == null || nombre.isBlank() || nombre.length() > 80) {
             throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
-        return new Device(null, companyId, nombre.strip(), huellaLlave, null, null, true);
+        return new Device(null, companyId, siteId, nombre.strip(), huellaLlave, null, null, true);
     }
 
     /** Una tablet desactivada se trata igual que una llave desconocida. */
@@ -60,6 +62,7 @@ public class Device {
 
     public Long id() { return id; }
     public Long companyId() { return companyId; }
+    public Long siteId() { return siteId; }
     public String nombre() { return nombre; }
     public String huellaLlave() { return huellaLlave; }
     public String ultimaIp() { return ultimaIp; }

@@ -8,17 +8,10 @@ import java.util.regex.Pattern;
 /**
  * Empresa cliente. {@code code} es el código público del enlace (por ejemplo, ?empresa=vm).
  *
- * @param punchMode cómo marcan sus empleados
- * @param oficina   ubicación de la oficina; obligatoria en el modo escritorio, null en el modo tablet
+ * @param punchMode cómo marcan sus empleados. Las ubicaciones están en sus sedes ({@link OfficeSite})
  */
 public record Company(Long id, String code, String name, String logoPath, String primaryColor, boolean active,
-                      PunchMode punchMode, OfficeLocation oficina) {
-
-    public Company {
-        if (punchMode == PunchMode.DESK && oficina == null) {
-            throw new DomainException(CoreError.DATOS_NO_VALIDOS);
-        }
-    }
+                      PunchMode punchMode) {
 
     private static final Pattern CODIGO = Pattern.compile("[a-z0-9-]{1,30}");
     private static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
@@ -31,16 +24,16 @@ public record Company(Long id, String code, String name, String logoPath, String
         if (!valida) {
             throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
-        return new Company(null, code, name.strip(), null, primaryColor, true, PunchMode.TABLET, null);
+        return new Company(null, code, name.strip(), null, primaryColor, true, PunchMode.TABLET);
     }
 
-    /** Pasa al modo escritorio con la ubicación de su oficina (o la cambia si ya lo estaba). */
-    public Company enModoEscritorio(OfficeLocation ubicacion) {
-        return new Company(id, code, name, logoPath, primaryColor, active, PunchMode.DESK, ubicacion);
+    /** Pasa al modo escritorio. La ubicación de la sede principal la exige quien lo activa. */
+    public Company enModoEscritorio() {
+        return new Company(id, code, name, logoPath, primaryColor, active, PunchMode.DESK);
     }
 
-    /** Vuelve al modo tablet. La ubicación se descarta: no tiene uso fuera del modo escritorio. */
+    /** Vuelve al modo tablet. Las sedes conservan su ubicación. */
     public Company enModoTablet() {
-        return new Company(id, code, name, logoPath, primaryColor, active, PunchMode.TABLET, null);
+        return new Company(id, code, name, logoPath, primaryColor, active, PunchMode.TABLET);
     }
 }

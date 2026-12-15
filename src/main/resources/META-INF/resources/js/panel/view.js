@@ -515,6 +515,9 @@ function marcacion(instante, lugar) {
     if (lugar.fueraDeZona) {
       caja.append(crear('span', 'chip chip--ambar', 'Fuera de zona'));
     }
+    if (lugar.otraSede) {
+      caja.append(crear('span', 'chip chip--ambar', `Otra sede: ${lugar.sede}`));
+    }
   }
   return td;
 }

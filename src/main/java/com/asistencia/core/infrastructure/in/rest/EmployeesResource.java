@@ -96,6 +96,22 @@ public class EmployeesResource {
         return Response.noContent().build();
     }
 
+    public record SiteChangeRequest(@Schema(example = "2") Long siteId) {
+    }
+
+    @POST
+    @Path("/{id}/site")
+    @RequiresPermission(Permission.EMPLOYEE_WRITE)
+    @Operation(summary = "Cambiar de sede", description = "Marcar en otra sede no se rechaza: queda como «otra sede».")
+    @APIResponse(responseCode = "204", description = "Sede cambiada")
+    @APIResponse(responseCode = "404", description = "Empleado o sede no encontrados en la empresa")
+    @APIResponse(responseCode = "409", description = "La sede está desactivada")
+    public Response changeSite(@PathParam("id") Long id, SiteChangeRequest request) {
+        empleados.cambiarSede(administradora.actual().companyId(), id, request == null ? null : request.siteId());
+        Log.infof("Panel: administradora %d cambió de sede al empleado %d", administradora.actual().id(), id);
+        return Response.noContent().build();
+    }
+
     @POST
     @Path("/{id}/reactivate")
     @RequiresPermission(Permission.EMPLOYEE_WRITE)

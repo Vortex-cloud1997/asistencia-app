@@ -5,6 +5,7 @@ import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
+import com.asistencia.core.application.port.out.OfficeSiteRepository;
 import com.asistencia.core.application.port.out.PunchRepository;
 import com.asistencia.core.application.port.out.QrTokenRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
@@ -19,6 +20,8 @@ import com.asistencia.core.domain.model.PunchLocation;
 import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.core.domain.model.PunchType;
 import com.asistencia.core.domain.model.QrToken;
+import com.asistencia.core.domain.service.SiteLocator.Placement;
+import com.asistencia.core.domain.service.SiteLocator;
 import com.asistencia.mode.desk.application.DeskRules.OutOfZonePolicy;
 import com.asistencia.mode.desk.application.DeskRules;
 import com.asistencia.mode.desk.application.port.in.RecordDeskPunchUseCase;
@@ -42,6 +45,7 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
     private final EmployeeSessionRepository sesiones;
     private final EmployeeRepository empleados;
     private final CompanyRepository companies;
+    private final OfficeSiteRepository sedes;
     private final MobileDeviceRepository celulares;
     private final QrTokenRepository tokens;
     private final PunchRepository marcaciones;
@@ -52,13 +56,15 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
     private final Clock reloj;
 
     public RecordDeskPunchService(EmployeeSessionRepository sesiones, EmployeeRepository empleados,
-                                  CompanyRepository companies, MobileDeviceRepository celulares,
+                                  CompanyRepository companies, OfficeSiteRepository sedes,
+                                  MobileDeviceRepository celulares,
                                   QrTokenRepository tokens, PunchRepository marcaciones, SecretProtector secretos,
                                   AttendanceRules reglas, SessionRules reglasSesion, DeskRules reglasEscritorio,
                                   Clock reloj) {
         this.sesiones = sesiones;
         this.empleados = empleados;
         this.companies = companies;
+        this.sedes = sedes;
         this.celulares = celulares;
         this.tokens = tokens;
         this.marcaciones = marcaciones;
@@ -83,7 +89,7 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
 
         // 2. La empresa marca en el modo escritorio
         Company empresa = companies.byId(empleado.companyId())
-                .filter(company -> company.punchMode() == PunchMode.DESK && company.oficina() != null)
+                .filter(company -> company.punchMode() == PunchMode.DESK)
                 .orElseThrow(() -> new DomainException(DeskError.EMPRESA_EN_MODO_TABLET));
 
         // 3. Desde su celular registrado
@@ -101,9 +107,10 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
         exigirQrDeSuPc(token, empleado, ahora);
         token.usar(ahora);
 
-        // 6. Ubicación (la precisión solo se guarda)
-        PunchLocation ubicacion = empresa.oficina()
-                .ubicar(solicitud.latitud(), solicitud.longitud(), solicitud.precisionM());
+        // 6. Ubicación: su sede, otra sede (se registra igual) o fuera de zona. La precisión solo se guarda
+        Placement lugar = SiteLocator.ubicar(sedes.deEmpresa(empresa.id()), empleado.siteId(),
+                solicitud.latitud(), solicitud.longitud(), solicitud.precisionM());
+        PunchLocation ubicacion = lugar.ubicacion();
         if (ubicacion.fueraDeZona() && reglasEscritorio.fueraDeZona() == OutOfZonePolicy.RECHAZAR) {
             throw new DomainException(DeskError.FUERA_DE_ZONA);
         }
@@ -118,13 +125,13 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
 
         tokens.guardar(token);
         marcaciones.guardar(Punch.deEscritorio(empresa.id(), empleado.id(), tipo, momento, solicitud.ip(),
-                solicitud.foto(), ubicacion));
+                solicitud.foto(), ubicacion, lugar.siteId(), lugar.otraSede()));
         // Marcar también es actividad del celular
         if (sesion.touch(ahora, reglasSesion.renovarCada())) {
             sesiones.save(sesion);
         }
         return new DeskPunchResult(empleado.nombre(), empleado.iniciales(), empleado.cargo(), tipo, momento,
-                ubicacion.fueraDeZona(), ubicacion.distanciaM());
+                ubicacion.fueraDeZona(), ubicacion.distanciaM(), lugar.sede(), lugar.otraSede());
     }
 
     private EmployeeSession sesionDelCelular(String tokenSesion, Instant ahora) {

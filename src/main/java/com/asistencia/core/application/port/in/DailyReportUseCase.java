@@ -15,10 +15,11 @@ public interface DailyReportUseCase {
     /**
      * Para agrupar por persona usar {@code empleadoId}: el nombre puede repetirse.
      * La foto no viaja aquí: {@code conFoto} indica si se puede pedir aparte por {@code marcacionId}.
+     * {@code sede}: dónde se marcó (null si fue fuera de zona); {@code otraSede}: no era la del empleado.
      */
     record DailyRecord(Long marcacionId, Long empleadoId, String nombre, String iniciales,
                        PunchType tipo, Instant fechaHora, boolean conFoto,
-                       PunchOrigin origen, Location ubicacion) {
+                       PunchOrigin origen, Location ubicacion, String sede, boolean otraSede) {
     }
 
     /**

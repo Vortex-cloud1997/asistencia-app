@@ -238,6 +238,11 @@ test('al pasar a segundo plano mientras escanea: apaga la cámara y no envía', 
   assert.ok(vista.ultima('cancelarEscaneo'));
 });
 
+test('avisoDeZona: en otra sede lo dice, aunque esté dentro de su radio', () => {
+  assert.equal(avisoDeZona({ fueraDeZona: false, distanciaM: 20, sede: 'Oficina este', otraSede: true }, EN_LA_OFICINA),
+    'Quedó registrada en otra sede: Oficina este.');
+});
+
 test('avisoDeZona: nada en la oficina; distancia en m o km si no', () => {
   assert.equal(avisoDeZona({ fueraDeZona: false, distanciaM: 30 }, EN_LA_OFICINA), null);
   assert.match(avisoDeZona({ fueraDeZona: true, distanciaM: 420 }, EN_LA_OFICINA), /a 420 m de la oficina/);

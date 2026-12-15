@@ -19,7 +19,12 @@ public interface ManageEmployeesUseCase {
 
     void reactivar(Long companyId, Long employeeId);
 
-    record EmployeeSummary(Long id, String code, String name, String position, boolean active, boolean pinPending) {
+    /** Lo pasa a otra sede (activa y de la misma empresa). */
+    void cambiarSede(Long companyId, Long employeeId, Long siteId);
+
+    /** @param siteId su sede */
+    record EmployeeSummary(Long id, String code, String name, String position, boolean active, boolean pinPending,
+                           Long siteId) {
     }
 
     record CreatedEmployee(Long id, String code, String name, String temporaryPin) {

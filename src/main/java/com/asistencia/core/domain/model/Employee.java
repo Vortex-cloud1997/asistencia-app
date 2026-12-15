@@ -8,16 +8,18 @@ import java.util.regex.Pattern;
 /**
  * Empleado de una empresa. Inmutable: cada cambio devuelve una copia.
  *
+ * @param siteId      su sede (marcar en otra no se rechaza: queda «otra sede»)
  * @param pinTemporal true mientras el PIN sea el que generó el panel; debe cambiarlo antes de marcar
  */
-public record Employee(Long id, Long companyId, String codigo, String nombre, String cargo, String pinHash,
-                       boolean activo, boolean pinTemporal) {
+public record Employee(Long id, Long companyId, Long siteId, String codigo, String nombre, String cargo,
+                       String pinHash, boolean activo, boolean pinTemporal) {
 
     private static final Pattern CODIGO = Pattern.compile("[A-Za-z0-9-]{1,10}");
     private static final Pattern PIN = Pattern.compile("\\d{4}");
 
     /** Alta desde el panel: activo y con PIN temporal. Mismas reglas que la tabla, con un mensaje claro. */
-    public static Employee nuevo(Long companyId, String codigo, String nombre, String cargo, String pinHash) {
+    public static Employee nuevo(Long companyId, Long siteId, String codigo, String nombre, String cargo,
+                                 String pinHash) {
         String codigoLimpio = codigo == null ? "" : codigo.strip();
         String cargoLimpio = cargo == null || cargo.isBlank() ? null : cargo.strip();
         boolean valido = CODIGO.matcher(codigoLimpio).matches()
@@ -26,7 +28,7 @@ public record Employee(Long id, Long companyId, String codigo, String nombre, St
         if (!valido) {
             throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
-        return new Employee(null, companyId, codigoLimpio, nombre.strip(), cargoLimpio, pinHash, true, true);
+        return new Employee(null, companyId, siteId, codigoLimpio, nombre.strip(), cargoLimpio, pinHash, true, true);
     }
 
     /** 4 dígitos y nada obvio: todos iguales (0000) ni seguidos (1234, 4321). */
@@ -64,19 +66,24 @@ public record Employee(Long id, Long companyId, String codigo, String nombre, St
     }
 
     public Employee conPinTemporal(String hash) {
-        return new Employee(id, companyId, codigo, nombre, cargo, hash, activo, true);
+        return new Employee(id, companyId, siteId, codigo, nombre, cargo, hash, activo, true);
     }
 
     public Employee conPinDefinitivo(String hash) {
-        return new Employee(id, companyId, codigo, nombre, cargo, hash, activo, false);
+        return new Employee(id, companyId, siteId, codigo, nombre, cargo, hash, activo, false);
+    }
+
+    /** Cambia de sede. */
+    public Employee enSede(Long nuevaSede) {
+        return new Employee(id, companyId, nuevaSede, codigo, nombre, cargo, pinHash, activo, pinTemporal);
     }
 
     public Employee desactivado() {
-        return new Employee(id, companyId, codigo, nombre, cargo, pinHash, false, pinTemporal);
+        return new Employee(id, companyId, siteId, codigo, nombre, cargo, pinHash, false, pinTemporal);
     }
 
     public Employee reactivado() {
-        return new Employee(id, companyId, codigo, nombre, cargo, pinHash, true, pinTemporal);
+        return new Employee(id, companyId, siteId, codigo, nombre, cargo, pinHash, true, pinTemporal);
     }
 
     /** "María Fernanda López" → "MF". */

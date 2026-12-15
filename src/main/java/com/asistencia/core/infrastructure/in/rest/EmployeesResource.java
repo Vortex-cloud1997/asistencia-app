@@ -44,7 +44,9 @@ public class EmployeesResource {
 
     public record NewEmployeeRequest(@Schema(example = "0150") String code,
                                      @Schema(example = "Ana Torres") String name,
-                                     @Schema(example = "Cajera", nullable = true) String position) {
+                                     @Schema(example = "Cajera", nullable = true) String position,
+                                     @Schema(description = "Su sede; sin ella, la principal", nullable = true,
+                                             example = "2") Long siteId) {
     }
 
     @GET
@@ -64,7 +66,8 @@ public class EmployeesResource {
     @APIResponse(responseCode = "409", description = "Ya existe un empleado con ese código en la empresa")
     public Response create(NewEmployeeRequest request) {
         CurrentAdministrator admin = administradora.actual();
-        CreatedEmployee creado = empleados.crear(admin.companyId(), request == null ? null : request.code(),
+        CreatedEmployee creado = empleados.crear(admin.companyId(), request == null ? null : request.siteId(),
+                request == null ? null : request.code(),
                 request == null ? null : request.name(), request == null ? null : request.position());
         Log.infof("Panel: administradora %d dio de alta al empleado %d", admin.id(), creado.id());
         return Response.status(Response.Status.CREATED).entity(creado).build();

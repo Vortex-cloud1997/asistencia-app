@@ -78,8 +78,8 @@ El celular y la PC tienen **sesiones separadas** (cookies `sesion` y `sesion_pc`
 
 1. **Operador** (con la llave, ver [Soporte](#soporte)): crea la empresa y su primera administradora; le entrega el enlace de activación.
 2. **ADMIN**, en `panel.html`:
-   - **Configuración**: elige tablet o escritorio. En escritorio, marca la oficina en el mapa y el radio permitido (100 m o más dentro de edificios).
-   - **Empleados**: los da de alta; cada uno recibe un PIN temporal.
+   - **Configuración**: sus **sedes** (la «Oficina principal» ya existe; con «Agregar sede» se suman la sur, la este…, cada una con su punto en el mapa y su radio: 100 m o más dentro de edificios; una sede solo con tablets no necesita ubicación). Luego elige tablet o escritorio: el modo escritorio exige ubicar la sede principal.
+   - **Empleados**: los da de alta con su sede; cada uno recibe un PIN temporal. La sede se cambia desde la lista.
    - **Administradoras**: crea al resto del equipo (lectura, soporte u otra ADMIN).
 3. **Según el modo:**
    - **Tablet:** el operador registra la tablet y se configura `validador.html` con su llave.
@@ -599,7 +599,7 @@ src/main/java/com/asistencia
 - [x] Modo escritorio: celular registrado y «Liberar celular» en el panel
 - [x] Modo escritorio: marcación desde el celular con ubicación y foto
 - [x] Modo escritorio: reporte con origen, «fuera de zona», precisión y mapa (OpenStreetMap)
-- [~] Sedes: varias oficinas por empresa; cada empleado y tablet con la suya; «otra sede» en el reporte (API lista; falta el panel)
+- [x] Sedes: varias oficinas por empresa, administradas en el panel con su mapa; cada empleado y tablet con la suya; «otra sede» en el reporte
 - [ ] Forma de marcar por empleado (tablet o PC)
 - [ ] Teletrabajo por fechas
 - [ ] Mostrar el código de empleado en el panel y el CSV

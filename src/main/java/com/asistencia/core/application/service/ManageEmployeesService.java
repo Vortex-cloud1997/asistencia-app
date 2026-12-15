@@ -8,6 +8,7 @@ import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
+import com.asistencia.core.domain.model.OfficeSite;
 import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -43,10 +44,14 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
 
     @Override
     @Transactional
-    public CreatedEmployee crear(Long companyId, String codigo, String nombre, String cargo) {
+    public CreatedEmployee crear(Long companyId, Long siteId, String codigo, String nombre, String cargo) {
         String pin = secretos.nuevoPinTemporal();
-        Long sede = sedes.principalDe(companyId).orElseThrow(() -> new DomainException(CoreError.EMPRESA_NO_ENCONTRADA)).id();
-        Employee nuevo = Employee.nuevo(companyId, sede, codigo, nombre, cargo, secretos.hashPin(pin));
+        OfficeSite sede = (siteId == null ? sedes.principalDe(companyId) : sedes.deLaEmpresa(companyId, siteId))
+                .orElseThrow(() -> new DomainException(CoreError.SEDE_NO_ENCONTRADA));
+        if (!sede.activa()) {
+            throw new DomainException(CoreError.SEDE_INACTIVA);
+        }
+        Employee nuevo = Employee.nuevo(companyId, sede.id(), codigo, nombre, cargo, secretos.hashPin(pin));
         if (empleados.porCodigo(companyId, nuevo.codigo()).isPresent()) {
             throw new DomainException(CoreError.CODIGO_YA_REGISTRADO);
         }

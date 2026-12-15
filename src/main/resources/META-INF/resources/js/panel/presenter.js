@@ -1,5 +1,5 @@
 import { hoyIso } from '../shared/tiempo.js';
-import { problemaDeUbicacion, ROLES } from './model.js';
+import { problemaDeSede, ROLES } from './model.js';
 import { csv, indicadores, ordenarPorAtraso, resumir, SUBTITULO } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
@@ -16,6 +16,8 @@ export class PanelPresenter {
   modo = 'TABLET';
   /** Último modo leído del servidor: { punchMode, latitude, longitude, radiusM }. */
   ajustes = null;
+  /** Sedes de la empresa (se piden una vez y se vuelven a pedir cuando cambian). null = sin pedir. */
+  sedes = null;
 
   constructor(vista, modelo, reloj = RELOJ) {
     this.vista = vista;
@@ -36,6 +38,9 @@ export class PanelPresenter {
     this.vista.alAccionAdministradora((accion, administradora, valor) =>
       this.accionAdministradora(accion, administradora, valor));
     this.vista.alGuardarModo((datos) => this.guardarModo(datos));
+    this.vista.alAgregarSede(() => this.editarSede(null));
+    this.vista.alAccionSede((accion, sede) => this.accionSede(accion, sede));
+    this.vista.alGuardarSede((datos) => this.guardarSede(datos));
     return this.revisarSesion();
   }
 
@@ -53,6 +58,7 @@ export class PanelPresenter {
     this.resumen = [];
     this.perfil = { correo: null, permisos: new Set() };
     this.ajustes = null;
+    this.sedes = null;   // otra sesión puede ser de otra empresa
     this.vista.olvidarFotos();
     this.vista.vaciarReporte();
     this.vista.ocultarEnlace();
@@ -113,11 +119,11 @@ export class PanelPresenter {
   // ---------- Asistencia del día ----------
   async cargar() {
     try {
-      const registros = await this.modelo.reporte(this.vista.fecha());
+      const [registros, activas] = await Promise.all([this.modelo.reporte(this.vista.fecha()), this.sedesActivas()]);
       this.resumen = resumir(registros);
       const resumen = indicadores(this.resumen);
       this.vista.pintarReporte(ordenarPorAtraso(this.resumen), resumen,
-        { fueraDeZona: this.modo === 'DESK' || resumen.fueraDeZona > 0 });
+        { fueraDeZona: this.modo === 'DESK' || resumen.fueraDeZona > 0, sedes: activas.length > 1 });
       this.vista.mostrarErrorReporte(null);
     } catch (error) {
       if (error.estado === 401) {
@@ -136,15 +142,19 @@ export class PanelPresenter {
   async cargarEmpleados() {
     try {
       const escritorio = this.modo === 'DESK';
-      const [empleados, celulares] = await Promise.all([
+      const [empleados, celulares, activas] = await Promise.all([
         this.modelo.empleados(),
         escritorio ? this.modelo.celulares() : [],
+        this.sedesActivas(),
       ]);
-      this.vista.pintarEmpleados(conCelular(empleados, celulares), {
+      this.vista.prepararAltaSedes(activas);
+      this.vista.pintarEmpleados(conSede(conCelular(empleados, celulares), this.sedes), {
         restablecerPin: this.puede('PIN_RESET'),
         bajaYReactivar: this.puede('EMPLOYEE_WRITE'),
         escritorio,
         liberarCelular: escritorio && this.puede('DEVICE_RELEASE'),
+        sedes: activas,
+        cambiarSede: this.puede('EMPLOYEE_WRITE') && activas.length > 1,
       });
       this.vista.mostrarErrorEmpleados(null);
     } catch (error) {
@@ -163,12 +173,13 @@ export class PanelPresenter {
     }
   }
 
-  accionEmpleado(accion, { id, name }) {
+  accionEmpleado(accion, { id, name, siteId }) {
     switch (accion) {
       case 'restablecer-pin': return this.restablecerPin(id, name);
       case 'dar-de-baja': return this.darDeBaja(id, name);
       case 'reactivar': return this.accionSimple(() => this.modelo.reactivar(id));
       case 'liberar-celular': return this.liberarCelular(id, name);
+      case 'cambiar-sede': return this.accionSimple(() => this.modelo.cambiarSede(id, siteId));
       default: return undefined;
     }
   }
@@ -268,33 +279,46 @@ export class PanelPresenter {
     this.vista.mostrarErrorAdministradoras(error.mensaje);
   }
 
-  // ---------- Configuración: cómo marca la empresa ----------
+  // ---------- Sedes (las ven todos los roles: empleados y reporte) ----------
+  async sedesActivas() {
+    if (!this.sedes) {
+      this.sedes = await this.modelo.sedes().catch(() => []);
+    }
+    return this.sedes.filter((s) => s.active);
+  }
+
+  // ---------- Configuración: cómo marca la empresa y sus sedes ----------
   async cargarConfiguracion() {
     try {
-      this.ajustes = await this.modelo.ajustesMarcacion();
+      this.sedes = null;
+      const [ajustes] = await Promise.all([this.modelo.ajustesMarcacion(), this.sedesActivas()]);
+      this.ajustes = ajustes;
       this.vista.mostrarConfiguracion(this.ajustes);
+      this.vista.pintarSedes(this.sedes);
       this.vista.mostrarErrorConfiguracion(null);
     } catch (error) {
       this.errorConfiguracion(error);
     }
   }
 
-  /** datos: { modo, latitud, longitud, radio } leídos del formulario y del mapa. */
-  async guardarModo(datos) {
+  /** datos: { modo }. El modo escritorio usa la ubicación de la sede principal. */
+  async guardarModo({ modo }) {
     this.vista.mostrarExitoConfiguracion(null);
-    const problema = problemaDeUbicacion(datos);
-    if (problema) {
-      this.vista.mostrarErrorConfiguracion(problema);
-      return;
-    }
     try {
-      if (datos.modo === 'DESK') {
-        this.ajustes = await this.modelo.activarEscritorio(datos);
+      if (modo === 'DESK') {
+        const principal = (this.sedes ?? []).find((s) => s.main);
+        if (principal?.latitude == null) {
+          this.vista.mostrarErrorConfiguracion(
+            'Primero ubica la sede principal en el mapa: «Editar» en la lista de sedes, abajo.');
+          return;
+        }
+        this.ajustes = await this.modelo.activarEscritorio(
+          { latitud: principal.latitude, longitud: principal.longitude, radio: principal.radiusM });
         this.modo = 'DESK';
         this.vista.mostrarConfiguracion(this.ajustes);
         this.vista.mostrarExitoConfiguracion('Listo: tus empleados marcarán desde su escritorio.');
       } else if (this.ajustes?.punchMode === 'DESK') {
-        if (!this.vista.confirmar('¿Volver a la tablet en la entrada? Se descarta la ubicación de la oficina.')) return;
+        if (!this.vista.confirmar('¿Volver a la tablet en la entrada? Las sedes conservan su ubicación.')) return;
         await this.modelo.volverATablet();
         this.modo = 'TABLET';
         await this.cargarConfiguracion();
@@ -305,6 +329,54 @@ export class PanelPresenter {
       this.vista.mostrarErrorConfiguracion(null);
     } catch (error) {
       this.errorConfiguracion(error);
+    }
+  }
+
+  editarSede(sede) {
+    this.vista.mostrarErrorSedes(null);
+    this.vista.abrirEditorSede(sede);
+  }
+
+  /** datos: { id, nombre, conUbicacion, latitud, longitud, radio } del editor y su mapa. */
+  async guardarSede(datos) {
+    const problema = problemaDeSede(datos);
+    if (problema) {
+      this.vista.mostrarErrorSede(problema);
+      return;
+    }
+    try {
+      await this.modelo.guardarSede(datos);
+      this.vista.cerrarEditorSede();
+      await this.cargarConfiguracion();
+      this.vista.mostrarExitoConfiguracion(`Listo: sede «${datos.nombre.trim()}» guardada.`);
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorSede(error.mensaje);
+    }
+  }
+
+  async accionSede(accion, sede) {
+    if (accion === 'editar') {
+      this.editarSede(sede);
+      return;
+    }
+    if (accion === 'desactivar'
+      && !this.vista.confirmar(`¿Desactivar «${sede.name}»? Dejará de contar al ubicar las marcaciones; su historial se conserva.`)) {
+      return;
+    }
+    try {
+      await (accion === 'desactivar' ? this.modelo.desactivarSede(sede.id) : this.modelo.reactivarSede(sede.id));
+      await this.cargarConfiguracion();
+      this.vista.mostrarErrorSedes(null);
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorSedes(error.mensaje);
     }
   }
 
@@ -321,4 +393,10 @@ export class PanelPresenter {
 export function conCelular(empleados, celulares) {
   const registrados = new Map(celulares.map((c) => [c.employeeId, c.registeredAt]));
   return empleados.map((e) => ({ ...e, celularDesde: registrados.get(e.id) ?? null }));
+}
+
+/** A cada empleado le agrega el nombre de su sede. */
+export function conSede(empleados, sedes) {
+  const nombres = new Map((sedes ?? []).map((s) => [s.id, s.name]));
+  return empleados.map((e) => ({ ...e, sede: nombres.get(e.siteId) ?? null }));
 }

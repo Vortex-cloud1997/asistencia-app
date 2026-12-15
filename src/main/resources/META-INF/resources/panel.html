@@ -108,6 +108,10 @@
           <label for="nuevo-cargo">Cargo (opcional)</label>
           <input id="nuevo-cargo" maxlength="80" autocomplete="off">
         </div>
+        <div id="campo-sede-empleado" class="campo" hidden>
+          <label for="nueva-sede">Sede</label>
+          <select id="nueva-sede"></select>
+        </div>
         <button class="boton boton--primario" type="submit">Dar de alta</button>
       </form>
 
@@ -129,7 +133,7 @@
       <div class="tabla-caja">
         <table>
           <thead>
-            <tr><th scope="col">Código</th><th scope="col">Empleado</th><th scope="col">Cargo</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+            <tr><th scope="col">Código</th><th scope="col">Empleado</th><th scope="col">Cargo</th><th scope="col">Sede</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
           </thead>
           <tbody id="filas-empleados"></tbody>
         </table>
@@ -197,24 +201,59 @@
           </label>
         </fieldset>
 
-        <div id="bloque-escritorio" class="bloque-escritorio" hidden>
-          <p class="silencioso">Toca el mapa donde está la oficina o arrastra el marcador. El círculo es la zona donde se puede marcar.</p>
-          <div id="mapa" class="mapa" role="application" aria-label="Mapa para elegir la ubicación de la oficina"></div>
-          <div class="panel__acciones">
-            <button id="mi-ubicacion" class="boton boton--secundario" type="button">Usar mi ubicación</button>
-            <div class="campo">
-              <label for="radio">Radio permitido: <output id="valor-radio" for="radio">150</output> m</label>
-              <input id="radio" type="range" min="50" max="1000" step="10" value="150">
-            </div>
-            <span id="coordenadas" class="silencioso"></span>
-          </div>
-          <p class="silencioso">Dentro de edificios el GPS del celular puede fallar por decenas de metros: 100 m o más evita rechazos injustos.</p>
-        </div>
+        <p class="silencioso">En el modo escritorio, cada sede con ubicación es una zona donde se puede marcar. La sede principal necesita la suya.</p>
 
         <p id="error-configuracion" class="aviso aviso--peligro" role="alert" hidden></p>
         <p id="exito-configuracion" class="aviso aviso--exito" role="status" hidden></p>
         <button class="boton boton--primario" type="submit">Guardar</button>
       </form>
+
+      <div class="sedes">
+        <div class="panel__cabecera">
+          <h2 class="panel__titulo">Sedes</h2>
+          <button id="agregar-sede" class="boton boton--secundario" type="button">Agregar sede</button>
+        </div>
+        <p class="silencioso">Cada empleado y cada tablet pertenecen a una sede. Marcar en otra sede se registra igual, con la etiqueta «Otra sede».</p>
+        <p id="error-sedes" class="aviso aviso--peligro" role="alert" hidden></p>
+        <div class="tabla-caja">
+          <table>
+            <thead>
+              <tr><th scope="col">Sede</th><th scope="col">Ubicación</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+            </thead>
+            <tbody id="filas-sedes"></tbody>
+          </table>
+        </div>
+
+        <form id="form-sede" class="editor-sede" hidden novalidate>
+          <h3 id="titulo-editor-sede" class="panel__titulo">Agregar sede</h3>
+          <div class="campo">
+            <label for="nombre-sede">Nombre</label>
+            <input id="nombre-sede" maxlength="80" autocomplete="off" required>
+          </div>
+          <label class="opcion-check">
+            <input id="sede-con-ubicacion" type="checkbox" checked>
+            Tiene ubicación (necesaria para marcar desde la PC; una sede solo con tablets no la necesita)
+          </label>
+          <div id="bloque-escritorio" class="bloque-escritorio" hidden>
+            <p class="silencioso">Toca el mapa donde está la sede o arrastra el marcador. El círculo es la zona donde se puede marcar.</p>
+            <div id="mapa" class="mapa" role="application" aria-label="Mapa para elegir la ubicación de la sede"></div>
+            <div class="panel__acciones">
+              <button id="mi-ubicacion" class="boton boton--secundario" type="button">Usar mi ubicación</button>
+              <div class="campo">
+                <label for="radio">Radio permitido: <output id="valor-radio" for="radio">150</output> m</label>
+                <input id="radio" type="range" min="50" max="1000" step="10" value="150">
+              </div>
+              <span id="coordenadas" class="silencioso"></span>
+            </div>
+            <p class="silencioso">Dentro de edificios el GPS del celular puede fallar por decenas de metros: 100 m o más evita rechazos injustos.</p>
+          </div>
+          <p id="error-sede" class="aviso aviso--peligro" role="alert" hidden></p>
+          <div class="panel__acciones">
+            <button class="boton boton--primario" type="submit">Guardar sede</button>
+            <button id="cancelar-sede" class="boton boton--secundario" type="button">Cancelar</button>
+          </div>
+        </form>
+      </div>
     </section>
   </section>
 

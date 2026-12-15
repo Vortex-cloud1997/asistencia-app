@@ -85,6 +85,24 @@ class SitesTest {
     }
 
     @Test
+    void elAltaPuedeElegirLaSedeYNoUnaDesactivada() {
+        String admin = empresaEnEscritorio("sd-alta");
+        int este = crearSede(admin, "Oficina este", null, null, null);
+        int vieja = crearSede(admin, "Vieja", null, null, null);
+        panel(admin).post("/api/admin/sites/" + vieja + "/deactivate").then().statusCode(204);
+
+        panel(admin).body(Map.of("code", "E1", "name", "En el este", "siteId", este)).post("/api/admin/employees")
+                .then().statusCode(201);
+        panel(admin).get("/api/admin/employees").then().body("find { it.code == 'E1' }.siteId", is(este));
+        panel(admin).body(Map.of("code", "E2", "name", "En la vieja", "siteId", vieja)).post("/api/admin/employees")
+                .then().statusCode(409).body("motivo", is("SEDE_INACTIVA"));
+        // Sin sede: la principal
+        panel(admin).body(Map.of("code", "E3", "name", "Sin elegir")).post("/api/admin/employees").then().statusCode(201);
+        int principal = panel(admin).get("/api/admin/sites").then().extract().path("find { it.main }.id");
+        panel(admin).get("/api/admin/employees").then().body("find { it.code == 'E3' }.siteId", is(principal));
+    }
+
+    @Test
     void lejosDeTodasLasSedesSigueSiendoFueraDeZona() {
         String admin = empresaEnEscritorio("sd-lejos");
         crearSede(admin, "Oficina este", LAT_ESTE, LNG, 150);

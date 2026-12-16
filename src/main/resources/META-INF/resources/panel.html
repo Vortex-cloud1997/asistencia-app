@@ -265,6 +265,27 @@
     </section>
   </section>
 
+  <!-- Teletrabajo de un empleado: períodos con fechas (sin motivo) -->
+  <dialog id="dialogo-teletrabajo" class="dialogo" aria-labelledby="titulo-teletrabajo">
+    <h2 id="titulo-teletrabajo" class="panel__titulo"></h2>
+    <p class="silencioso">En esos días no se le exige estar en una sede. Quien marca con la tablet marca desde la app, con foto y ubicación. No se guarda el motivo.</p>
+    <ul id="periodos-teletrabajo" class="periodos"></ul>
+    <p id="sin-teletrabajo" class="silencioso" hidden>No tiene teletrabajo programado.</p>
+    <form id="form-teletrabajo" class="panel__acciones" novalidate>
+      <div class="campo">
+        <label for="teletrabajo-desde">Desde</label>
+        <input id="teletrabajo-desde" type="date" required>
+      </div>
+      <div class="campo">
+        <label for="teletrabajo-hasta">Hasta</label>
+        <input id="teletrabajo-hasta" type="date" required>
+      </div>
+      <button class="boton boton--primario" type="submit">Agregar</button>
+    </form>
+    <p id="error-teletrabajo" class="aviso aviso--peligro" role="alert" hidden></p>
+    <button id="cerrar-teletrabajo" class="boton boton--secundario" type="button">Cerrar</button>
+  </dialog>
+
   <!-- Fotos de entrada y salida de un empleado -->
   <dialog id="dialogo-fotos" class="dialogo" aria-labelledby="titulo-fotos">
     <h2 id="titulo-fotos" class="panel__titulo"></h2>

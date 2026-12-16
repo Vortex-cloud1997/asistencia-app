@@ -13,6 +13,8 @@ const PASOS_MARCAR = {
   foto: 'Mira a la cámara: tomamos una foto como respaldo.',
   enviando: 'Registrando tu marcación…',
 };
+const PASO_DESDE_CASA = 'Hoy tienes teletrabajo: toca «Marcar desde casa». Se toma una foto y tu ubicación.';
+const PASO_TELETRABAJO = 'Hoy tienes teletrabajo: toca «Marcar» y escanea el código de tu PC desde donde estés.';
 const ESPERA_SELFIE_MS = 5_000;
 const ESPERA_IMAGEN_MS = 2_000;   // hasta que la cámara frontal entrega su primera imagen
 const AJUSTE_CAMARA_MS = 500;     // y un poco más para que ajuste la luz
@@ -200,13 +202,19 @@ export class EmpleadoView {
   }
 
   // ---------- Marcar (modo escritorio) ----------
-  prepararMarcar() {
+  /** desdeCasa: sin QR (teletrabajo de quien marca con tablet). teletrabajo: hoy no se le exige estar en una sede. */
+  prepararMarcar({ desdeCasa = false, teletrabajo = false } = {}) {
+    this.desdeCasa = desdeCasa;
+    this.teletrabajo = teletrabajo;
+    porId('marcar').textContent = desdeCasa ? 'Marcar desde casa' : 'Marcar';
     this.mostrarPasoMarcar('listo');
   }
 
   /** listo · escaneando · foto · enviando */
   mostrarPasoMarcar(paso) {
-    porId('paso-marcar').textContent = PASOS_MARCAR[paso];
+    porId('paso-marcar').textContent = paso === 'listo' && this.desdeCasa ? PASO_DESDE_CASA
+      : paso === 'listo' && this.teletrabajo ? PASO_TELETRABAJO
+        : PASOS_MARCAR[paso];
     porId('escaner').hidden = paso !== 'escaneando' && paso !== 'foto';
     porId('escaner').classList.toggle('escaner--selfie', paso === 'foto');
     porId('marcar').hidden = paso !== 'listo';

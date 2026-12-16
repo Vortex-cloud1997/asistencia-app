@@ -11,6 +11,7 @@ export class PanelView {
   manejadorAccion = () => {};
   manejadorAccionAdministradora = () => {};
   manejadorAccionSede = () => {};
+  manejadorQuitarTeletrabajo = () => {};
   /** La sede que se está editando (null = sede nueva). */
   sedeEditada = null;
   /** Mapa de Leaflet (se crea la primera vez que se muestra) y la ubicación elegida en él. */
@@ -30,6 +31,7 @@ export class PanelView {
     porId('radio').addEventListener('input', () => this.#actualizarRadio());
     porId('mi-ubicacion').addEventListener('click', () => this.#usarMiUbicacion());
     porId('cerrar-fotos').addEventListener('click', () => porId('dialogo-fotos').close());
+    porId('cerrar-teletrabajo').addEventListener('click', () => porId('dialogo-teletrabajo').close());
   }
 
   // ---------- Eventos ----------
@@ -98,6 +100,18 @@ export class PanelView {
       evento.preventDefault();
       manejador({ modo: document.querySelector('input[name="modo"]:checked')?.value ?? 'TABLET' });
     });
+  }
+
+  /** Las fechas elegidas en el diálogo de teletrabajo. */
+  alAgregarTeletrabajo(manejador) {
+    porId('form-teletrabajo').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      manejador({ desde: porId('teletrabajo-desde').value, hasta: porId('teletrabajo-hasta').value });
+    });
+  }
+
+  alQuitarTeletrabajo(manejador) {
+    this.manejadorQuitarTeletrabajo = manejador;
   }
 
   alAgregarSede(manejador) {
@@ -311,8 +325,44 @@ export class PanelView {
     porId('nueva-sede').replaceChildren(...sedes.map((s) => opcion(s.id, s.name)));
   }
 
+  // ---------- Teletrabajo ----------
+  /** puedeCambiar: la ADMIN agrega y quita; los demás solo ven. */
+  mostrarTeletrabajo(empleado, periodos, puedeCambiar, hoy) {
+    porId('titulo-teletrabajo').textContent = `Teletrabajo de ${empleado.name}`;
+    porId('periodos-teletrabajo').replaceChildren(...periodos.map((p) => {
+      const li = crear('li', 'periodos__fila');
+      li.append(crear('span', null, p.from === p.to ? fechaDia(p.from) : `Del ${fechaDia(p.from)} al ${fechaDia(p.to)}`));
+      if (p.from <= hoy && hoy <= p.to) li.append(' ', crear('span', 'chip chip--exito', 'En curso'));
+      if (puedeCambiar) {
+        const quitar = crear('button', 'boton boton--secundario', 'Quitar');
+        quitar.type = 'button';
+        quitar.addEventListener('click', () => this.manejadorQuitarTeletrabajo(p));
+        li.append(' ', quitar);
+      }
+      return li;
+    }));
+    porId('sin-teletrabajo').hidden = periodos.length > 0;
+    porId('form-teletrabajo').hidden = !puedeCambiar;
+    porId('teletrabajo-desde').min = hoy;
+    porId('teletrabajo-hasta').min = hoy;
+    const dialogo = porId('dialogo-teletrabajo');
+    if (!dialogo.open) {
+      porId('form-teletrabajo').reset();
+      this.mostrarErrorTeletrabajo(null);
+      dialogo.showModal();
+    }
+  }
+
+  mostrarErrorTeletrabajo(mensaje) {
+    aviso(porId('error-teletrabajo'), mensaje);
+  }
+
+  limpiarFormTeletrabajo() {
+    porId('form-teletrabajo').reset();
+  }
+
   #filaEmpleado(empleado, { restablecerPin, bajaYReactivar, escritorio, liberarCelular, sedes = [], cambiarSede,
-    cambiarModo }) {
+    cambiarModo, teletrabajo }) {
     const { code, name, position, active, pinPending, celularDesde } = empleado;
     const tr = document.createElement('tr');
     const estado = celda();
@@ -326,8 +376,12 @@ export class PanelView {
         ? crear('span', 'chip chip--neutro', `Celular desde ${fechaCorta(celularDesde)}`)
         : crear('span', 'chip chip--ambar', 'Sin celular'));
     }
+    if (active && empleado.remoteWorkUntil) {
+      estado.firstChild.append(' ', crear('span', 'chip chip--neutro', `Teletrabajo hasta ${fechaDia(empleado.remoteWorkUntil)}`));
+    }
     const acciones = celda();
     const botones = [];
+    if (active && teletrabajo) botones.push(this.#accion('Teletrabajo', 'teletrabajo', empleado));
     if (active && restablecerPin) botones.push(this.#accion('Restablecer PIN', 'restablecer-pin', empleado));
     if (active && liberarCelular && desdeSuPc && celularDesde) botones.push(this.#accion('Liberar celular', 'liberar-celular', empleado));
     if (active && bajaYReactivar) botones.push(this.#accion('Dar de baja', 'dar-de-baja', empleado));
@@ -612,6 +666,12 @@ function celda() {
 
 const texto = (valor) => crear('td', null, valor);
 
+/** «2026-12-21» → «21/12/2026» (es una fecha, no un instante: sin zona horaria). */
+function fechaDia(iso) {
+  const [anio, mes, dia] = iso.split('-');
+  return `${dia}/${mes}/${anio}`;
+}
+
 function opcion(valor, etiqueta) {
   const o = crear('option', null, etiqueta);
   o.value = String(valor);
@@ -637,8 +697,8 @@ function marcacion(instante, lugar, conSede) {
     if (lugar.precision) {
       detalle.title = `Precisión del GPS: ${lugar.precision}`;
     }
-    if (lugar.origen === 'Celular' && !lugar.mapa) {
-      detalle.textContent = 'Celular · sin ubicación';
+    if (lugar.origen !== 'Tablet' && !lugar.mapa) {
+      detalle.textContent = `${lugar.origen} · sin ubicación`;
     }
     if (lugar.mapa) {
       const enlace = crear('a', 'marcacion__mapa', 'Ver mapa');
@@ -653,6 +713,9 @@ function marcacion(instante, lugar, conSede) {
     }
     if (lugar.otraSede) {
       caja.append(crear('span', 'chip chip--ambar', `Otra sede: ${lugar.sede}`));
+    }
+    if (lugar.teletrabajo) {
+      caja.append(crear('span', 'chip chip--neutro', 'Teletrabajo'));
     }
   }
   return td;

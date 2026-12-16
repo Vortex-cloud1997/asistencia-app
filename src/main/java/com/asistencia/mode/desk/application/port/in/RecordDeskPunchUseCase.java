@@ -24,8 +24,10 @@ public interface RecordDeskPunchUseCase {
      * @param distanciaM null si no hubo ubicación
      * @param sede       la sede donde quedó (null si fue fuera de zona)
      * @param otraSede   true si no es la sede del empleado (se registró igual)
+     * @param teletrabajo marcó lejos de las sedes en un día de teletrabajo (no cuenta como fuera de zona)
      */
     record DeskPunchResult(String nombre, String iniciales, String cargo, PunchType tipo, Instant fechaHora,
-                           boolean fueraDeZona, Integer distanciaM, String sede, boolean otraSede) {
+                           boolean fueraDeZona, Integer distanciaM, String sede, boolean otraSede,
+                           boolean teletrabajo) {
     }
 }

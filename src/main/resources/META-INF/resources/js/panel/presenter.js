@@ -1,5 +1,5 @@
 import { hoyIso } from '../shared/tiempo.js';
-import { problemaDeSede, ROLES } from './model.js';
+import { problemaDeSede, problemaDeTeletrabajo, ROLES } from './model.js';
 import { csv, indicadores, ordenarPorAtraso, resumir, SUBTITULO } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
@@ -39,6 +39,8 @@ export class PanelPresenter {
       this.accionAdministradora(accion, administradora, valor));
     this.vista.alGuardarModo((datos) => this.guardarModo(datos));
     this.vista.alAgregarSede(() => this.editarSede(null));
+    this.vista.alAgregarTeletrabajo((fechas) => this.agregarTeletrabajo(fechas));
+    this.vista.alQuitarTeletrabajo((periodo) => this.quitarTeletrabajo(periodo));
     this.vista.alAccionSede((accion, sede) => this.accionSede(accion, sede));
     this.vista.alGuardarSede((datos) => this.guardarSede(datos));
     return this.revisarSesion();
@@ -155,6 +157,7 @@ export class PanelPresenter {
         sedes: activas,
         cambiarSede: this.puede('EMPLOYEE_WRITE') && activas.length > 1,
         cambiarModo: this.puede('EMPLOYEE_WRITE'),
+        teletrabajo: true,   // todos ven el teletrabajo; solo la ADMIN lo cambia (en el diálogo)
       });
       this.vista.mostrarErrorEmpleados(null);
     } catch (error) {
@@ -173,7 +176,8 @@ export class PanelPresenter {
     }
   }
 
-  accionEmpleado(accion, { id, name, siteId, punchMode }) {
+  accionEmpleado(accion, empleado) {
+    const { id, name, siteId, punchMode } = empleado;
     switch (accion) {
       case 'restablecer-pin': return this.restablecerPin(id, name);
       case 'dar-de-baja': return this.darDeBaja(id, name);
@@ -181,6 +185,7 @@ export class PanelPresenter {
       case 'liberar-celular': return this.liberarCelular(id, name);
       case 'cambiar-sede': return this.accionSimple(() => this.modelo.cambiarSede(id, siteId));
       case 'cambiar-modo': return this.cambiarModo(id, name, punchMode);
+      case 'teletrabajo': return this.abrirTeletrabajo(empleado);
       default: return undefined;
     }
   }
@@ -205,6 +210,49 @@ export class PanelPresenter {
     if (!this.vista.confirmar(`¿Liberar el celular de ${nombre}? Su sesión en ese celular se cerrará `
       + 'y el próximo celular con el que ingrese quedará registrado.')) return;
     await this.accionSimple(() => this.modelo.liberarCelular(id));
+  }
+
+  // ---------- Teletrabajo ----------
+  async abrirTeletrabajo(empleado) {
+    this.empleadoEnTeletrabajo = empleado;
+    try {
+      const periodos = await this.modelo.teletrabajo(empleado.id);
+      this.vista.mostrarTeletrabajo(empleado, periodos, this.puede('REMOTE_WORK_MANAGE'), hoyIso());
+    } catch (error) {
+      this.errorEmpleados(error);
+    }
+  }
+
+  async agregarTeletrabajo(fechas) {
+    const problema = problemaDeTeletrabajo(fechas, hoyIso());
+    if (problema) {
+      this.vista.mostrarErrorTeletrabajo(problema);
+      return;
+    }
+    try {
+      await this.modelo.agregarTeletrabajo(this.empleadoEnTeletrabajo.id, fechas);
+      this.vista.mostrarErrorTeletrabajo(null);
+      this.vista.limpiarFormTeletrabajo();
+      await this.abrirTeletrabajo(this.empleadoEnTeletrabajo);
+      this.cargarEmpleados();   // el chip «Teletrabajo hasta…»
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorTeletrabajo(error.mensaje);
+    }
+  }
+
+  async quitarTeletrabajo(periodo) {
+    if (!this.vista.confirmar('¿Quitar este período de teletrabajo? Si está en curso, desde ya marca en su sede. Las marcaciones ya hechas no cambian.')) return;
+    try {
+      await this.modelo.quitarTeletrabajo(periodo.id);
+      await this.abrirTeletrabajo(this.empleadoEnTeletrabajo);
+      this.cargarEmpleados();
+    } catch (error) {
+      this.vista.mostrarErrorTeletrabajo(error.mensaje);
+    }
   }
 
   async cambiarModo(id, nombre, modo) {

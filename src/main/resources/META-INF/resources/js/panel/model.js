@@ -20,6 +20,12 @@ export class PanelModel {
     return this.llamar('api/admin/employees',
       { cuerpo: { code: codigo, name: nombre, position: cargo, siteId: sede, punchMode: modo } });
   }
+  // Teletrabajo (verlo: quien ve empleados; registrarlo y quitarlo: rol ADMIN)
+  teletrabajo(empleadoId) { return this.llamar(`api/admin/remote-work?employeeId=${empleadoId}`, { metodo: 'GET' }); }
+  agregarTeletrabajo(empleadoId, { desde, hasta }) {
+    return this.llamar('api/admin/remote-work', { cuerpo: { employeeId: empleadoId, from: desde, to: hasta } });
+  }
+  quitarTeletrabajo(id) { return this.llamar(`api/admin/remote-work/${id}`, { metodo: 'DELETE' }); }
   cambiarModo(id, modo) { return this.llamar(`api/admin/employees/${id}/punch-mode`, { cuerpo: { punchMode: modo } }); }
   cambiarSede(id, sede) { return this.llamar(`api/admin/employees/${id}/site`, { cuerpo: { siteId: sede } }); }
   restablecerPin(id) { return this.llamar(`api/admin/employees/${id}/reset-pin`); }
@@ -74,6 +80,20 @@ export function problemaDeSede({ nombre, conUbicacion, latitud, longitud, radio 
   }
   if (!(radio >= 50 && radio <= 50_000)) {
     return 'El radio debe estar entre 50 m y 50 km.';
+  }
+  return null;
+}
+
+/** Regla del teletrabajo (fechas AAAA-MM-DD; se comparan como texto). Devuelve el problema, o null. */
+export function problemaDeTeletrabajo({ desde, hasta }, hoy) {
+  if (!desde || !hasta) {
+    return 'Elige las fechas «desde» y «hasta».';
+  }
+  if (desde > hasta) {
+    return '«Desde» no puede ser posterior a «hasta».';
+  }
+  if (hasta < hoy) {
+    return 'Ese período ya terminó.';
   }
   return null;
 }

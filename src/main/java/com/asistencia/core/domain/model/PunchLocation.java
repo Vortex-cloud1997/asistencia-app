@@ -14,4 +14,9 @@ public record PunchLocation(Double latitud, Double longitud, Integer precisionM,
     public static PunchLocation desconocida() {
         return new PunchLocation(null, null, null, null, true);
     }
+
+    /** En un día de teletrabajo estar lejos de las sedes no es «fuera de zona»; sin ubicación, sí (no se puede ver). */
+    public PunchLocation enTeletrabajo() {
+        return new PunchLocation(latitud, longitud, precisionM, distanciaM, latitud == null || longitud == null);
+    }
 }

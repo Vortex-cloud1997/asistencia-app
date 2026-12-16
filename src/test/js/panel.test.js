@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { problemaDeSede } from '../../main/resources/META-INF/resources/js/panel/model.js';
+import { problemaDeSede, problemaDeTeletrabajo } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
   csv, indicadores, lugar, metros, minutosDeAtraso, ordenarPorAtraso, resumir, urlMapa,
@@ -42,14 +42,14 @@ test('ordenar: atrasos primero; indicadores del día', () => {
   const filas = resumir([registro(1, 'Ana', 'ENTRADA', '12:58'), registro(2, 'Beto', 'ENTRADA', '13:20'),
     registro(3, 'Caro', 'SALIDA', '22:00')]);
   assert.deepEqual(ordenarPorAtraso(filas).map((f) => f.nombre), ['Beto', 'Ana', 'Caro']);
-  assert.deepEqual(indicadores(filas), { presentes: 2, aTiempo: 1, atrasos: 1, salieron: 1, otraSede: 0, fueraDeZona: 0 });
+  assert.deepEqual(indicadores(filas), { presentes: 2, aTiempo: 1, atrasos: 1, salieron: 1, otraSede: 0, teletrabajo: 0, fueraDeZona: 0 });
 });
 
 test('csv: separador «;», comillas escapadas y horas locales', () => {
   const contenido = csv(resumir([registro(1, 'Ana "la jefa"', 'ENTRADA', '13:20')]));
   const [cabecera, fila] = contenido.split('\r\n');
   assert.ok(cabecera.startsWith('"Empleado";"Entrada";"Salida";"Atraso (min)";"Origen entrada"'));
-  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"";"No";"No";"";"";"";"";"";"";"";""');
+  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"";"No";"No";"No";"";"";"";"";"";"";"";"";""');
 });
 
 // ---------- Presentador ----------
@@ -86,6 +86,9 @@ function modelo(cambios = {}) {
     desactivarSede: async () => null,
     reactivarSede: async () => null,
     cambiarSede: async () => null,
+    teletrabajo: async () => [],
+    agregarTeletrabajo: async () => null,
+    quitarTeletrabajo: async () => null,
     liberarCelular: async () => null,
     ...cambios,
   };
@@ -148,7 +151,7 @@ test('lectura: sin alta de empleados, sin administradoras y sin botones en las f
   assert.deepEqual(vista.ultima('pintarEmpleados').args[1],
     { restablecerPin: false, bajaYReactivar: false, escritorio: false, liberarCelular: false,
       sedes: [{ id: 1, name: 'Oficina principal', latitude: null, longitude: null, radiusM: null, main: true, active: true }],
-      cambiarSede: false, cambiarModo: false });
+      cambiarSede: false, cambiarModo: false, teletrabajo: true });
 });
 
 test('crear administradora: muestra el enlace una vez y recarga la lista', async () => {
@@ -371,7 +374,8 @@ const desdeCelular = (empleadoId, nombre, tipo, hhmmUtc, ubicacion) => ({
 
 test('lugar: tablet, celular en zona, celular lejos y celular sin ubicación', () => {
   assert.deepEqual(lugar({ origen: 'TABLET', ubicacion: null }),
-    { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede: null, otraSede: false });
+    { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede: null, otraSede: false,
+      teletrabajo: false });
   const enZona = lugar({ origen: 'DESK',
     ubicacion: { latitud: -2.17, longitud: -79.92, precisionM: 18, distanciaM: 55, fueraDeZona: false } });
   assert.equal(enZona.origen, 'Celular');
@@ -407,7 +411,7 @@ test('resumir: cada fila sabe desde dónde fue la entrada y la salida; cuenta la
   assert.equal(ana.lugarSalida.fueraDeZona, true);
   assert.equal(filas.find((f) => f.nombre === 'Beto').lugarEntrada.origen, 'Tablet');
   assert.equal(indicadores(filas).fueraDeZona, 1);
-  assert.match(csv(filas), /"Celular";"";"No";"Sí";"1,1 km";"https:\/\/www\.openstreetmap\.org/);
+  assert.match(csv(filas), /"Celular";"";"No";"No";"Sí";"1,1 km";"https:\/\/www\.openstreetmap\.org/);
 });
 
 test('la tarjeta «Fuera de zona» se muestra en el modo escritorio', async () => {
@@ -435,7 +439,7 @@ test('otra sede: la marcación dice dónde fue y se cuenta', () => {
   assert.equal(ana.lugarEntrada.sede, 'Oficina este');
   assert.equal(ana.lugarEntrada.otraSede, true);
   assert.equal(indicadores(filas).otraSede, 1);
-  assert.match(csv(filas), /"Tablet";"Oficina este";"Sí";"No"/);
+  assert.match(csv(filas), /"Tablet";"Oficina este";"Sí";"No";"No"/);
 });
 
 // ---------- Cómo marca cada empleado ----------
@@ -465,4 +469,48 @@ test('cambiar cómo marca: confirma; si no, devuelve el selector a su valor', as
   await new PanelPresenter(vista, m, reloj).accionEmpleado('cambiar-modo', { id: 7, name: 'Ana', punchMode: 'TABLET' });
   assert.deepEqual(cambios, [[7, 'TABLET']]);
   assert.match(vista.ultima('confirmar').args[0], /tablet\? Su sesión en la PC se cerrará/);
+});
+
+// ---------- Teletrabajo ----------
+test('teletrabajo: fechas obligatorias, en orden y que no hayan terminado', () => {
+  assert.match(problemaDeTeletrabajo({ desde: '', hasta: '2026-12-25' }, '2026-12-16'), /Elige/);
+  assert.match(problemaDeTeletrabajo({ desde: '2026-12-26', hasta: '2026-12-25' }, '2026-12-16'), /posterior/);
+  assert.match(problemaDeTeletrabajo({ desde: '2026-12-01', hasta: '2026-12-10' }, '2026-12-16'), /terminó/);
+  assert.equal(problemaDeTeletrabajo({ desde: '2026-12-16', hasta: '2026-12-16' }, '2026-12-16'), null);
+});
+
+test('teletrabajo: solo la ADMIN puede cambiarlo; agregar recarga el diálogo y la lista', async () => {
+  const agregados = [];
+  let listados = 0;
+  const periodos = [{ id: 5, from: '2099-01-01', to: '2099-01-05' }];
+  const m = modelo({
+    teletrabajo: async () => periodos,
+    agregarTeletrabajo: async (id, f) => { agregados.push([id, f]); },
+    empleados: async () => { listados++; return []; },
+  });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.iniciar();   // ADMIN (perfil con todos los permisos de la prueba)
+  p.perfil.permisos.add('REMOTE_WORK_MANAGE');
+  await p.accionEmpleado('teletrabajo', { id: 7, name: 'Ana' });
+  assert.deepEqual(vista.ultima('mostrarTeletrabajo').args.slice(0, 3), [{ id: 7, name: 'Ana' }, periodos, true]);
+
+  await p.agregarTeletrabajo({ desde: '2099-02-01', hasta: '2099-02-03' });
+  assert.deepEqual(agregados, [[7, { desde: '2099-02-01', hasta: '2099-02-03' }]]);
+  assert.ok(vista.ultima('limpiarFormTeletrabajo'));
+  assert.ok(listados >= 1);
+
+  const lectura = new PanelPresenter(vista, modelo({ perfil: async () => ({ ...perfil, permissions: ['EMPLOYEE_READ'] }) }), reloj);
+  await lectura.iniciar();
+  await lectura.accionEmpleado('teletrabajo', { id: 7, name: 'Ana' });
+  assert.equal(vista.ultima('mostrarTeletrabajo').args[2], false);
+});
+
+test('teletrabajo en el reporte: la marcación lo dice y el CSV también', () => {
+  const filas = resumir([{ ...registro(1, 'Ana', 'ENTRADA', '13:00'), origen: 'REMOTE', teletrabajo: true,
+    ubicacion: { latitud: -2.3, longitud: -79.9, precisionM: 10, distanciaM: 14000, fueraDeZona: false } }]);
+  assert.equal(filas[0].lugarEntrada.origen, 'App, sin QR');
+  assert.equal(filas[0].lugarEntrada.teletrabajo, true);
+  assert.equal(filas[0].lugarEntrada.fueraDeZona, false);
+  assert.equal(indicadores(filas).teletrabajo, 1);
+  assert.match(csv(filas), /"App, sin QR";"";"No";"Sí";"No";"14,0 km"/);
 });

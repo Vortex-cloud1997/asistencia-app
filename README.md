@@ -200,7 +200,8 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/escritorio/qr` | PC (escritorio) | Cookie `sesion_pc` | `200` token y cuándo renovarlo · `401` · `403` |
 | `POST /api/escritorio/salir` | PC (escritorio) | — | `204` (no cierra la sesión del celular) |
 | `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
-| `POST /api/marcar` | Celular (escritorio) | Cookies `sesion` y `dispositivo` | `200` marcación + `fueraDeZona` y `distanciaM` · `400` · `401` · `403` · `409` · `413` · `422` |
+| `POST /api/marcar` | Celular (escritorio) | Cookies `sesion` y `dispositivo` | `200` marcación + `fueraDeZona`, `distanciaM` y `teletrabajo` (lejos de las sedes en un día de teletrabajo: no es fuera de zona ni se rechaza) · `400` · `401` · `403` · `409` · `413` · `422` |
+| `POST /api/teletrabajo/marcar` | Celular (quien marca con tablet) | Cookie `sesion` | `200` marcación sin QR, con foto y ubicación, solo en un día de teletrabajo; si cae en una sede cuenta como esa sede · `400` · `401` · `403` `SIN_TELETRABAJO_HOY`/`MARCA_DESDE_SU_PC` · `409` · `413` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
 | `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `400` · `401` · `403` · `409` · `413` · `422` |
 | `POST /api/operator/companies` | Operador | Cabecera `X-Operator-Key` | `201` empresa · `400` · `401` · `409` |
@@ -228,7 +229,9 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/sites/{id}/deactivate` · `/reactivate` | `COMPANY_SETTINGS` | Cookie `admin_session` | `204` · `401` · `403` · `404` · `409` principal o con empleados activos |
 | `GET /api/admin/mobile-devices` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` celulares registrados (`employeeId`, `registeredAt`; nunca el secreto) · `401` · `403` |
 | `DELETE /api/admin/mobile-devices/{employeeId}` | `DEVICE_RELEASE` | Cookie `admin_session` | `204` libera el celular y cierra su sesión del celular (idempotente) · `401` · `403` · `404` |
-| `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay), con su `origen` (`TABLET`/`DESK`), la `sede` donde se marcó y si fue `otraSede`, y en las del celular `ubicacion` (coordenadas, precisión, distancia y `fueraDeZona`) · `401` · `403` |
+| `GET /api/admin/remote-work?employeeId=` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` períodos de teletrabajo del empleado que no han terminado (`id`, `from`, `to`) · `401` · `403` · `404` |
+| `POST /api/admin/remote-work` · `DELETE /api/admin/remote-work/{id}` | `REMOTE_WORK_MANAGE` (solo ADMIN) | Cookie `admin_session` | `201` período (`employeeId`, `from`, `to`, ambos días incluidos; sin motivo) · `204` · `400` · `401` · `403` · `404` · `409` se cruza con otro |
+| `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay), con su `origen` (`TABLET`/`DESK`/`REMOTE` desde la app sin QR), la `sede` donde se marcó, si fue `otraSede` y si fue `teletrabajo`, y en las del celular `ubicacion` (coordenadas, precisión, distancia y `fueraDeZona`) · `401` · `403` |
 | `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
 | `GET /api/admin/company/punch-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo (`TABLET`/`DESK`) y, en escritorio, la ubicación · `401` · `403` |
 | `PUT /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo escritorio con la ubicación elegida en el mapa · `400` · `401` · `403` |
@@ -262,6 +265,8 @@ Todos los errores tienen la misma forma:
 | `MARCA_CON_TABLET` | 403 | Ingreso en la PC (con el código y el PIN correctos) de alguien que marca con la tablet |
 | `MARCA_DESDE_SU_PC` | 403 | Pedir el QR del celular siendo alguien que marca desde su PC |
 | `SEDE_SIN_UBICACION` | 409 | Poner a marcar desde su PC a alguien cuya sede no tiene ubicación |
+| `SIN_TELETRABAJO_HOY` | 403 | Marcar desde la app, sin QR, un día sin teletrabajo |
+| `TELETRABAJO_FECHAS_NO_VALIDAS` · `TELETRABAJO_SE_CRUZA` · `TELETRABAJO_NO_ENCONTRADO` | 400 · 409 · 404 | Períodos de teletrabajo: fechas invertidas, ya terminadas o de más de un año; cruce con otro período; período de otra empresa o inexistente |
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie desconocida o de otro canal (la de la PC no sirve en el celular, ni al revés) |
 | `EMPRESA_EN_MODO_TABLET` | 403 | La PC pidió un QR pero la empresa volvió al modo tablet |
 | `TOKEN_DE_OTRO_EMPLEADO` | 422 | Modo escritorio: el celular escaneó el QR de la PC de otra persona (el token no se gasta) |
@@ -605,7 +610,7 @@ src/main/java/com/asistencia
 - [x] Modo escritorio: reporte con origen, «fuera de zona», precisión y mapa (OpenStreetMap)
 - [x] Sedes: varias oficinas por empresa, administradas en el panel con su mapa; cada empleado y tablet con la suya; «otra sede» en el reporte
 - [x] Forma de marcar por empleado (tablet o PC); la de la empresa es la de los empleados nuevos
-- [ ] Teletrabajo por fechas
+- [x] Teletrabajo por fechas (solo ADMIN, sin motivo; con tablet se marca desde la app con foto y ubicación)
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

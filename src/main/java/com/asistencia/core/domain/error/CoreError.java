@@ -55,6 +55,12 @@ public enum CoreError implements ErrorCode {
     SEDE_PRINCIPAL(CONFLICT, "La sede principal no se puede desactivar."),
     SEDE_CON_EMPLEADOS(CONFLICT, "La sede tiene empleados activos: cámbialos de sede antes de desactivarla."),
     SEDE_INACTIVA(CONFLICT, "La sede está desactivada."),
+    TELETRABAJO_FECHAS_NO_VALIDAS(INVALID_INPUT,
+            "Revisa las fechas: «desde» no puede ser posterior a «hasta», el período no puede haber terminado ya "
+                    + "y dura como máximo un año."),
+    TELETRABAJO_SE_CRUZA(CONFLICT, "Ya tiene teletrabajo en algunos de esos días."),
+    TELETRABAJO_NO_ENCONTRADO(NOT_FOUND, "Período de teletrabajo no encontrado."),
+    SIN_TELETRABAJO_HOY(FORBIDDEN, "Hoy no tienes teletrabajo: marca con la tablet de tu sede."),
     SEDE_SIN_UBICACION(CONFLICT,
             "Su sede no tiene ubicación en el mapa: quien marca desde su PC la necesita."),
     SEDE_PRINCIPAL_SIN_UBICACION(CONFLICT,

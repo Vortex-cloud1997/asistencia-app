@@ -224,9 +224,12 @@ export class EmpleadoPresenter {
       this.mostrar('pin');
       return;
     }
-    // Cada empleado marca de una forma; un servidor anterior solo decía la de la empresa
-    if ((perfil.modo ?? perfil.empresa.punchMode) === 'DESK') {
-      this.vista.prepararMarcar();
+    // Cada empleado marca de una forma; un servidor anterior solo decía la de la empresa.
+    // Quien marca con tablet, en un día de teletrabajo, marca desde la app (sin QR: foto y ubicación)
+    const desdeSuPc = (perfil.modo ?? perfil.empresa.punchMode) === 'DESK';
+    this.desdeCasa = !desdeSuPc && Boolean(perfil.teletrabajoHoy);
+    if (desdeSuPc || this.desdeCasa) {
+      this.vista.prepararMarcar({ desdeCasa: this.desdeCasa, teletrabajo: Boolean(perfil.teletrabajoHoy) });
       this.mostrar('marcar');
       return;
     }
@@ -322,31 +325,36 @@ export class EmpleadoPresenter {
     const mio = this.nuevoCiclo();
     const ubicacion = this.sensores.ubicacion();
     try {
-      this.vista.mostrarPasoMarcar('escaneando');
-      let token;
-      try {
-        token = await this.vista.escanear(esTokenDeAsistencia);
-      } catch {
-        if (mio === this.ciclo) this.vista.mostrarErrorMarcar(SIN_CAMARA);
-        return;
-      }
-      if (mio !== this.ciclo) return;
-      if (!token) {   // canceló
-        this.vista.mostrarPasoMarcar('listo');
-        return;
+      // Desde casa (teletrabajo, sin PC) no hay QR que escanear
+      let token = null;
+      if (!this.desdeCasa) {
+        this.vista.mostrarPasoMarcar('escaneando');
+        try {
+          token = await this.vista.escanear(esTokenDeAsistencia);
+        } catch {
+          if (mio === this.ciclo) this.vista.mostrarErrorMarcar(SIN_CAMARA);
+          return;
+        }
+        if (mio !== this.ciclo) return;
+        if (!token) {   // canceló
+          this.vista.mostrarPasoMarcar('listo');
+          return;
+        }
       }
       this.vista.mostrarPasoMarcar('foto');
       const foto = await this.vista.tomarSelfie();
       if (mio !== this.ciclo) return;
       this.vista.mostrarPasoMarcar('enviando');
       const lugar = await ubicacion.mejor();   // la más precisa que haya llegado mientras escaneaba
-      const resultado = await this.modelo.marcar({
-        token,
+      const datos = {
         latitud: lugar.latitud ?? null,
         longitud: lugar.longitud ?? null,
         precisionM: lugar.precisionM ?? null,
         foto,
-      });
+      };
+      const resultado = this.desdeCasa
+        ? await this.modelo.marcarDesdeCasa(datos)
+        : await this.modelo.marcar({ token, ...datos });
       if (mio !== this.ciclo) return;
       this.vista.mostrarMarcado(resultado, avisoDeZona(resultado, lugar));
       this.temporizador = this.reloj.despues(() => {
@@ -362,8 +370,9 @@ export class EmpleadoPresenter {
   }
 
   async errorAlMarcar(error) {
-    if (error.motivo === 'PIN_TEMPORAL' || error.motivo === 'EMPRESA_EN_MODO_TABLET') {
-      this.iniciarSesion();   // le restablecieron el PIN, o la empresa volvió a la tablet
+    if (['PIN_TEMPORAL', 'EMPRESA_EN_MODO_TABLET', 'SIN_TELETRABAJO_HOY', 'MARCA_DESDE_SU_PC'].includes(error.motivo)) {
+      // le restablecieron el PIN, le cambiaron la forma de marcar o le quitaron el teletrabajo: vuelve a pedir el perfil
+      this.iniciarSesion();
     } else if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
       await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
     } else {
@@ -373,8 +382,13 @@ export class EmpleadoPresenter {
 }
 
 /** El aviso que acompaña a una marcación fuera de zona (null si fue en la oficina). */
-export function avisoDeZona({ fueraDeZona, distanciaM, sede, otraSede }, lugar) {
+export function avisoDeZona({ fueraDeZona, distanciaM, sede, otraSede, teletrabajo, sinUbicacion }, lugar) {
   if (otraSede) return `Quedó registrada en otra sede: ${sede}.`;
+  if (sinUbicacion || (teletrabajo && fueraDeZona)) {
+    return PROBLEMAS_UBICACION[lugar.problema] ?? 'Quedó registrada sin ubicación.';
+  }
+  if (teletrabajo) return 'Quedó registrada como teletrabajo.';
+  if (sinUbicacion === false) return null;   // desde casa, pero cayó en su sede: cuenta como su sede
   if (!fueraDeZona) return null;
   if (lugar.problema) return PROBLEMAS_UBICACION[lugar.problema];
   const lejos = distanciaM >= 1000 ? `${(distanciaM / 1000).toFixed(1)} km` : `${distanciaM} m`;

@@ -68,4 +68,7 @@ public class PunchEntity {
 
     @Column(name = "otra_sede", nullable = false)
     public boolean otraSede;
+
+    @Column(nullable = false)   // V16
+    public boolean teletrabajo;
 }

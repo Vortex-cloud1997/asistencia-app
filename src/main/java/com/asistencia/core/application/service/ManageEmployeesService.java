@@ -1,10 +1,12 @@
 package com.asistencia.core.application.service;
 
+import com.asistencia.core.application.AttendanceRules;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
 import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
 import com.asistencia.core.application.port.out.OfficeSiteRepository;
+import com.asistencia.core.application.port.out.RemoteWorkRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Employee;
@@ -17,7 +19,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @ApplicationScoped
 public class ManageEmployeesService implements ManageEmployeesUseCase {
@@ -25,13 +29,17 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
     private final EmployeeRepository empleados;
     private final OfficeSiteRepository sedes;
     private final CompanyRepository companies;
+    private final RemoteWorkRepository teletrabajo;
+    private final AttendanceRules reglas;
     private final EmployeeSessionRepository sesiones;
     private final SecretProtector secretos;
     private final Clock reloj;
 
     public ManageEmployeesService(EmployeeRepository empleados, EmployeeSessionRepository sesiones,
                                   SecretProtector secretos, OfficeSiteRepository sedes, CompanyRepository companies,
-                                  Clock reloj) {
+                                  RemoteWorkRepository teletrabajo, AttendanceRules reglas, Clock reloj) {
+        this.teletrabajo = teletrabajo;
+        this.reglas = reglas;
         this.empleados = empleados;
         this.sedes = sedes;
         this.companies = companies;
@@ -42,9 +50,10 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
 
     @Override
     public List<EmployeeSummary> listar(Long companyId) {
+        Map<Long, LocalDate> enTeletrabajo = teletrabajo.enTeletrabajoHoy(companyId, reglas.diaDe(reloj.instant()));
         return empleados.deEmpresa(companyId).stream()
                 .map(e -> new EmployeeSummary(e.id(), e.codigo(), e.nombre(), e.cargo(), e.activo(), e.pinTemporal(),
-                        e.siteId(), e.modo()))
+                        e.siteId(), e.modo(), enTeletrabajo.get(e.id())))
                 .toList();
     }
 

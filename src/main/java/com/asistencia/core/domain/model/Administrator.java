@@ -17,10 +17,11 @@ public class Administrator {
     /** Qué permisos trae cada rol. Los endpoints piden permisos; esta tabla es la única que los asigna. */
     public enum Role {
         /** Gerencia o auditoría: solo mira. */
-        READER(EnumSet.of(Permission.REPORT_READ, Permission.PHOTO_READ, Permission.EMPLOYEE_READ)),
+        READER(EnumSet.of(Permission.REPORT_READ, Permission.PHOTO_READ, Permission.EMPLOYEE_READ,
+                Permission.AUDIT_READ)),
         /** Equipo de soporte: mira y ayuda con los PIN y los celulares. */
         SUPPORT(EnumSet.of(Permission.REPORT_READ, Permission.PHOTO_READ, Permission.EMPLOYEE_READ,
-                Permission.PIN_RESET, Permission.DEVICE_RELEASE)),
+                Permission.PIN_RESET, Permission.DEVICE_RELEASE, Permission.AUDIT_READ)),
         /** Recursos Humanos o contabilidad: todo lo de su empresa. */
         ADMIN(EnumSet.allOf(Permission.class));
 

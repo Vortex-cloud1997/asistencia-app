@@ -58,6 +58,7 @@
       <button class="pestana" role="tab" type="button" data-seccion="empleados" aria-selected="false">Empleados</button>
       <button id="pestana-administradoras" class="pestana" role="tab" type="button" data-seccion="administradoras" aria-selected="false" hidden>Administradoras</button>
       <button id="pestana-configuracion" class="pestana" role="tab" type="button" data-seccion="configuracion" aria-selected="false" hidden>Configuración</button>
+      <button id="pestana-historial" class="pestana" role="tab" type="button" data-seccion="historial" aria-selected="false" hidden>Historial</button>
     </nav>
 
     <!-- ===== Asistencia del día ===== -->
@@ -216,6 +217,38 @@
         <button class="boton boton--primario" type="submit">Guardar</button>
       </form>
 
+      <!-- Reglas de marcación de la empresa: cada cambio queda en el Historial -->
+      <form id="form-reglas" class="configuracion reglas" novalidate>
+        <h2 class="panel__titulo">Reglas de marcación</h2>
+        <p class="silencioso">Cada cambio queda en el Historial, con quién lo hizo y el valor anterior.</p>
+        <p id="reglas-por-defecto" class="silencioso" hidden>Hoy tu empresa usa los valores por defecto del sistema. Al guardar, quedan como los suyos.</p>
+        <div class="campo">
+          <label for="regla-intervalo">Tiempo mínimo entre dos marcaciones (segundos)</label>
+          <input id="regla-intervalo" type="number" min="10" max="1800" step="1" inputmode="numeric" required>
+          <span class="silencioso">Evita que alguien marque dos veces seguidas por error. De 10 a 1800.</span>
+        </div>
+        <div class="campo">
+          <label for="regla-jornada">Jornada máxima (horas)</label>
+          <input id="regla-jornada" type="number" min="2" max="24" step="1" inputmode="numeric" required>
+          <span class="silencioso">Si pasa más que esto desde la entrada, la siguiente marca es una entrada nueva (se asume que olvidó marcar la salida). De 2 a 24.</span>
+        </div>
+        <div class="campo">
+          <label for="regla-fuera-de-zona">Si marca desde el celular lejos de las sedes o sin ubicación</label>
+          <select id="regla-fuera-de-zona">
+            <option value="REGISTRAR">Se registra, con la etiqueta «Fuera de zona»</option>
+            <option value="RECHAZAR">No se registra</option>
+          </select>
+          <span class="silencioso">En un día de teletrabajo no aplica: se registra como «Teletrabajo».</span>
+        </div>
+        <label class="opcion-check">
+          <input id="regla-validar-red" type="checkbox">
+          <span>La tablet verifica que el celular esté en la red de la empresa</span>
+        </label>
+        <p id="error-reglas" class="aviso aviso--peligro" role="alert" hidden></p>
+        <p id="exito-reglas" class="aviso aviso--exito" role="status" hidden></p>
+        <button class="boton boton--primario" type="submit">Guardar reglas</button>
+      </form>
+
       <div class="sedes">
         <div class="panel__cabecera">
           <h2 class="panel__titulo">Sedes</h2>
@@ -262,6 +295,25 @@
           </div>
         </form>
       </div>
+    </section>
+
+    <!-- ===== Historial: la bitácora de auditoría (todos los roles la ven; nadie la edita) ===== -->
+    <section id="seccion-historial" class="seccion" role="tabpanel" aria-label="Historial" hidden>
+      <div class="panel__cabecera">
+        <h2 class="panel__titulo">Historial de cambios</h2>
+      </div>
+      <p class="silencioso">Quién cambió qué y cuándo. No se puede editar ni borrar.</p>
+      <p id="error-historial" class="aviso aviso--peligro" role="alert" hidden></p>
+      <p id="historial-vacio" class="silencioso" hidden>Todavía no hay cambios.</p>
+      <div class="tabla-caja">
+        <table>
+          <thead>
+            <tr><th scope="col">Fecha</th><th scope="col">Quién</th><th scope="col">Qué cambió</th></tr>
+          </thead>
+          <tbody id="filas-historial"></tbody>
+        </table>
+      </div>
+      <button id="ver-mas-historial" class="boton boton--secundario" type="button" hidden>Ver más</button>
     </section>
   </section>
 

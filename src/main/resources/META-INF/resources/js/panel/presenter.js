@@ -1,5 +1,7 @@
 import { hoyIso } from '../shared/tiempo.js';
-import { problemaDeSede, problemaDeTeletrabajo, ROLES } from './model.js';
+import {
+  describirCambio, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
+} from './model.js';
 import { csv, indicadores, ordenarPorAtraso, resumir, SUBTITULO } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
@@ -43,6 +45,8 @@ export class PanelPresenter {
     this.vista.alQuitarTeletrabajo((periodo) => this.quitarTeletrabajo(periodo));
     this.vista.alAccionSede((accion, sede) => this.accionSede(accion, sede));
     this.vista.alGuardarSede((datos) => this.guardarSede(datos));
+    this.vista.alGuardarReglas((datos) => this.guardarReglas(datos));
+    this.vista.alVerMasHistorial(() => this.cargarHistorial({ masAntiguos: true }));
     return this.revisarSesion();
   }
 
@@ -89,6 +93,7 @@ export class PanelPresenter {
       altaEmpleados: this.puede('EMPLOYEE_WRITE'),
       administradoras: this.puede('ADMIN_MANAGE'),
       configuracion: this.puede('COMPANY_SETTINGS'),
+      historial: this.puede('AUDIT_READ'),
     });
     this.mostrarSeccion('asistencia');
     this.cargar();
@@ -115,6 +120,8 @@ export class PanelPresenter {
       this.cargarAdministradoras();
     } else if (seccion === 'configuracion') {
       this.cargarConfiguracion();
+    } else if (seccion === 'historial') {
+      this.cargarHistorial();
     }
   }
 
@@ -351,9 +358,12 @@ export class PanelPresenter {
   async cargarConfiguracion() {
     try {
       this.sedes = null;
-      const [ajustes] = await Promise.all([this.modelo.ajustesMarcacion(), this.sedesActivas()]);
+      const [ajustes, reglas] = await Promise.all(
+        [this.modelo.ajustesMarcacion(), this.modelo.reglas(), this.sedesActivas()]);
       this.ajustes = ajustes;
+      this.reglas = reglas;
       this.vista.mostrarConfiguracion(this.ajustes);
+      this.vista.mostrarReglas(this.reglas);
       this.vista.pintarSedes(this.sedes);
       this.vista.mostrarErrorConfiguracion(null);
     } catch (error) {
@@ -440,6 +450,56 @@ export class PanelPresenter {
     }
   }
 
+  // ---------- Reglas de marcación ----------
+  /** datos: { intervalo, jornada, fueraDeZona, validarRed } del formulario. Va con la versión que se leyó. */
+  async guardarReglas(datos) {
+    this.vista.mostrarExitoReglas(null);
+    const problema = problemaDeReglas(datos);
+    if (problema) {
+      this.vista.mostrarErrorReglas(problema);
+      return;
+    }
+    try {
+      const antes = this.reglas?.version;
+      this.reglas = await this.modelo.guardarReglas({ ...datos, version: this.reglas?.version ?? 0 });
+      this.vista.mostrarReglas(this.reglas);
+      this.vista.mostrarErrorReglas(null);
+      this.vista.mostrarExitoReglas(this.reglas.version === antes
+        ? 'No hay cambios.'
+        : 'Listo: reglas guardadas. El cambio quedó en el Historial.');
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorReglas(error.mensaje);
+      if (error.motivo === 'REGLAS_CAMBIARON') {
+        // Otra administradora guardó antes: se muestran las suyas (el mensaje del servidor lo explica)
+        this.reglas = await this.modelo.reglas().catch(() => this.reglas);
+        this.vista.mostrarReglas(this.reglas);
+      }
+    }
+  }
+
+  // ---------- Historial de cambios ----------
+  /** masAntiguos: «Ver más» trae la página siguiente y la suma al final. */
+  async cargarHistorial({ masAntiguos = false } = {}) {
+    this.paginaHistorial = masAntiguos ? (this.paginaHistorial ?? 0) + 1 : 0;
+    try {
+      const entradas = await this.modelo.historial(this.paginaHistorial);
+      this.vista.pintarHistorial(entradas.map((e) => ({ fecha: e.at, quien: quienHizo(e), ...describirCambio(e) })),
+        { agregar: masAntiguos, hayMas: entradas.length === TAMANO_HISTORIAL });
+      this.vista.mostrarErrorHistorial(null);
+    } catch (error) {
+      if (masAntiguos) this.paginaHistorial -= 1;
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorHistorial(error.mensaje);
+    }
+  }
+
   errorConfiguracion(error) {
     if (error.estado === 401) {
       this.prepararIngreso(error.mensaje);
@@ -459,4 +519,9 @@ export function conCelular(empleados, celulares) {
 export function conSede(empleados, sedes) {
   const nombres = new Map((sedes ?? []).map((s) => [s.id, s.name]));
   return empleados.map((e) => ({ ...e, sede: nombres.get(e.siteId) ?? null }));
+}
+
+/** El operador no es una persona de la empresa: se dice así para que nadie busque a quién le pertenece. */
+function quienHizo({ actorType, actorName }) {
+  return actorType === 'OPERATOR' ? 'Operador del sistema' : actorName;
 }

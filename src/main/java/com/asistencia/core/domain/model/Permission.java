@@ -21,6 +21,8 @@ public enum Permission {
     EMPLOYEE_WRITE,
     /** Crear administradoras, cambiar su rol, darlas de baja y enviarles enlaces. */
     ADMIN_MANAGE,
-    /** Configurar cómo marca la empresa (modo tablet o escritorio y la ubicación de la oficina). */
+    /** Ver el historial de cambios de la empresa (la bitácora de auditoría). Todos los roles lo tienen. */
+    AUDIT_READ,
+    /** Configurar la empresa: cómo marca, sus sedes y sus reglas (intervalo, jornada, fuera de zona, red). */
     COMPANY_SETTINGS
 }

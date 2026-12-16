@@ -11,6 +11,6 @@ public class TabletConfigProducers {
     @Produces
     @Singleton
     TabletRules reglasTablet(AttendanceConfig config) {
-        return new TabletRules(config.validarRed(), config.ventanaLatido(), config.renovacionFueraDeRed());
+        return new TabletRules(config.ventanaLatido(), config.renovacionFueraDeRed());
     }
 }

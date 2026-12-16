@@ -53,6 +53,17 @@ export class PanelModel {
   }
   volverATablet() { return this.llamar('api/admin/company/desk-settings', { metodo: 'DELETE' }); }
 
+  // Reglas de marcación (solo rol ADMIN) e historial de cambios (todos los roles)
+  reglas() { return this.llamar('api/admin/company/rules', { metodo: 'GET' }); }
+  guardarReglas({ intervalo, jornada, fueraDeZona, validarRed, version }) {
+    return this.llamar('api/admin/company/rules', {
+      metodo: 'PUT',
+      cuerpo: { minIntervalSeconds: intervalo, maxWorkdayHours: jornada, outOfZone: fueraDeZona,
+        validateNetwork: validarRed, version },
+    });
+  }
+  historial(pagina = 0) { return this.llamar(`api/admin/audit?page=${pagina}`, { metodo: 'GET' }); }
+
   // Sedes (verlas: quien ve empleados; cambiarlas: rol ADMIN)
   sedes() { return this.llamar('api/admin/sites', { metodo: 'GET' }); }
   guardarSede({ id, nombre, conUbicacion, latitud, longitud, radio }) {
@@ -96,6 +107,50 @@ export function problemaDeTeletrabajo({ desde, hasta }, hoy) {
     return 'Ese período ya terminó.';
   }
   return null;
+}
+
+/** Mismos rangos que el servidor. Devuelve el problema, o null. */
+export function problemaDeReglas({ intervalo, jornada }) {
+  if (!Number.isInteger(intervalo) || intervalo < 10 || intervalo > 1800) {
+    return 'El tiempo mínimo entre marcaciones va de 10 a 1800 segundos.';
+  }
+  if (!Number.isInteger(jornada) || jornada < 2 || jornada > 24) {
+    return 'La jornada máxima va de 2 a 24 horas.';
+  }
+  return null;
+}
+
+/** Cada página del historial trae como mucho esto (si trae menos, no hay más). */
+export const TAMANO_HISTORIAL = 50;
+
+const ACCIONES = {
+  COMPANY_RULES_UPDATED: 'Cambió las reglas de marcación',
+};
+
+const CAMPOS = {
+  minIntervalSeconds: ['Tiempo mínimo entre marcaciones', (v) => `${v} s`],
+  maxWorkdayHours: ['Jornada máxima', (v) => `${v} h`],
+  outOfZone: ['Fuera de zona', (v) => (v === 'RECHAZAR' ? 'no se registra' : 'se registra')],
+  validateNetwork: ['La tablet verifica la red', (v) => (v ? 'sí' : 'no')],
+};
+
+/**
+ * Una línea del historial en palabras: { accion, detalles: ['Jornada máxima: 16 h → 12 h', …] }.
+ * Un campo o una acción que el panel aún no conoce se muestra tal cual (el servidor puede ser más nuevo).
+ */
+export function describirCambio({ action, changes = {} }) {
+  const detalles = Object.entries(changes)
+    .sort(([a], [b]) => orden(a) - orden(b))
+    .map(([campo, { before, after }]) => {
+      const [etiqueta, formato] = CAMPOS[campo] ?? [campo, (v) => String(v ?? '—')];
+      return `${etiqueta}: ${formato(before)} → ${formato(after)}`;
+    });
+  return { accion: ACCIONES[action] ?? action, detalles };
+}
+
+function orden(campo) {
+  const i = Object.keys(CAMPOS).indexOf(campo);
+  return i === -1 ? Number.MAX_SAFE_INTEGER : i;
 }
 
 /** Lo que muestra el panel de cada rol. */

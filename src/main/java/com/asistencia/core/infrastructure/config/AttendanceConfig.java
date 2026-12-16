@@ -1,5 +1,6 @@
 package com.asistencia.core.infrastructure.config;
 
+import com.asistencia.core.domain.model.OutOfZonePolicy;
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
 
@@ -18,15 +19,21 @@ public interface AttendanceConfig {
     @WithDefault("America/Guayaquil")
     String zonaHoraria();
 
-    /** false = modo demo */
+    /**
+     * Valor por defecto de cada empresa (lo cambia su ADMIN en el panel). false = modo demo: la tablet no compara
+     * la red del celular con la suya.
+     */
     @WithDefault("true")
     boolean validarRed();
 
-    /** Tiempo mínimo entre dos marcaciones del mismo empleado. */
+    /** Valor por defecto de cada empresa: tiempo mínimo entre dos marcaciones del mismo empleado. */
     @WithDefault("60s")
     Duration intervaloMinimoMarcacion();
 
-    /** Pasado este tiempo desde una ENTRADA, la siguiente marca es otra ENTRADA (se asume que olvidó la salida). */
+    /**
+     * Valor por defecto de cada empresa, en horas enteras: pasado este tiempo desde una ENTRADA, la siguiente marca
+     * es otra ENTRADA (se asume que olvidó la salida).
+     */
     @WithDefault("16h")
     Duration duracionMaximaJornada();
 
@@ -42,6 +49,15 @@ public interface AttendanceConfig {
     Duration renovacionFueraDeRed();
 
     Session sesion();
+
+    Ubicacion ubicacion();
+
+    interface Ubicacion {
+
+        /** Valor por defecto de cada empresa: {@code REGISTRAR} o {@code RECHAZAR} (asistencia.ubicacion.fuera-de-zona). */
+        @WithDefault("REGISTRAR")
+        OutOfZonePolicy fueraDeZona();
+    }
 
     Operator operator();
 

@@ -412,6 +412,10 @@
   .opcion-check { display: flex; align-items: flex-start; gap: 10px; }
   .opcion-check input { margin-top: 4px; }
   .selector-sede { min-height: 36px; border-radius: 8px; border: 1px solid var(--borde-fuerte); padding: 4px 8px; background: var(--superficie); }
+  .reglas { margin-top: 32px; }
+  .reglas .campo input { max-width: 200px; }
+  .cambios { margin: 0; padding-left: 18px; }
+  #ver-mas-historial { align-self: flex-start; margin-top: 12px; }
 }
 
 /* ---------- Escritorio (PC): mismo diseño que el celular, con el QR más grande ---------- */

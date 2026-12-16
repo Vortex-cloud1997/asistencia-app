@@ -34,7 +34,15 @@ jobs:
 
       # verify compila, corre las pruebas (incluida ArchitectureTest) y empaqueta (target/quarkus-app)
       # La versión de la app es el SHA corto: se muestra en la pantalla de ingreso para soporte
+      # Las pruebas levantan PostgreSQL con Testcontainers (Dev Services). Docker Hub corta las descargas
+      # anónimas por IP (429), y la IP del runner la comparten miles de proyectos. Por eso:
+      # - las imágenes de Docker Hub se bajan del espejo de Google (mirror.gcr.io), sin ese límite;
+      # - sin Ryuk (el «conserje» que borra los contenedores al terminar): la máquina del runner se
+      #   destruye al acabar el job, así que no hace falta y es una descarga menos.
       - name: Compilar, probar y empaquetar
+        env:
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
+          TESTCONTAINERS_RYUK_DISABLED: 'true'
         run: ./mvnw -B verify -Dquarkus.application.version=${GITHUB_SHA::7}
 
       - uses: docker/login-action@v4

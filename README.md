@@ -429,6 +429,8 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 `CompanyIdentityTest` cubre la identidad de la empresa en la app; `ServiceWorkerTest` y `ServiceWorkerRetirementTest`, el service worker normal y el procedimiento correctivo.
 
+Modo escritorio, sedes y reglas: `DeskSessionTest`, `DeskPunchTest` y `DeskPunchRejectTest` (sesiones de la PC, marcar con ubicación y foto, fuera de zona con `RECHAZAR`), `RegisteredPhoneTest` (celular registrado), `SitesTest` (sedes y «otra sede»), `FormaDeMarcarTest` (tablet o PC por empleado), `TeletrabajoTest` (períodos y marcar desde casa), `CompanyRulesTest` (reglas por empresa y bitácora de solo agregar) y `ScheduleTest` (horario por versiones, tolerancia de gracia, día no laborable, sin control de horario). `RolesTest`, `PermissionCoverageTest` (todo endpoint del panel declara su permiso) y `ArchitectureTest` (zonas y capas) cuidan el orden.
+
 Pruebas de dominio, sin servidor ni base (milisegundos): `LastPunchTest` (regla de alternancia y su límite) y `WorkdayAssemblerTest` (almuerzo, turno nocturno, almuerzo de madrugada, salida olvidada, pausa larga, jornada en curso).
 
 ## Seguridad
@@ -553,15 +555,17 @@ En el lab, cada sentencia se ejecuta con `sudo k3s kubectl -n asistencia exec -i
 
 ```
 src/main/resources/db
-├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria, V5 sesiones, V6 tablet activa, V7 administradoras, V8 PIN temporal): va a todos los ambientes
+├── migration/          esquema, de V1 a V18 (empresas, sesiones, administradoras y roles, modo escritorio, sedes,
+│                       teletrabajo, reglas por empresa y bitácora, horario): va a todos los ambientes
 └── demo/               empresa demo y sus datos (V1.1, V3.1): solo lab y desarrollo
 
 src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alternancia (V5.1)
 
 src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el mismo Quarkus
-├── index.html          credencial del empleado (login + Mi QR)
+├── index.html          app del empleado, MarcaQR (login, Mi QR o «Marcar», teletrabajo)
+├── escritorio.html     la PC del empleado: muestra el QR que escanea su celular
 ├── validador.html      quiosco de la tablet
-├── panel.html          panel de la administradora (ingreso, asistencia del día, empleados)
+├── panel.html          panel de la administradora (asistencia, empleados, administradoras, configuración, historial)
 ├── activar.html        definir la contraseña con el enlace de acceso
 ├── css/estilos.css     tokens y componentes (un solo color de acento)
 ├── js/                 módulos ES con MVP: shared/ y una carpeta por pantalla (ver ARQUITECTURA.md §10)
@@ -576,11 +580,12 @@ src/main/java/com/asistencia
 ├── core                         lo que usan todos los modos
 │   ├── domain
 │   │   ├── error/               CoreError
-│   │   ├── model/               Company, Employee, EmployeeSession, QrToken, Punch, LastPunch,
-│   │   │                        PunchType, PunchTime, WorkPeriod, Workday, Administrator…
-│   │   └── service/             WorkdayAssembler
+│   │   ├── model/               Company, Employee, EmployeeSession, QrToken, Punch, LastPunch, OfficeSite,
+│   │   │                        RemoteWorkPeriod, CompanyRules, WorkSchedule, AuditEntry, Administrator…
+│   │   └── service/             SiteLocator (en qué sede cayó una marca), WorkdayAssembler
 │   ├── application
-│   │   ├── AttendanceRules      vigencias, zona horaria, intervalo mínimo, duración y pausa de jornada
+│   │   ├── AttendanceRules      vigencias del QR, zona horaria y pausa de jornada (lo técnico)
+│   │   ├── CompanyRulesProvider las reglas de cada empresa, o las del despliegue si no guardó las suyas
 │   │   ├── port/in/  port/out/  casos de uso y repositorios (interfaces)
 │   │   └── service/             implementación de los casos de uso
 │   └── infrastructure
@@ -589,10 +594,13 @@ src/main/java/com/asistencia
 │       └── out/                 persistence/ (JPA y Panache) · security/ (SecretProtectorAdapter)
 └── mode
     ├── tablet                   tablets, latido, validación de red
-    └── desk                     modo escritorio (en construcción): configuración, sesión y QR de la PC
-        ├── domain/              Device, NetworkPolicy, TabletError
-        ├── application/         TabletRules, casos de uso de QR, latido, validar y equipos
-        └── infrastructure/      DeviceResource, QrTokenResource, TabletOperatorResource, DeviceEntity…
+    │   ├── domain/              Device, NetworkPolicy, TabletError
+    │   ├── application/         TabletRules, casos de uso de QR, latido, validar y equipos
+    │   └── infrastructure/      DeviceResource, QrTokenResource, TabletOperatorResource, DeviceEntity…
+    └── desk                     modo escritorio: sesión y QR de la PC, celular registrado, marcar con ubicación
+        ├── domain/              MobileDevice, DeskError
+        ├── application/         casos de uso de la PC, del celular registrado y de la marcación
+        └── infrastructure/      DeskEmployeeResource, DeskPunchResource, MobileDevicesResource…
 ```
 
 ## Convenciones
@@ -630,4 +638,4 @@ src/main/java/com/asistencia
 - [x] Horario de la empresa por versiones (desde hoy o después) y atrasos calculados en el backend; empleados sin control de horario
 - [ ] Ausencias (quién tenía que trabajar y no marcó)
 - [ ] Horas extras, almuerzo y jornadas con pausa máxima
-- [ ] Pruebas automatizadas de dominio y API
+- [x] Pruebas automatizadas de dominio y API

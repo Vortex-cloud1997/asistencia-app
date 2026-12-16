@@ -53,7 +53,7 @@ Si se borra `mode/desk`, el ingreso sigue funcionando sin celular registrado.
 | `application/port/in` | Un caso de uso = una interfaz (`LoginUseCase`), con sus records de entrada y salida | Sin anotaciones de OpenAPI ni de JAX-RS |
 | `application/port/out` | Lo que el caso de uso necesita del mundo (`EmployeeRepository`, `SecretProtector`) | Interfaces, en el idioma del negocio |
 | `application/service` | La implementación de cada caso de uso | Solo habla con puertos. Concesión pragmática: `@ApplicationScoped` y `@Transactional` (estándares Jakarta) |
-| `application/*Rules` | Parámetros de negocio ya validados (`AttendanceRules`, `TabletRules`) | Records inmutables |
+| `application/*Rules` | Parámetros técnicos ya validados (`AttendanceRules`, `SessionRules`, `TabletRules`) | Records inmutables |
 | `infrastructure/in/rest` | Recursos REST, filtros, cookies | Traducen HTTP ↔ caso de uso. Nada de reglas de negocio aquí |
 | `infrastructure/out/persistence` | Entidades JPA (`*Entity`) y repositorios Panache (`*RepositoryJpa`) | `EmployeeEntity` ≠ `Employee`: el adaptador traduce |
 | `infrastructure/out/security` | Adaptadores de seguridad (`SecretProtectorAdapter`) | Delegan en las utilidades de `shared` |
@@ -97,9 +97,17 @@ con dos ya basta si el código es idéntico).
   porque los despliegues dependen de ellas.
 - Cada zona recibe sus reglas como un record (`AttendanceRules`, `TabletRules`) producido en su
   `infrastructure/config`. Los servicios nunca leen la configuración directamente.
-- Pendiente: hoy `AttendanceConfig` (en `core`) todavía declara las propiedades de la tablet
-  (`validar-red`, `ventana-latido`, `renovacion-fuera-de-red`). Moverlas a un `@ConfigMapping` propio
-  del modo tablet queda para un PR aparte, con pruebas.
+- **Propiedades = lo técnico de la plataforma** (QR, latido, sesiones, login, zona horaria, Flyway).
+  **Base de datos = las reglas de negocio de cada empresa**, que cambia su ADMIN en el panel:
+  - `CompanyRules` (intervalo mínimo, jornada máxima, fuera de zona, validar la red): se piden con
+    `CompanyRulesProvider.de(companyId)`. Sin fila, rigen las de las propiedades (`CompanyRulesDefaults`).
+  - `WorkSchedule` (horario por versiones con `vigenteDesde`): el pasado se calcula con la versión que
+    regía ese día; nunca hacia atrás.
+- **Todo cambio de configuración de una empresa se audita** con el puerto `AuditLog`, en la misma
+  transacción (`AuditEntry`: quién, qué, antes → después). La tabla `audit_log` es de solo agregar: un
+  trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`, y su entidad es `@Immutable`.
+- Pendiente: `AttendanceConfig` (en `core`) todavía declara `ventana-latido` y `renovacion-fuera-de-red`
+  de la tablet. Moverlas a un `@ConfigMapping` propio del modo tablet queda para un PR aparte.
 
 ## 7. Cómo agregar un modo nuevo
 

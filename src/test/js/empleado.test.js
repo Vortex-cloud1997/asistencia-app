@@ -352,3 +352,27 @@ test('teléfono al día: no busca nada', async () => {
   assert.equal(vista.ultima('mostrarVersion').args[0], 'v·3e43170 · app ac16e2');
   assert.equal(busquedas, 0);
 });
+
+// ---------- Cada empleado marca de una forma (la empresa puede mezclar) ----------
+test('el perfil decide la pantalla: desde su PC aunque la empresa use tablet, y al revés', async () => {
+  await presentador(modelo({ perfil: async () => ({ ...PERFIL, modo: 'DESK' }) }), ESCRITORIO).iniciar();
+  assert.equal(vistas().at(-1), 'marcar');
+
+  const conPc = { ...PERFIL, empresa: { ...EMPRESA, punchMode: 'DESK' }, modo: 'TABLET' };
+  await presentador(modelo({ perfil: async () => conPc })).iniciar();
+  await new Promise(setImmediate);
+  assert.equal(vistas().at(-1), 'qr');
+});
+
+test('si lo pasan a marcar desde su PC con el QR en pantalla, vuelve a pedir el perfil', async () => {
+  let perfiles = 0;
+  const m = modelo({
+    perfil: async () => { perfiles++; return perfiles === 1 ? PERFIL : { ...PERFIL, modo: 'DESK' }; },
+    token: async () => { throw errorApi(403, 'MARCA_DESDE_SU_PC', 'Marcas desde tu PC.'); },
+  });
+  await presentador(m, ESCRITORIO).iniciar();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(perfiles, 2);
+  assert.equal(vistas().at(-1), 'marcar');
+});

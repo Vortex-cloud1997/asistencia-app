@@ -6,6 +6,7 @@ import com.asistencia.core.application.port.in.ManageEmployeesUseCase.EmployeeSu
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.TemporaryPin;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
 import com.asistencia.core.domain.model.Permission;
+import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.shared.infrastructure.rest.ApiError;
 import io.quarkus.logging.Log;
 import jakarta.ws.rs.GET;
@@ -46,7 +47,9 @@ public class EmployeesResource {
                                      @Schema(example = "Ana Torres") String name,
                                      @Schema(example = "Cajera", nullable = true) String position,
                                      @Schema(description = "Su sede; sin ella, la principal", nullable = true,
-                                             example = "2") Long siteId) {
+                                             example = "2") Long siteId,
+                                     @Schema(description = "Cómo marca: TABLET o DESK; sin él, la forma por defecto de "
+                                             + "la empresa", nullable = true) PunchMode punchMode) {
     }
 
     @GET
@@ -67,6 +70,7 @@ public class EmployeesResource {
     public Response create(NewEmployeeRequest request) {
         CurrentAdministrator admin = administradora.actual();
         CreatedEmployee creado = empleados.crear(admin.companyId(), request == null ? null : request.siteId(),
+                request == null ? null : request.punchMode(),
                 request == null ? null : request.code(),
                 request == null ? null : request.name(), request == null ? null : request.position());
         Log.infof("Panel: administradora %d dio de alta al empleado %d", admin.id(), creado.id());
@@ -100,6 +104,25 @@ public class EmployeesResource {
     }
 
     public record SiteChangeRequest(@Schema(example = "2") Long siteId) {
+    }
+
+    public record PunchModeRequest(@Schema(example = "DESK") PunchMode punchMode) {
+    }
+
+    @POST
+    @Path("/{id}/punch-mode")
+    @RequiresPermission(Permission.EMPLOYEE_WRITE)
+    @Operation(summary = "Cambiar cómo marca",
+            description = "TABLET (muestra su QR a la tablet) o DESK (escanea el QR de su PC; su sede necesita ubicación). "
+                    + "Al pasar a TABLET se cierra su sesión de la PC.")
+    @APIResponse(responseCode = "204", description = "Forma de marcar cambiada")
+    @APIResponse(responseCode = "400", description = "Falta la forma de marcar")
+    @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
+    @APIResponse(responseCode = "409", description = "DESK con una sede sin ubicación")
+    public Response changePunchMode(@PathParam("id") Long id, PunchModeRequest request) {
+        empleados.cambiarModo(administradora.actual().companyId(), id, request == null ? null : request.punchMode());
+        Log.infof("Panel: administradora %d cambió cómo marca el empleado %d", administradora.actual().id(), id);
+        return Response.noContent().build();
     }
 
     @POST

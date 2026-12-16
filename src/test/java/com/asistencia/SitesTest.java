@@ -91,11 +91,15 @@ class SitesTest {
         int vieja = crearSede(admin, "Vieja", null, null, null);
         panel(admin).post("/api/admin/sites/" + vieja + "/deactivate").then().statusCode(204);
 
-        panel(admin).body(Map.of("code", "E1", "name", "En el este", "siteId", este)).post("/api/admin/employees")
-                .then().statusCode(201);
-        panel(admin).get("/api/admin/employees").then().body("find { it.code == 'E1' }.siteId", is(este));
-        panel(admin).body(Map.of("code", "E2", "name", "En la vieja", "siteId", vieja)).post("/api/admin/employees")
-                .then().statusCode(409).body("motivo", is("SEDE_INACTIVA"));
+        panel(admin).body(Map.of("code", "E1", "name", "En el este", "siteId", este, "punchMode", "TABLET"))
+                .post("/api/admin/employees").then().statusCode(201);
+        panel(admin).get("/api/admin/employees").then().body("find { it.code == 'E1' }.siteId", is(este))
+                .body("find { it.code == 'E1' }.punchMode", is("TABLET"));
+        panel(admin).body(Map.of("code", "E2", "name", "En la vieja", "siteId", vieja, "punchMode", "TABLET"))
+                .post("/api/admin/employees").then().statusCode(409).body("motivo", is("SEDE_INACTIVA"));
+        // Desde su PC (la forma por defecto de esta empresa) necesita una sede con ubicación
+        panel(admin).body(Map.of("code", "E4", "name", "PC en el este", "siteId", este)).post("/api/admin/employees")
+                .then().statusCode(409).body("motivo", is("SEDE_SIN_UBICACION"));
         // Sin sede: la principal
         panel(admin).body(Map.of("code", "E3", "name", "Sin elegir")).post("/api/admin/employees").then().statusCode(201);
         int principal = panel(admin).get("/api/admin/sites").then().extract().path("find { it.main }.id");
@@ -116,7 +120,9 @@ class SitesTest {
         String admin = empresaEnEscritorio("sd-reglas");
         int este = crearSede(admin, "Oficina este", null, null, null);   // sin ubicación: solo tablets
         int principal = panel(admin).get("/api/admin/sites").then().extract().path("find { it.main }.id");
-        empleado("sd-reglas", admin, "A1");
+        // Con tablet: puede estar en una sede sin ubicación
+        panel(admin).body(Map.of("code", "A1", "name", "Empleado A1", "punchMode", "TABLET")).post("/api/admin/employees")
+                .then().statusCode(201);
 
         panel(admin).body(Map.of("name", "oficina ESTE")).post("/api/admin/sites")
                 .then().statusCode(409).body("motivo", is("SEDE_YA_EXISTE"));

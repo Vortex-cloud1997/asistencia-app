@@ -4,7 +4,6 @@ import com.asistencia.core.application.port.out.MobileDeviceGuard;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.model.Company;
 import com.asistencia.core.domain.model.Employee;
-import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.mode.desk.application.port.out.MobileDeviceRepository;
 import com.asistencia.mode.desk.domain.error.DeskError;
 import com.asistencia.mode.desk.domain.model.MobileDevice;
@@ -20,7 +19,7 @@ import java.util.Optional;
  *   <li>Sin celular registrado: este queda registrado (se le entrega un secreto para su cookie).</li>
  *   <li>Con celular registrado: el secreto de la cookie debe ser el suyo.</li>
  * </ul>
- * En el modo tablet no exige nada: el celular solo muestra el QR y la tablet valida.
+ * A quien marca con la tablet no le exige nada: su celular solo muestra el QR y la tablet valida.
  */
 @ApplicationScoped
 public class RegisteredPhoneGuard implements MobileDeviceGuard {
@@ -35,8 +34,8 @@ public class RegisteredPhoneGuard implements MobileDeviceGuard {
 
     @Override
     public Optional<String> alIngresar(Company empresa, Employee empleado, String secretoDelCelular, Instant ahora) {
-        if (empresa.punchMode() != PunchMode.DESK) {
-            return Optional.empty();
+        if (!empleado.marcaDesdeSuPc()) {
+            return Optional.empty();   // quien marca con la tablet no registra celular
         }
         Optional<MobileDevice> registrado = celulares.activeFor(empleado.id());
         if (registrado.isEmpty()) {

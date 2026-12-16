@@ -224,7 +224,8 @@ export class EmpleadoPresenter {
       this.mostrar('pin');
       return;
     }
-    if (perfil.empresa.punchMode === 'DESK') {
+    // Cada empleado marca de una forma; un servidor anterior solo decía la de la empresa
+    if ((perfil.modo ?? perfil.empresa.punchMode) === 'DESK') {
       this.vista.prepararMarcar();
       this.mostrar('marcar');
       return;
@@ -282,8 +283,9 @@ export class EmpleadoPresenter {
       this.programar(respuesta.renovarEnSegundos);
     } catch (error) {
       if (mio !== this.ciclo) return;
-      if (error.motivo === 'PIN_TEMPORAL') {
-        this.iniciarSesion();   // le restablecieron el PIN con la sesión abierta: debe definir uno nuevo
+      if (error.motivo === 'PIN_TEMPORAL' || error.motivo === 'MARCA_DESDE_SU_PC') {
+        // le restablecieron el PIN, o lo pasaron a marcar desde su PC: se vuelve a pedir el perfil
+        this.iniciarSesion();
       } else if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
         await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
       } else {

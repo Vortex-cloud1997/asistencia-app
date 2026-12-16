@@ -66,6 +66,7 @@ export class PanelView {
         nombre: porId('nuevo-nombre').value,
         cargo: porId('nuevo-cargo').value,
         sede: porId('campo-sede-empleado').hidden ? null : Number(porId('nueva-sede').value),
+        modo: porId('nuevo-modo').value,
       });
     });
   }
@@ -299,13 +300,19 @@ export class PanelView {
     porId('aviso-pin').hidden = true;
   }
 
+  /** El alta propone la forma de marcar por defecto de la empresa. */
+  prepararAltaModo(modo) {
+    porId('nuevo-modo').value = modo;
+  }
+
   /** Las sedes activas para el alta; con una sola, el campo no se muestra (va a la principal). */
   prepararAltaSedes(sedes) {
     porId('campo-sede-empleado').hidden = sedes.length < 2;
     porId('nueva-sede').replaceChildren(...sedes.map((s) => opcion(s.id, s.name)));
   }
 
-  #filaEmpleado(empleado, { restablecerPin, bajaYReactivar, escritorio, liberarCelular, sedes = [], cambiarSede }) {
+  #filaEmpleado(empleado, { restablecerPin, bajaYReactivar, escritorio, liberarCelular, sedes = [], cambiarSede,
+    cambiarModo }) {
     const { code, name, position, active, pinPending, celularDesde } = empleado;
     const tr = document.createElement('tr');
     const estado = celda();
@@ -313,7 +320,8 @@ export class PanelView {
     if (active && pinPending) {
       estado.firstChild.append(' ', crear('span', 'chip chip--ambar', 'PIN por definir'));
     }
-    if (escritorio && active) {
+    const desdeSuPc = (empleado.punchMode ?? (escritorio ? 'DESK' : 'TABLET')) === 'DESK';
+    if (desdeSuPc && active) {
       estado.firstChild.append(' ', celularDesde
         ? crear('span', 'chip chip--neutro', `Celular desde ${fechaCorta(celularDesde)}`)
         : crear('span', 'chip chip--ambar', 'Sin celular'));
@@ -321,14 +329,29 @@ export class PanelView {
     const acciones = celda();
     const botones = [];
     if (active && restablecerPin) botones.push(this.#accion('Restablecer PIN', 'restablecer-pin', empleado));
-    if (active && liberarCelular && celularDesde) botones.push(this.#accion('Liberar celular', 'liberar-celular', empleado));
+    if (active && liberarCelular && desdeSuPc && celularDesde) botones.push(this.#accion('Liberar celular', 'liberar-celular', empleado));
     if (active && bajaYReactivar) botones.push(this.#accion('Dar de baja', 'dar-de-baja', empleado));
     if (!active && bajaYReactivar) botones.push(this.#accion('Reactivar', 'reactivar', empleado));
     botones.forEach((boton, i) => acciones.firstChild.append(...(i ? [' ', boton] : [boton])));
     if (!botones.length) acciones.firstChild.append('—');
     tr.append(texto(code), texto(name), texto(position ?? '—'), this.#celdaSede(empleado, sedes, cambiarSede && active),
-      estado, acciones);
+      this.#celdaModo(empleado, desdeSuPc, cambiarModo && active), estado, acciones);
     return tr;
+  }
+
+  /** Cómo marca; quien puede cambiarlo ve un selector. */
+  #celdaModo(empleado, desdeSuPc, editable) {
+    if (!editable) {
+      return texto(desdeSuPc ? 'Desde su PC' : 'Con la tablet');
+    }
+    const td = celda();
+    const selector = crear('select', 'selector-sede');
+    selector.setAttribute('aria-label', `Cómo marca ${empleado.name}`);
+    selector.append(opcion('TABLET', 'Con la tablet'), opcion('DESK', 'Desde su PC'));
+    selector.value = desdeSuPc ? 'DESK' : 'TABLET';
+    selector.addEventListener('change', () => this.manejadorAccion('cambiar-modo', { ...empleado, punchMode: selector.value }));
+    td.firstChild.append(selector);
+    return td;
   }
 
   /** Su sede; quien puede cambiarla ve un selector con las sedes activas. */

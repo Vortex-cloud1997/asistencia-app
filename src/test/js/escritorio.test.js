@@ -52,11 +52,10 @@ test('sin sesión: ingreso de la empresa del enlace', async () => {
   assert.equal(vista.ultima('aplicarIdentidad').args[0], EMPRESA);
 });
 
-test('empresa en modo tablet: no muestra el ingreso, explica que se marca con la tablet', async () => {
+test('empresa con tablet por defecto: igual muestra el ingreso (puede tener empleados que marcan desde su PC)', async () => {
   const m = modelo({ perfil: sinSesion, empresa: async () => ({ ...EMPRESA, punchMode: 'TABLET' }) });
   await presentador(m).iniciar();
-  assert.equal(vistas().at(-1), 'sin-empresa');
-  assert.match(vista.ultima('mostrarTextoSinEmpresa').args[0], /tablet de la entrada/);
+  assert.equal(vistas().at(-1), 'login');
 });
 
 test('la empresa vuelve a tablet con la PC abierta: deja de pedir códigos', async () => {

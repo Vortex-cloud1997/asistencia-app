@@ -141,13 +141,12 @@ export class PanelPresenter {
   // ---------- Empleados ----------
   async cargarEmpleados() {
     try {
-      const escritorio = this.modo === 'DESK';
-      const [empleados, celulares, activas] = await Promise.all([
-        this.modelo.empleados(),
-        escritorio ? this.modelo.celulares() : [],
-        this.sedesActivas(),
-      ]);
+      const [empleados, activas] = await Promise.all([this.modelo.empleados(), this.sedesActivas()]);
+      // Los celulares registrados solo importan si alguien marca desde su PC
+      const escritorio = this.modo === 'DESK' || empleados.some((e) => e.punchMode === 'DESK');
+      const celulares = escritorio ? await this.modelo.celulares() : [];
       this.vista.prepararAltaSedes(activas);
+      this.vista.prepararAltaModo(this.modo);
       this.vista.pintarEmpleados(conSede(conCelular(empleados, celulares), this.sedes), {
         restablecerPin: this.puede('PIN_RESET'),
         bajaYReactivar: this.puede('EMPLOYEE_WRITE'),
@@ -155,6 +154,7 @@ export class PanelPresenter {
         liberarCelular: escritorio && this.puede('DEVICE_RELEASE'),
         sedes: activas,
         cambiarSede: this.puede('EMPLOYEE_WRITE') && activas.length > 1,
+        cambiarModo: this.puede('EMPLOYEE_WRITE'),
       });
       this.vista.mostrarErrorEmpleados(null);
     } catch (error) {
@@ -173,13 +173,14 @@ export class PanelPresenter {
     }
   }
 
-  accionEmpleado(accion, { id, name, siteId }) {
+  accionEmpleado(accion, { id, name, siteId, punchMode }) {
     switch (accion) {
       case 'restablecer-pin': return this.restablecerPin(id, name);
       case 'dar-de-baja': return this.darDeBaja(id, name);
       case 'reactivar': return this.accionSimple(() => this.modelo.reactivar(id));
       case 'liberar-celular': return this.liberarCelular(id, name);
       case 'cambiar-sede': return this.accionSimple(() => this.modelo.cambiarSede(id, siteId));
+      case 'cambiar-modo': return this.cambiarModo(id, name, punchMode);
       default: return undefined;
     }
   }
@@ -204,6 +205,17 @@ export class PanelPresenter {
     if (!this.vista.confirmar(`¿Liberar el celular de ${nombre}? Su sesión en ese celular se cerrará `
       + 'y el próximo celular con el que ingrese quedará registrado.')) return;
     await this.accionSimple(() => this.modelo.liberarCelular(id));
+  }
+
+  async cambiarModo(id, nombre, modo) {
+    const aviso = modo === 'DESK'
+      ? `¿${nombre} marcará desde su PC? Su celular quedará registrado la próxima vez que ingrese.`
+      : `¿${nombre} marcará con la tablet? Su sesión en la PC se cerrará.`;
+    if (!this.vista.confirmar(aviso)) {
+      this.cargarEmpleados();   // devuelve el selector a su valor
+      return;
+    }
+    await this.accionSimple(() => this.modelo.cambiarModo(id, modo));
   }
 
   async accionSimple(llamada) {
@@ -316,15 +328,15 @@ export class PanelPresenter {
           { latitud: principal.latitude, longitud: principal.longitude, radio: principal.radiusM });
         this.modo = 'DESK';
         this.vista.mostrarConfiguracion(this.ajustes);
-        this.vista.mostrarExitoConfiguracion('Listo: tus empleados marcarán desde su escritorio.');
+        this.vista.mostrarExitoConfiguracion('Listo: los empleados nuevos marcarán desde su PC. A los demás puedes cambiarlos en Empleados.');
       } else if (this.ajustes?.punchMode === 'DESK') {
-        if (!this.vista.confirmar('¿Volver a la tablet en la entrada? Las sedes conservan su ubicación.')) return;
+        if (!this.vista.confirmar('¿Los empleados nuevos marcarán con la tablet? Los actuales siguen como están.')) return;
         await this.modelo.volverATablet();
         this.modo = 'TABLET';
         await this.cargarConfiguracion();
-        this.vista.mostrarExitoConfiguracion('Listo: tus empleados marcarán con la tablet de la entrada.');
+        this.vista.mostrarExitoConfiguracion('Listo: los empleados nuevos marcarán con la tablet.');
       } else {
-        this.vista.mostrarExitoConfiguracion('No hay cambios: ya marcan con la tablet de la entrada.');
+        this.vista.mostrarExitoConfiguracion('No hay cambios: los empleados nuevos ya marcan con la tablet.');
       }
       this.vista.mostrarErrorConfiguracion(null);
     } catch (error) {

@@ -44,6 +44,7 @@ public class EmployeeRepositoryJpa implements EmployeeRepository, PanacheReposit
             EmployeeEntity entidad = new EmployeeEntity();
             entidad.companyId = empleado.companyId();
             entidad.siteId = empleado.siteId();
+            entidad.punchMode = empleado.modo();
             entidad.codigo = empleado.codigo();
             entidad.nombre = empleado.nombre();
             entidad.cargo = empleado.cargo();
@@ -55,6 +56,7 @@ public class EmployeeRepositoryJpa implements EmployeeRepository, PanacheReposit
         }
         EmployeeEntity entidad = findById(empleado.id());
         entidad.siteId = empleado.siteId();
+        entidad.punchMode = empleado.modo();
         entidad.pinHash = empleado.pinHash();
         entidad.activo = empleado.activo();
         entidad.pinTemporal = empleado.pinTemporal();
@@ -62,6 +64,6 @@ public class EmployeeRepositoryJpa implements EmployeeRepository, PanacheReposit
     }
 
     static Employee aDominio(EmployeeEntity e) {
-        return new Employee(e.id, e.companyId, e.siteId, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo, e.pinTemporal);
+        return new Employee(e.id, e.companyId, e.siteId, e.punchMode, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo, e.pinTemporal);
     }
 }

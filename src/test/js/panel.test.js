@@ -148,7 +148,7 @@ test('lectura: sin alta de empleados, sin administradoras y sin botones en las f
   assert.deepEqual(vista.ultima('pintarEmpleados').args[1],
     { restablecerPin: false, bajaYReactivar: false, escritorio: false, liberarCelular: false,
       sedes: [{ id: 1, name: 'Oficina principal', latitude: null, longitude: null, radiusM: null, main: true, active: true }],
-      cambiarSede: false });
+      cambiarSede: false, cambiarModo: false });
 });
 
 test('crear administradora: muestra el enlace una vez y recarga la lista', async () => {
@@ -213,7 +213,7 @@ test('activar el modo escritorio usa la ubicación de la sede principal', async 
   await p.guardarModo({ modo: 'DESK' });
   assert.deepEqual(pedidos, [{ latitud: -2.17, longitud: -79.92, radio: 150 }]);
   assert.equal(vista.ultima('mostrarConfiguracion').args[0].punchMode, 'DESK');
-  assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /escritorio/);
+  assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /nuevos marcarán desde su PC/);
 });
 
 test('volver a la tablet pide confirmación', async () => {
@@ -436,4 +436,33 @@ test('otra sede: la marcación dice dónde fue y se cuenta', () => {
   assert.equal(ana.lugarEntrada.otraSede, true);
   assert.equal(indicadores(filas).otraSede, 1);
   assert.match(csv(filas), /"Tablet";"Oficina este";"Sí";"No"/);
+});
+
+// ---------- Cómo marca cada empleado ----------
+test('con una empresa de tablet, si alguien marca desde su PC se piden los celulares', async () => {
+  let pedidos = 0;
+  const m = modelo({
+    empleados: async () => [{ id: 1, name: 'Ana', active: true, punchMode: 'TABLET' }, { id: 2, name: 'Beto', active: true, punchMode: 'DESK' }],
+    celulares: async () => { pedidos++; return []; },
+  });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.iniciar();
+  await p.cargarEmpleados();
+  assert.equal(pedidos, 1);
+  assert.equal(vista.ultima('pintarEmpleados').args[1].cambiarModo, true);
+  assert.deepEqual(vista.ultima('prepararAltaModo').args, ['TABLET']);
+});
+
+test('cambiar cómo marca: confirma; si no, devuelve el selector a su valor', async () => {
+  const cambios = [];
+  let listados = 0;
+  const m = modelo({ cambiarModo: async (id, modo) => { cambios.push([id, modo]); }, empleados: async () => { listados++; return []; } });
+  await new PanelPresenter(vista, m, reloj).accionEmpleado('cambiar-modo', { id: 7, name: 'Ana', punchMode: 'DESK' });
+  assert.deepEqual(cambios, []);
+  assert.equal(listados, 1);
+
+  vista = vistaFalsa({ confirmar: true });
+  await new PanelPresenter(vista, m, reloj).accionEmpleado('cambiar-modo', { id: 7, name: 'Ana', punchMode: 'TABLET' });
+  assert.deepEqual(cambios, [[7, 'TABLET']]);
+  assert.match(vista.ultima('confirmar').args[0], /tablet\? Su sesión en la PC se cerrará/);
 });

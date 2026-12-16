@@ -14,7 +14,6 @@ import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
 import com.asistencia.core.domain.model.EmployeeSession;
-import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -68,8 +67,7 @@ public class LoginService implements LoginUseCase {
 
         // Mismo error en todos los casos para no revelar qué empresas o códigos existen.
         Optional<Company> laEmpresa = companies.byCode(empresa)
-                .filter(Company::active)
-                .filter(company -> canal != Channel.DESK || company.punchMode() == PunchMode.DESK);
+                .filter(Company::active);
         Optional<Employee> valido = laEmpresa
                 .flatMap(company -> empleados.porCodigo(company.id(), codigo))
                 .filter(Employee::activo)
@@ -79,6 +77,10 @@ public class LoginService implements LoginUseCase {
             throw new DomainException(CoreError.CREDENCIALES_INVALIDAS);
         }
         Employee empleado = valido.get();
+        // Con el código y el PIN correctos ya se puede decir por qué: la PC es solo para quien marca desde ella
+        if (canal == Channel.DESK && !empleado.marcaDesdeSuPc()) {
+            throw new DomainException(CoreError.MARCA_CON_TABLET);
+        }
 
         // Mismo bloqueo que al marcar: logins simultáneos del empleado se procesan uno por uno.
         empleados.porIdParaMarcar(empleado.id());

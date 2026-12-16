@@ -40,6 +40,8 @@ public enum CoreError implements ErrorCode {
     PIN_NO_VALIDO(INVALID_INPUT,
             "El PIN debe tener 4 dígitos, distinto del temporal y no ser obvio (como 0000 o 1234)."),
     PIN_YA_DEFINIDO(CONFLICT, "Tu PIN ya está definido."),
+    MARCA_CON_TABLET(FORBIDDEN, "Marcas con la tablet de la entrada: usa MarcaQR en tu celular."),
+    MARCA_DESDE_SU_PC(FORBIDDEN, "Marcas desde tu PC: abre la página de tu escritorio y toca «Marcar» en el celular."),
 
     // Empresas y operador
     EMPRESA_NO_ENCONTRADA(NOT_FOUND, "Empresa no encontrada."),
@@ -53,6 +55,8 @@ public enum CoreError implements ErrorCode {
     SEDE_PRINCIPAL(CONFLICT, "La sede principal no se puede desactivar."),
     SEDE_CON_EMPLEADOS(CONFLICT, "La sede tiene empleados activos: cámbialos de sede antes de desactivarla."),
     SEDE_INACTIVA(CONFLICT, "La sede está desactivada."),
+    SEDE_SIN_UBICACION(CONFLICT,
+            "Su sede no tiene ubicación en el mapa: quien marca desde su PC la necesita."),
     SEDE_PRINCIPAL_SIN_UBICACION(CONFLICT,
             "En el modo escritorio la sede principal necesita su ubicación en el mapa."),
 

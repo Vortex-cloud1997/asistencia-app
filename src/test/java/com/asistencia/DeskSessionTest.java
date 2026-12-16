@@ -116,19 +116,29 @@ class DeskSessionTest {
     }
 
     @Test
-    void unaEmpresaEnModoTabletNoEntraPorLaPc() {
-        // demo está en modo tablet: mismo error que unas credenciales malas (no revela el modo)
-        loginPc("demo", "0142", "1234").then().statusCode(401).body("motivo", is("CREDENCIALES_INVALIDAS"));
+    void quienMarcaConTabletNoEntraPorLaPc() {
+        // Con un PIN errado, el error de siempre (no revela nada); con el correcto ya se puede decir por qué
+        loginPc("demo", "0142", "9999").then().statusCode(401).body("motivo", is("CREDENCIALES_INVALIDAS"));
+        loginPc("demo", "0142", "1234").then().statusCode(403).body("motivo", is("MARCA_CON_TABLET"));
     }
 
     @Test
-    void siLaEmpresaVuelveATabletLaPcDejaDeEntregarQr() {
+    void laFormaPorDefectoDeLaEmpresaNoCambiaALosEmpleadosPeroPasarloATabletCierraSuPc() {
         String codigo = empresaConEmpleado("pc-vuelve");
         String pc = loginPc("pc-vuelve", codigo, PIN).getCookie("sesion_pc");
-        operador().delete("/api/operator/companies/pc-vuelve/desk-settings").then().statusCode(204);
 
-        given().cookie("sesion_pc", pc).post("/api/escritorio/qr")
-                .then().statusCode(403).body("motivo", is("EMPRESA_EN_MODO_TABLET"));
+        // La empresa vuelve a la tablet como forma por defecto: el empleado sigue marcando desde su PC
+        operador().delete("/api/operator/companies/pc-vuelve/desk-settings").then().statusCode(204);
+        given().cookie("sesion_pc", pc).post("/api/escritorio/qr").then().statusCode(200);
+
+        // A él lo pasan a la tablet: su sesión de la PC se cierra
+        String admin = sesionNueva("pc-vuelve", "rrhh@pc-vuelve.test");
+        int id = given().cookie("admin_session", admin).get("/api/admin/employees").then().extract()
+                .path("find { it.code == '" + codigo + "' }.id");
+        given().cookie("admin_session", admin).contentType(ContentType.JSON).body(Map.of("punchMode", "TABLET"))
+                .post("/api/admin/employees/" + id + "/punch-mode").then().statusCode(204);
+        given().cookie("sesion_pc", pc).post("/api/escritorio/qr").then().statusCode(401);
+        loginPc("pc-vuelve", codigo, PIN).then().statusCode(403).body("motivo", is("MARCA_CON_TABLET"));
     }
 
     @Test

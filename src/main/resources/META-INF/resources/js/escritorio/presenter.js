@@ -4,7 +4,7 @@ const MARGEN_OCULTAR_S = 4;           // la vigencia supera a la renovación en 
 const ESPERAS_REINTENTO_S = [5, 10, 20, 30];
 const SIN_CONEXION = 'No pudimos conectar con el servidor. Intenta nuevamente.';
 const ENLACE_NO_VALIDO = 'El enlace de tu empresa no es válido. Pide uno nuevo.';
-const EMPRESA_EN_TABLET = 'Tu empresa marca con la tablet de la entrada: usa MarcaQR en tu celular.';
+const EMPRESA_EN_TABLET = 'Marcas con la tablet de la entrada: usa MarcaQR en tu celular.';
 
 const RELOJ = { despues: (f, ms) => setTimeout(f, ms), cancelar: (id) => clearTimeout(id) };
 
@@ -133,10 +133,7 @@ export class EscritorioPresenter {
     try {
       const empresa = await this.modelo.empresa(codigo);
       if (mio !== this.ciclo) return;
-      if (empresa.punchMode !== 'DESK') {
-        this.mostrarSinEmpresa(EMPRESA_EN_TABLET);
-        return;
-      }
+      // Una empresa puede mezclar tablet y PC: quien marca con la tablet se entera al ingresar (MARCA_CON_TABLET)
       this.vista.aplicarIdentidad(empresa);
       this.modelo.empresaGuardada = empresa.code;
       this.reintentos = 0;

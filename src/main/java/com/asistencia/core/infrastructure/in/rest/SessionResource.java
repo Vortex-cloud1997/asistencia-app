@@ -8,6 +8,7 @@ import com.asistencia.core.application.port.in.LoginUseCase.StartedSession;
 import com.asistencia.core.application.port.in.LoginUseCase;
 import com.asistencia.core.application.port.in.LogoutUseCase;
 import com.asistencia.core.domain.model.EmployeeSession.Channel;
+import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.shared.infrastructure.rest.ApiError;
 import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.vertx.core.http.HttpServerRequest;
@@ -72,11 +73,14 @@ public class SessionResource {
             @Schema(example = "0142") String codigo,
             CompanyBranding empresa,
             @Schema(description = "true si ingresó con un PIN temporal: debe definir el suyo antes de ver su QR")
-            boolean cambiarPin) {
+            boolean cambiarPin,
+            @Schema(description = "Cómo marca este empleado: TABLET (el celular muestra su QR) o DESK (botón «Marcar»)")
+            PunchMode modo) {
 
         public static Profile de(SessionProfile perfil) {
             return new Profile(perfil.empleado().nombre(), perfil.empleado().iniciales(), perfil.empleado().cargo(),
-                    perfil.empleado().codigo(), perfil.empresa(), perfil.empleado().pinTemporal());
+                    perfil.empleado().codigo(), perfil.empresa(), perfil.empleado().pinTemporal(),
+                    perfil.empleado().modo());
         }
     }
 

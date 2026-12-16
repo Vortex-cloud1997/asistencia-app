@@ -9,26 +9,27 @@ import java.util.regex.Pattern;
  * Empleado de una empresa. Inmutable: cada cambio devuelve una copia.
  *
  * @param siteId      su sede (marcar en otra no se rechaza: queda «otra sede»)
+ * @param modo        cómo marca: TABLET (muestra su QR a la tablet) o DESK (escanea el QR de su PC). Una sola forma
  * @param pinTemporal true mientras el PIN sea el que generó el panel; debe cambiarlo antes de marcar
  */
-public record Employee(Long id, Long companyId, Long siteId, String codigo, String nombre, String cargo,
-                       String pinHash, boolean activo, boolean pinTemporal) {
+public record Employee(Long id, Long companyId, Long siteId, PunchMode modo, String codigo, String nombre,
+                       String cargo, String pinHash, boolean activo, boolean pinTemporal) {
 
     private static final Pattern CODIGO = Pattern.compile("[A-Za-z0-9-]{1,10}");
     private static final Pattern PIN = Pattern.compile("\\d{4}");
 
     /** Alta desde el panel: activo y con PIN temporal. Mismas reglas que la tabla, con un mensaje claro. */
-    public static Employee nuevo(Long companyId, Long siteId, String codigo, String nombre, String cargo,
-                                 String pinHash) {
+    public static Employee nuevo(Long companyId, Long siteId, PunchMode modo, String codigo, String nombre,
+                                 String cargo, String pinHash) {
         String codigoLimpio = codigo == null ? "" : codigo.strip();
         String cargoLimpio = cargo == null || cargo.isBlank() ? null : cargo.strip();
-        boolean valido = CODIGO.matcher(codigoLimpio).matches()
+        boolean valido = modo != null && CODIGO.matcher(codigoLimpio).matches()
                 && nombre != null && !nombre.isBlank() && nombre.strip().length() <= 120
                 && (cargoLimpio == null || cargoLimpio.length() <= 80);
         if (!valido) {
             throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
-        return new Employee(null, companyId, siteId, codigoLimpio, nombre.strip(), cargoLimpio, pinHash, true, true);
+        return new Employee(null, companyId, siteId, modo, codigoLimpio, nombre.strip(), cargoLimpio, pinHash, true, true);
     }
 
     /** 4 dígitos y nada obvio: todos iguales (0000) ni seguidos (1234, 4321). */
@@ -66,24 +67,36 @@ public record Employee(Long id, Long companyId, Long siteId, String codigo, Stri
     }
 
     public Employee conPinTemporal(String hash) {
-        return new Employee(id, companyId, siteId, codigo, nombre, cargo, hash, activo, true);
+        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, hash, activo, true);
     }
 
     public Employee conPinDefinitivo(String hash) {
-        return new Employee(id, companyId, siteId, codigo, nombre, cargo, hash, activo, false);
+        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, hash, activo, false);
     }
 
     /** Cambia de sede. */
     public Employee enSede(Long nuevaSede) {
-        return new Employee(id, companyId, nuevaSede, codigo, nombre, cargo, pinHash, activo, pinTemporal);
+        return new Employee(id, companyId, nuevaSede, modo, codigo, nombre, cargo, pinHash, activo, pinTemporal);
+    }
+
+    /** Cambia la forma de marcar. */
+    public Employee conModo(PunchMode nuevo) {
+        if (nuevo == null) {
+            throw new DomainException(CoreError.DATOS_NO_VALIDOS);
+        }
+        return new Employee(id, companyId, siteId, nuevo, codigo, nombre, cargo, pinHash, activo, pinTemporal);
+    }
+
+    public boolean marcaDesdeSuPc() {
+        return modo == PunchMode.DESK;
     }
 
     public Employee desactivado() {
-        return new Employee(id, companyId, siteId, codigo, nombre, cargo, pinHash, false, pinTemporal);
+        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, pinHash, false, pinTemporal);
     }
 
     public Employee reactivado() {
-        return new Employee(id, companyId, siteId, codigo, nombre, cargo, pinHash, true, pinTemporal);
+        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, pinHash, true, pinTemporal);
     }
 
     /** "María Fernanda López" → "MF". */

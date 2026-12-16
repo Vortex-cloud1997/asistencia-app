@@ -1,5 +1,7 @@
 package com.asistencia.core.application.port.in;
 
+import com.asistencia.core.domain.model.PunchMode;
+
 import java.util.List;
 
 /**
@@ -14,8 +16,9 @@ public interface ManageEmployeesUseCase {
      * El PIN temporal solo viaja en esta respuesta; en la base queda su bcrypt.
      *
      * @param siteId su sede (activa, de la misma empresa); null = la principal
+     * @param modo   cómo marca (TABLET o DESK); null = la forma por defecto de la empresa
      */
-    CreatedEmployee crear(Long companyId, Long siteId, String codigo, String nombre, String cargo);
+    CreatedEmployee crear(Long companyId, Long siteId, PunchMode modo, String codigo, String nombre, String cargo);
 
     TemporaryPin restablecerPin(Long companyId, Long employeeId);
 
@@ -26,9 +29,14 @@ public interface ManageEmployeesUseCase {
     /** Lo pasa a otra sede (activa y de la misma empresa). */
     void cambiarSede(Long companyId, Long employeeId, Long siteId);
 
-    /** @param siteId su sede */
+    /**
+     * Cambia cómo marca. DESK exige que su sede tenga ubicación. Al pasar a TABLET se cierra su sesión de la PC.
+     */
+    void cambiarModo(Long companyId, Long employeeId, PunchMode modo);
+
+    /** @param siteId su sede · @param punchMode cómo marca: TABLET o DESK */
     record EmployeeSummary(Long id, String code, String name, String position, boolean active, boolean pinPending,
-                           Long siteId) {
+                           Long siteId, PunchMode punchMode) {
     }
 
     record CreatedEmployee(Long id, String code, String name, String temporaryPin) {

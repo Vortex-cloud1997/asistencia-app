@@ -108,6 +108,13 @@
           <label for="nuevo-cargo">Cargo (opcional)</label>
           <input id="nuevo-cargo" maxlength="80" autocomplete="off">
         </div>
+        <div class="campo">
+          <label for="nuevo-modo">Cómo marca</label>
+          <select id="nuevo-modo">
+            <option value="TABLET">Con la tablet</option>
+            <option value="DESK">Desde su PC</option>
+          </select>
+        </div>
         <div id="campo-sede-empleado" class="campo" hidden>
           <label for="nueva-sede">Sede</label>
           <select id="nueva-sede"></select>
@@ -133,7 +140,7 @@
       <div class="tabla-caja">
         <table>
           <thead>
-            <tr><th scope="col">Código</th><th scope="col">Empleado</th><th scope="col">Cargo</th><th scope="col">Sede</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+            <tr><th scope="col">Código</th><th scope="col">Empleado</th><th scope="col">Cargo</th><th scope="col">Sede</th><th scope="col">Cómo marca</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
           </thead>
           <tbody id="filas-empleados"></tbody>
         </table>
@@ -188,7 +195,8 @@
     <section id="seccion-configuracion" class="seccion" role="tabpanel" aria-label="Configuración" hidden>
       <form id="form-modo" class="configuracion" novalidate>
         <fieldset class="opciones-modo">
-          <legend class="panel__titulo">¿Cómo marcan tus empleados?</legend>
+          <legend class="panel__titulo">¿Cómo marcan tus empleados? (por defecto)</legend>
+          <p class="silencioso">Es la forma con la que se dan de alta los empleados nuevos. Cada empleado puede tener la suya: se cambia en Empleados.</p>
           <label class="opcion-modo">
             <input type="radio" name="modo" value="TABLET">
             <span><strong>Tablet en la entrada</strong><br>

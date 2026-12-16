@@ -17,7 +17,6 @@ import com.asistencia.core.domain.model.EmployeeSession;
 import com.asistencia.core.domain.model.LastPunch;
 import com.asistencia.core.domain.model.Punch;
 import com.asistencia.core.domain.model.PunchLocation;
-import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.core.domain.model.PunchType;
 import com.asistencia.core.domain.model.QrToken;
 import com.asistencia.core.domain.service.SiteLocator.Placement;
@@ -88,9 +87,11 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
         empleado.exigirPinDefinitivo();
 
         // 2. La empresa marca en el modo escritorio
+        if (!empleado.marcaDesdeSuPc()) {
+            throw new DomainException(DeskError.EMPRESA_EN_MODO_TABLET);   // marca con la tablet
+        }
         Company empresa = companies.byId(empleado.companyId())
-                .filter(company -> company.punchMode() == PunchMode.DESK)
-                .orElseThrow(() -> new DomainException(DeskError.EMPRESA_EN_MODO_TABLET));
+                .orElseThrow(() -> new DomainException(CoreError.EMPRESA_NO_ENCONTRADA));
 
         // 3. Desde su celular registrado
         exigirCelularRegistrado(empleado.id(), solicitud.secretoDispositivo());

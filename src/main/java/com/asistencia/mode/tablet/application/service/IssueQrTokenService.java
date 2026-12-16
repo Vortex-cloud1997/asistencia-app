@@ -69,6 +69,9 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
                 .orElseThrow(() -> new DomainException(CoreError.EMPLEADO_INACTIVO));
         empleado.exigirActivo();
         empleado.exigirPinDefinitivo();
+        if (empleado.marcaDesdeSuPc()) {
+            throw new DomainException(CoreError.MARCA_DESDE_SU_PC);   // una sola forma de marcar por empleado
+        }
 
         // Pedir el QR es la actividad que mantiene viva la sesión.
         if (sesion.touch(ahora, reglasSesion.renovarCada())) {

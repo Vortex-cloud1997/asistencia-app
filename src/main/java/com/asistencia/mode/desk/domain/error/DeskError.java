@@ -6,8 +6,11 @@ import com.asistencia.shared.domain.error.ErrorCode;
 /** Rechazos propios del modo escritorio. */
 public enum DeskError implements ErrorCode {
 
-    /** La empresa volvió al modo tablet con la PC abierta: la PC ya no entrega QR. */
-    EMPRESA_EN_MODO_TABLET(ErrorCategory.FORBIDDEN, "Tu empresa marca con la tablet de la entrada."),
+    /**
+     * El empleado marca con la tablet (o lo cambiaron a tablet con la PC abierta): ni la PC entrega QR ni el
+     * celular marca por /api/marcar. El código se conserva por compatibilidad con las pantallas.
+     */
+    EMPRESA_EN_MODO_TABLET(ErrorCategory.FORBIDDEN, "Marcas con la tablet de la entrada."),
 
     /** El empleado ya tiene otro celular registrado (o este perdió su cookie). Soporte lo libera desde el panel. */
     DISPOSITIVO_NO_REGISTRADO(ErrorCategory.FORBIDDEN,

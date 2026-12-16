@@ -1,5 +1,6 @@
 package com.asistencia.core.infrastructure.out.persistence;
 
+import com.asistencia.core.domain.model.PunchMode;
 import jakarta.persistence.*;
 
 @Entity
@@ -15,6 +16,10 @@ public class EmployeeEntity {
 
     @Column(name = "site_id", nullable = false)   // su sede (V14)
     public Long siteId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "punch_mode", nullable = false, length = 10)   // cómo marca (V15)
+    public PunchMode punchMode;
 
     @Column(nullable = false, length = 10)   // único por empresa (V4)
     public String codigo;

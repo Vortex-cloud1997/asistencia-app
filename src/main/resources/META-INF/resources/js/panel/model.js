@@ -16,9 +16,11 @@ export class PanelModel {
 
   // Empleados
   empleados() { return this.llamar('api/admin/employees', { metodo: 'GET' }); }
-  crearEmpleado({ codigo, nombre, cargo, sede = null }) {
-    return this.llamar('api/admin/employees', { cuerpo: { code: codigo, name: nombre, position: cargo, siteId: sede } });
+  crearEmpleado({ codigo, nombre, cargo, sede = null, modo = null }) {
+    return this.llamar('api/admin/employees',
+      { cuerpo: { code: codigo, name: nombre, position: cargo, siteId: sede, punchMode: modo } });
   }
+  cambiarModo(id, modo) { return this.llamar(`api/admin/employees/${id}/punch-mode`, { cuerpo: { punchMode: modo } }); }
   cambiarSede(id, sede) { return this.llamar(`api/admin/employees/${id}/site`, { cuerpo: { siteId: sede } }); }
   restablecerPin(id) { return this.llamar(`api/admin/employees/${id}/reset-pin`); }
   darDeBaja(id) { return this.llamar(`api/admin/employees/${id}/deactivate`); }

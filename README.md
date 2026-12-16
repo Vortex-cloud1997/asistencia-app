@@ -51,7 +51,7 @@ El servidor vive en la nube y no "ve" la empresa: aprende cuál es su IP públic
 
 ## Pantallas y URLs
 
-Todas las páginas cuelgan de la misma base (en el lab, `https://<host>/asistencia/`). Cada empresa marca de **una** de dos formas, que elige su ADMIN en el panel (pestaña **Configuración**):
+Todas las páginas cuelgan de la misma base (en el lab, `https://<host>/asistencia/`). Hay dos formas de marcar. **Cada empleado tiene la suya** (pestaña **Empleados**), así una empresa puede mezclarlas: por ejemplo, el 10 % sin PC con la tablet y el resto desde su PC. La de la empresa (pestaña **Configuración**) es solo la forma por defecto para los empleados nuevos.
 
 | Modo | Cómo se marca | Valida |
 |---|---|---|
@@ -221,7 +221,8 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/employees` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `201` empleado y PIN temporal (única vez) · `400` · `401` · `403` · `409` |
 | `POST /api/admin/employees/{id}/reset-pin` | `PIN_RESET` | Cookie `admin_session` | `200` PIN temporal nuevo; cierra su sesión · `401` · `403` · `404` |
 | `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` · `401` · `403` · `404` |
-| `POST /api/admin/employees/{id}/site` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` cambia su sede (`siteId`) · `401` · `403` · `404` · `409` sede desactivada |
+| `POST /api/admin/employees/{id}/site` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` cambia su sede (`siteId`) · `401` · `403` · `404` · `409` sede desactivada, o sin ubicación para quien marca desde su PC |
+| `POST /api/admin/employees/{id}/punch-mode` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` cambia cómo marca (`punchMode`: `TABLET`/`DESK`); a `TABLET` cierra su sesión de la PC · `400` · `401` · `403` · `404` · `409` su sede sin ubicación |
 | `GET /api/admin/sites` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` sedes de la empresa (la principal primero), con su ubicación si tienen · `401` · `403` |
 | `POST /api/admin/sites` · `PUT /api/admin/sites/{id}` | `COMPANY_SETTINGS` | Cookie `admin_session` | `201`/`200` sede con `name` y, opcional, `latitude`, `longitude`, `radiusM` (las tres o ninguna) · `400` · `401` · `403` · `404` · `409` |
 | `POST /api/admin/sites/{id}/deactivate` · `/reactivate` | `COMPANY_SETTINGS` | Cookie `admin_session` | `204` · `401` · `403` · `404` · `409` principal o con empleados activos |
@@ -258,6 +259,9 @@ Todos los errores tienen la misma forma:
 |---|---|---|
 | `CREDENCIALES_INVALIDAS` | 401 | Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
 | `SEDE_NO_ENCONTRADA` · `SEDE_YA_EXISTE` · `SEDE_PRINCIPAL` · `SEDE_CON_EMPLEADOS` · `SEDE_INACTIVA` · `SEDE_PRINCIPAL_SIN_UBICACION` | 404 · 409 | Administración de sedes (ver la API) |
+| `MARCA_CON_TABLET` | 403 | Ingreso en la PC (con el código y el PIN correctos) de alguien que marca con la tablet |
+| `MARCA_DESDE_SU_PC` | 403 | Pedir el QR del celular siendo alguien que marca desde su PC |
+| `SEDE_SIN_UBICACION` | 409 | Poner a marcar desde su PC a alguien cuya sede no tiene ubicación |
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie desconocida o de otro canal (la de la PC no sirve en el celular, ni al revés) |
 | `EMPRESA_EN_MODO_TABLET` | 403 | La PC pidió un QR pero la empresa volvió al modo tablet |
 | `TOKEN_DE_OTRO_EMPLEADO` | 422 | Modo escritorio: el celular escaneó el QR de la PC de otra persona (el token no se gasta) |
@@ -600,7 +604,7 @@ src/main/java/com/asistencia
 - [x] Modo escritorio: marcación desde el celular con ubicación y foto
 - [x] Modo escritorio: reporte con origen, «fuera de zona», precisión y mapa (OpenStreetMap)
 - [x] Sedes: varias oficinas por empresa, administradas en el panel con su mapa; cada empleado y tablet con la suya; «otra sede» en el reporte
-- [ ] Forma de marcar por empleado (tablet o PC)
+- [x] Forma de marcar por empleado (tablet o PC); la de la empresa es la de los empleados nuevos
 - [ ] Teletrabajo por fechas
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras

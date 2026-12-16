@@ -192,10 +192,23 @@ class DeskPunchTest {
     }
 
     @Test
-    void elQrDelCelularNoSeEscaneaConElCelular() {
+    void unaSolaFormaDeMarcarYElQrDelCelularNoSeEscaneaConElCelular() {
         String admin = empresaEnEscritorio("mc-qr-cel");
         Empleado ana = empleado("mc-qr-cel", admin, "A1");
-        String delCelular = given().cookie("sesion", ana.celular()).post("/api/qr/token")
+        // Quien marca desde su PC no pide el QR del celular
+        given().cookie("sesion", ana.celular()).post("/api/qr/token")
+                .then().statusCode(403).body("motivo", is("MARCA_DESDE_SU_PC"));
+
+        // Un compañero que marca con la tablet sí; su QR no sirve para /api/marcar
+        String temporal = given().cookie("admin_session", admin).contentType(ContentType.JSON)
+                .body(Map.of("code", "T1", "name", "Con tablet", "punchMode", "TABLET")).post("/api/admin/employees")
+                .then().statusCode(201).extract().path("temporaryPin");
+        String sesion = given().contentType(ContentType.JSON)
+                .body(Map.of("empresa", "mc-qr-cel", "codigo", "T1", "pin", temporal)).post("/api/login")
+                .then().statusCode(200).extract().cookie("sesion");
+        given().cookie("sesion", sesion).contentType(ContentType.JSON).body(Map.of("pin", PIN)).post("/api/pin")
+                .then().statusCode(204);
+        String delCelular = given().cookie("sesion", sesion).post("/api/qr/token")
                 .then().statusCode(200).extract().path("token");
         marcar(ana, delCelular, LAT, LNG).then().statusCode(422).body("motivo", is("TOKEN_NO_EXISTE"));
     }

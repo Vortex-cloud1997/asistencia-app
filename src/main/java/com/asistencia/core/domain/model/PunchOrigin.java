@@ -5,5 +5,7 @@ public enum PunchOrigin {
     /** La tablet de la entrada escaneó el QR del celular. */
     TABLET,
     /** El celular registrado escaneó el QR de la PC del empleado (modo escritorio). */
-    DESK
+    DESK,
+    /** Desde la app, sin QR: quien marca con tablet, en un día de teletrabajo (foto y ubicación). */
+    REMOTE
 }

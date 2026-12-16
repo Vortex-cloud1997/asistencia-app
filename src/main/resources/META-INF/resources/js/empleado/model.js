@@ -50,5 +50,7 @@ export class EmpleadoModel {
   token() { return this.llamar('api/qr/token'); }
   /** Modo escritorio. datos: { token, latitud, longitud, precisionM, foto } */
   marcar(datos) { return this.llamar('api/marcar', { cuerpo: datos }); }
+  /** Teletrabajo de quien marca con tablet: sin QR. datos: { latitud, longitud, precisionM, foto } */
+  marcarDesdeCasa(datos) { return this.llamar('api/teletrabajo/marcar', { cuerpo: datos }); }
   version() { return this.llamar('api/version', { metodo: 'GET' }); }
 }

@@ -34,6 +34,7 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
         entidad.origen = m.origen();
         entidad.siteId = m.siteId();
         entidad.otraSede = m.otraSede();
+        entidad.teletrabajo = m.teletrabajo();
         PunchLocation ubicacion = m.ubicacion();
         if (ubicacion != null) {
             entidad.latitud = coordenada(ubicacion.latitud());
@@ -66,7 +67,7 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
                         "select m.id, m.empleadoId, e.nombre, m.tipo, m.fechaHora, "
                                 + "case when m.foto is null then false else true end, "
                                 + "m.origen, m.latitud, m.longitud, m.precisionM, m.distanciaM, m.fueraDeZona, "
-                                + "s.nombre, m.otraSede "
+                                + "s.nombre, m.otraSede, m.teletrabajo "
                                 + "from PunchEntity m join m.empleado e "
                                 + "left join OfficeSiteEntity s on s.id = m.siteId "
                                 + "where m.companyId = :companyId and m.fechaHora >= :desde and m.fechaHora < :hasta "
@@ -81,11 +82,12 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
 
     private static DailyRecord aRegistro(Object[] f) {
         PunchOrigin origen = (PunchOrigin) f[6];
-        Location ubicacion = origen == PunchOrigin.DESK
+        Location ubicacion = origen != PunchOrigin.TABLET
                 ? new Location(decimal(f[7]), decimal(f[8]), (Integer) f[9], (Integer) f[10], (Boolean) f[11])
                 : null;
         return new DailyRecord((Long) f[0], (Long) f[1], (String) f[2], Employee.inicialesDe((String) f[2]),
-                (PunchType) f[3], (Instant) f[4], (Boolean) f[5], origen, ubicacion, (String) f[12], (Boolean) f[13]);
+                (PunchType) f[3], (Instant) f[4], (Boolean) f[5], origen, ubicacion, (String) f[12], (Boolean) f[13],
+                (Boolean) f[14]);
     }
 
     private static Double decimal(Object valor) {

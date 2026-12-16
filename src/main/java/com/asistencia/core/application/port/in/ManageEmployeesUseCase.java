@@ -2,6 +2,7 @@ package com.asistencia.core.application.port.in;
 
 import com.asistencia.core.domain.model.PunchMode;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -34,9 +35,12 @@ public interface ManageEmployeesUseCase {
      */
     void cambiarModo(Long companyId, Long employeeId, PunchMode modo);
 
-    /** @param siteId su sede · @param punchMode cómo marca: TABLET o DESK */
+    /**
+     * @param siteId          su sede · @param punchMode cómo marca: TABLET o DESK
+     * @param remoteWorkUntil si hoy tiene teletrabajo, el último día del período; si no, null
+     */
     record EmployeeSummary(Long id, String code, String name, String position, boolean active, boolean pinPending,
-                           Long siteId, PunchMode punchMode) {
+                           Long siteId, PunchMode punchMode, LocalDate remoteWorkUntil) {
     }
 
     record CreatedEmployee(Long id, String code, String name, String temporaryPin) {

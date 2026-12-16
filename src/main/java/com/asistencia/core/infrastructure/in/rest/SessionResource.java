@@ -75,12 +75,14 @@ public class SessionResource {
             @Schema(description = "true si ingresó con un PIN temporal: debe definir el suyo antes de ver su QR")
             boolean cambiarPin,
             @Schema(description = "Cómo marca este empleado: TABLET (el celular muestra su QR) o DESK (botón «Marcar»)")
-            PunchMode modo) {
+            PunchMode modo,
+            @Schema(description = "Hoy tiene teletrabajo: si marca con la tablet, marca desde la app (foto y ubicación)")
+            boolean teletrabajoHoy) {
 
         public static Profile de(SessionProfile perfil) {
             return new Profile(perfil.empleado().nombre(), perfil.empleado().iniciales(), perfil.empleado().cargo(),
                     perfil.empleado().codigo(), perfil.empresa(), perfil.empleado().pinTemporal(),
-                    perfil.empleado().modo());
+                    perfil.empleado().modo(), perfil.teletrabajoHoy());
         }
     }
 

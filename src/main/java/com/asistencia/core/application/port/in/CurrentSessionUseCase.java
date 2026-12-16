@@ -10,6 +10,7 @@ public interface CurrentSessionUseCase {
     /** @param canal el de la cookie que la trae: una sesión de otro canal se trata como inexistente */
     SessionProfile current(String tokenSesion, Channel canal);
 
-    record SessionProfile(Employee empleado, CompanyBranding empresa) {
+    /** @param teletrabajoHoy hoy tiene un período de teletrabajo */
+    record SessionProfile(Employee empleado, CompanyBranding empresa, boolean teletrabajoHoy) {
     }
 }

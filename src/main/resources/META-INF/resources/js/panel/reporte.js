@@ -33,22 +33,26 @@ export function resumir(registros) {
 /**
  * Desde dónde se marcó, listo para mostrar.
  * { origen: 'Tablet' | 'Celular', distancia: '55 m' | null, precision: '±18 m' | null,
- *   fueraDeZona: boolean, mapa: url de OpenStreetMap | null, sede: nombre | null, otraSede: boolean }
+ *   fueraDeZona: boolean, mapa: url de OpenStreetMap | null, sede: nombre | null, otraSede: boolean,
+ *   teletrabajo: boolean }
+ * Origen: TABLET «Tablet» · DESK «Celular» (escaneó el QR de su PC) · REMOTE «App, sin QR» (teletrabajo con tablet).
  */
-export function lugar({ origen, ubicacion, sede = null, otraSede = false }) {
-  if (origen !== 'DESK') {
-    return { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede, otraSede };
+export function lugar({ origen, ubicacion, sede = null, otraSede = false, teletrabajo = false }) {
+  if (origen !== 'DESK' && origen !== 'REMOTE') {
+    return { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede, otraSede,
+      teletrabajo: false };
   }
   const u = ubicacion ?? {};
   const conCoordenadas = u.latitud != null && u.longitud != null;
   return {
-    origen: 'Celular',
+    origen: origen === 'REMOTE' ? 'App, sin QR' : 'Celular',
     distancia: u.distanciaM != null ? metros(u.distanciaM) : null,
     precision: u.precisionM != null ? `±${metros(u.precisionM)}` : null,
     fueraDeZona: Boolean(u.fueraDeZona) || !conCoordenadas,
     mapa: conCoordenadas ? urlMapa(u.latitud, u.longitud) : null,
     sede,
     otraSede,
+    teletrabajo,
   };
 }
 
@@ -84,6 +88,7 @@ export function indicadores(filas) {
     atrasos: presentes.filter((f) => f.atraso > 0).length,
     salieron: filas.filter((f) => f.salida).length,
     otraSede: filas.filter((f) => f.lugarEntrada?.otraSede || f.lugarSalida?.otraSede).length,
+    teletrabajo: filas.filter((f) => f.lugarEntrada?.teletrabajo || f.lugarSalida?.teletrabajo).length,
     fueraDeZona: filas.filter((f) => f.lugarEntrada?.fueraDeZona || f.lugarSalida?.fueraDeZona).length,
   };
 }
@@ -91,11 +96,14 @@ export function indicadores(filas) {
 /** CSV que Excel abre bien: separador ";" (el BOM para las tildes lo agrega la descarga). */
 export function csv(filas) {
   const lineas = [['Empleado', 'Entrada', 'Salida', 'Atraso (min)',
-    'Origen entrada', 'Sede entrada', 'Otra sede entrada', 'Fuera de zona entrada', 'Distancia entrada', 'Mapa entrada',
-    'Origen salida', 'Sede salida', 'Otra sede salida', 'Fuera de zona salida', 'Distancia salida', 'Mapa salida']];
+    'Origen entrada', 'Sede entrada', 'Otra sede entrada', 'Teletrabajo entrada', 'Fuera de zona entrada',
+    'Distancia entrada', 'Mapa entrada',
+    'Origen salida', 'Sede salida', 'Otra sede salida', 'Teletrabajo salida', 'Fuera de zona salida',
+    'Distancia salida', 'Mapa salida']];
   const columnas = (l) => (l
-    ? [l.origen, l.sede ?? '', l.otraSede ? 'Sí' : 'No', l.fueraDeZona ? 'Sí' : 'No', l.distancia ?? '', l.mapa ?? '']
-    : ['', '', '', '', '', '']);
+    ? [l.origen, l.sede ?? '', l.otraSede ? 'Sí' : 'No', l.teletrabajo ? 'Sí' : 'No', l.fueraDeZona ? 'Sí' : 'No',
+      l.distancia ?? '', l.mapa ?? '']
+    : ['', '', '', '', '', '', '']);
   for (const f of filas) {
     lineas.push([f.nombre, f.entrada ? hora(f.entrada) : '', f.salida ? hora(f.salida) : '', f.atraso ?? '',
       ...columnas(f.lugarEntrada), ...columnas(f.lugarSalida)]);

@@ -2,7 +2,9 @@ package com.asistencia.core.infrastructure.config;
 
 import com.asistencia.core.application.AdminRules;
 import com.asistencia.core.application.AttendanceRules;
+import com.asistencia.core.application.CompanyRulesDefaults;
 import com.asistencia.core.application.SessionRules;
+import com.asistencia.core.domain.model.CompanyRules;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Singleton;
 
@@ -16,8 +18,15 @@ public class AppConfigProducers {
     @Singleton
     AttendanceRules reglas(AttendanceConfig config) {
         return new AttendanceRules(config.vigenciaToken(), ZoneId.of(config.zonaHoraria()),
-                config.intervaloMinimoMarcacion(), config.duracionMaximaJornada(), config.pausaMaximaJornada(),
-                config.renovacionQr());
+                config.pausaMaximaJornada(), config.renovacionQr());
+    }
+
+    /** Si las propiedades están fuera de rango, la app no arranca (REGLAS_NO_VALIDAS). */
+    @Produces
+    @Singleton
+    CompanyRulesDefaults reglasPorDefecto(AttendanceConfig config) {
+        return new CompanyRulesDefaults(new CompanyRules(config.intervaloMinimoMarcacion(),
+                config.duracionMaximaJornada(), config.ubicacion().fueraDeZona(), config.validarRed(), 0));
     }
 
     @Produces

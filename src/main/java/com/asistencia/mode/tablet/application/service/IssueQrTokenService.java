@@ -1,6 +1,7 @@
 package com.asistencia.mode.tablet.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
+import com.asistencia.core.application.CompanyRulesProvider;
 import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
@@ -34,12 +35,14 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
     private final SecretProtector secretos;
     private final AttendanceRules reglas;
     private final TabletRules reglasTablet;
+    private final CompanyRulesProvider reglasEmpresa;
     private final SessionRules reglasSesion;
     private final Clock reloj;
 
     public IssueQrTokenService(QrTokenRepository tokens, EmployeeRepository empleados, DeviceRepository equipos,
                                 EmployeeSessionRepository sesiones, SecretProtector secretos,
-                                AttendanceRules reglas, TabletRules reglasTablet, SessionRules reglasSesion, Clock reloj) {
+                                AttendanceRules reglas, TabletRules reglasTablet, CompanyRulesProvider reglasEmpresa,
+                                SessionRules reglasSesion, Clock reloj) {
         this.tokens = tokens;
         this.empleados = empleados;
         this.equipos = equipos;
@@ -47,6 +50,7 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
         this.secretos = secretos;
         this.reglas = reglas;
         this.reglasTablet = reglasTablet;
+        this.reglasEmpresa = reglasEmpresa;
         this.reglasSesion = reglasSesion;
         this.reloj = reloj;
     }
@@ -90,8 +94,8 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
 
     /** Solo cuentan los equipos de la misma empresa. */
     private NetworkStatus estadoDeRed(Long companyId, String ipOrigen, Instant ahora) {
-        if (!reglasTablet.validarRed()) {
-            return NetworkStatus.EN_RED;   // modo demo
+        if (!reglasEmpresa.de(companyId).validarRed()) {
+            return NetworkStatus.EN_RED;   // la empresa no valida la red (modo demo)
         }
         List<Device> conLatido = equipos.conLatidoDesde(companyId, ahora.minus(reglasTablet.ventanaLatido()));
         if (conLatido.isEmpty()) {

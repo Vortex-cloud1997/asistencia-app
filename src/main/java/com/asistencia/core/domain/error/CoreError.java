@@ -66,6 +66,11 @@ public enum CoreError implements ErrorCode {
     SEDE_PRINCIPAL_SIN_UBICACION(CONFLICT,
             "En el modo escritorio la sede principal necesita su ubicación en el mapa."),
 
+    // Reglas de la empresa
+    REGLAS_NO_VALIDAS(INVALID_INPUT, "Revisa las reglas: el intervalo mínimo va de 10 s a 30 min y la jornada "
+            + "máxima de 2 a 24 horas."),
+    REGLAS_CAMBIARON(CONFLICT, "Otra administradora acaba de cambiar las reglas. Recarga para ver las actuales."),
+
     // Panel de administración
     ACCESO_INVALIDO(UNAUTHENTICATED, "Correo o contraseña incorrectos."),
     ENLACE_NO_VALIDO(INVALID_INPUT, "El enlace no es válido o ya venció. Pide uno nuevo."),

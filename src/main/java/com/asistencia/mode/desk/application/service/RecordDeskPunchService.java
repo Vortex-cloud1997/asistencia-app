@@ -1,6 +1,7 @@
 package com.asistencia.mode.desk.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
+import com.asistencia.core.application.CompanyRulesProvider;
 import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.EmployeeRepository;
@@ -12,18 +13,18 @@ import com.asistencia.core.application.port.out.RemoteWorkRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.Company;
+import com.asistencia.core.domain.model.CompanyRules;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession;
 import com.asistencia.core.domain.model.LastPunch;
+import com.asistencia.core.domain.model.OutOfZonePolicy;
 import com.asistencia.core.domain.model.Punch;
 import com.asistencia.core.domain.model.PunchLocation;
 import com.asistencia.core.domain.model.PunchType;
 import com.asistencia.core.domain.model.QrToken;
 import com.asistencia.core.domain.service.SiteLocator.Placement;
 import com.asistencia.core.domain.service.SiteLocator;
-import com.asistencia.mode.desk.application.DeskRules.OutOfZonePolicy;
-import com.asistencia.mode.desk.application.DeskRules;
 import com.asistencia.mode.desk.application.port.in.RecordDeskPunchUseCase;
 import com.asistencia.mode.desk.application.port.out.MobileDeviceRepository;
 import com.asistencia.mode.desk.domain.error.DeskError;
@@ -53,7 +54,7 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
     private final SecretProtector secretos;
     private final AttendanceRules reglas;
     private final SessionRules reglasSesion;
-    private final DeskRules reglasEscritorio;
+    private final CompanyRulesProvider reglasEmpresa;
     private final Clock reloj;
 
     public RecordDeskPunchService(EmployeeSessionRepository sesiones, EmployeeRepository empleados,
@@ -61,7 +62,7 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
                                   RemoteWorkRepository teletrabajo,
                                   MobileDeviceRepository celulares,
                                   QrTokenRepository tokens, PunchRepository marcaciones, SecretProtector secretos,
-                                  AttendanceRules reglas, SessionRules reglasSesion, DeskRules reglasEscritorio,
+                                  AttendanceRules reglas, SessionRules reglasSesion, CompanyRulesProvider reglasEmpresa,
                                   Clock reloj) {
         this.sesiones = sesiones;
         this.empleados = empleados;
@@ -74,7 +75,7 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
         this.secretos = secretos;
         this.reglas = reglas;
         this.reglasSesion = reglasSesion;
-        this.reglasEscritorio = reglasEscritorio;
+        this.reglasEmpresa = reglasEmpresa;
         this.reloj = reloj;
     }
 
@@ -117,10 +118,11 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
                 solicitud.latitud(), solicitud.longitud(), solicitud.precisionM());
         PunchLocation ubicacion = lugar.ubicacion();
         // En un día de teletrabajo, lejos de las sedes no es «fuera de zona» ni se rechaza: queda «teletrabajo»
+        CompanyRules reglasDeLaEmpresa = reglasEmpresa.de(empresa.id());
         boolean desdeCasa = ubicacion.fueraDeZona() && teletrabajo.enTeletrabajo(empleado.id(), reglas.diaDe(ahora));
         if (desdeCasa) {
             ubicacion = ubicacion.enTeletrabajo();
-        } else if (ubicacion.fueraDeZona() && reglasEscritorio.fueraDeZona() == OutOfZonePolicy.RECHAZAR) {
+        } else if (ubicacion.fueraDeZona() && reglasDeLaEmpresa.fueraDeZona() == OutOfZonePolicy.RECHAZAR) {
             throw new DomainException(DeskError.FUERA_DE_ZONA);
         }
 
@@ -128,8 +130,8 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
         empleados.porIdParaMarcar(empleado.id());
         Instant momento = reloj.instant();
         Optional<LastPunch> ultima = marcaciones.ultimaDe(empleado.id());
-        ultima.ifPresent(u -> u.exigirIntervalo(momento, reglas.intervaloMinimoMarcacion()));
-        PunchType tipo = ultima.map(u -> u.siguiente(momento, reglas.duracionMaximaJornada()))
+        ultima.ifPresent(u -> u.exigirIntervalo(momento, reglasDeLaEmpresa.intervaloMinimo()));
+        PunchType tipo = ultima.map(u -> u.siguiente(momento, reglasDeLaEmpresa.duracionMaxima()))
                 .orElse(PunchType.ENTRADA);
 
         tokens.guardar(token);

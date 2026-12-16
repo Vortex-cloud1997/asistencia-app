@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { problemaDeSede, problemaDeTeletrabajo } from '../../main/resources/META-INF/resources/js/panel/model.js';
+import {
+  describirCambio, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
+} from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
   csv, indicadores, lugar, metros, minutosDeAtraso, ordenarPorAtraso, resumir, urlMapa,
@@ -56,9 +58,9 @@ test('csv: separador «;», comillas escapadas y horas locales', () => {
 let vista;
 const reloj = { cada: () => 1, parar: () => {} };
 const perfil = { name: 'Contadora', email: 'conta@demo.test', company: { name: 'Demo' },
-  permissions: ['ADMIN_MANAGE', 'COMPANY_SETTINGS', 'EMPLOYEE_READ', 'EMPLOYEE_WRITE', 'PHOTO_READ', 'PIN_RESET',
-    'REPORT_READ'] };
-const lectura = { ...perfil, permissions: ['EMPLOYEE_READ', 'PHOTO_READ', 'REPORT_READ'] };
+  permissions: ['ADMIN_MANAGE', 'AUDIT_READ', 'COMPANY_SETTINGS', 'EMPLOYEE_READ', 'EMPLOYEE_WRITE', 'PHOTO_READ',
+    'PIN_RESET', 'REPORT_READ'] };
+const lectura = { ...perfil, permissions: ['AUDIT_READ', 'EMPLOYEE_READ', 'PHOTO_READ', 'REPORT_READ'] };
 
 function modelo(cambios = {}) {
   return {
@@ -87,6 +89,11 @@ function modelo(cambios = {}) {
     reactivarSede: async () => null,
     cambiarSede: async () => null,
     teletrabajo: async () => [],
+    reglas: async () => ({ minIntervalSeconds: 60, maxWorkdayHours: 16, outOfZone: 'REGISTRAR', validateNetwork: true,
+      version: 0, byDefault: true }),
+    guardarReglas: async (datos) => ({ minIntervalSeconds: datos.intervalo, maxWorkdayHours: datos.jornada,
+      outOfZone: datos.fueraDeZona, validateNetwork: datos.validarRed, version: datos.version + 1, byDefault: false }),
+    historial: async () => [],
     agregarTeletrabajo: async () => null,
     quitarTeletrabajo: async () => null,
     liberarCelular: async () => null,
@@ -140,13 +147,13 @@ test('restablecer PIN confirmado: muestra el PIN nuevo', async () => {
 // ---------- Roles ----------
 test('ADMIN: ve el alta de empleados y la pestaña de administradoras', async () => {
   await new PanelPresenter(vista, modelo(), reloj).iniciar();
-  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: true, administradoras: true, configuracion: true });
+  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: true, administradoras: true, configuracion: true, historial: true });
 });
 
 test('lectura: sin alta de empleados, sin administradoras y sin botones en las filas', async () => {
   const presentador = new PanelPresenter(vista, modelo({ perfil: async () => lectura }), reloj);
   await presentador.iniciar();
-  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: false, administradoras: false, configuracion: false });
+  assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: false, administradoras: false, configuracion: false, historial: true });
   await presentador.cargarEmpleados();
   assert.deepEqual(vista.ultima('pintarEmpleados').args[1],
     { restablecerPin: false, bajaYReactivar: false, escritorio: false, liberarCelular: false,
@@ -513,4 +520,85 @@ test('teletrabajo en el reporte: la marcación lo dice y el CSV también', () =>
   assert.equal(filas[0].lugarEntrada.fueraDeZona, false);
   assert.equal(indicadores(filas).teletrabajo, 1);
   assert.match(csv(filas), /"App, sin QR";"";"No";"Sí";"No";"14,0 km"/);
+});
+
+// ---------- Reglas de marcación e historial ----------
+test('reglas: mismos rangos que el servidor', () => {
+  assert.equal(problemaDeReglas({ intervalo: 60, jornada: 16 }), null);
+  assert.match(problemaDeReglas({ intervalo: 9, jornada: 16 }), /10 a 1800/);
+  assert.match(problemaDeReglas({ intervalo: Number.NaN, jornada: 16 }), /10 a 1800/);
+  assert.match(problemaDeReglas({ intervalo: 60, jornada: 25 }), /2 a 24/);
+});
+
+test('historial: cada cambio en palabras, en el orden del formulario; lo desconocido, tal cual', () => {
+  assert.deepEqual(describirCambio({
+    action: 'COMPANY_RULES_UPDATED',
+    changes: { validateNetwork: { before: true, after: false }, minIntervalSeconds: { before: 60, after: 120 },
+      outOfZone: { before: 'REGISTRAR', after: 'RECHAZAR' } },
+  }), {
+    accion: 'Cambió las reglas de marcación',
+    detalles: ['Tiempo mínimo entre marcaciones: 60 s → 120 s', 'Fuera de zona: se registra → no se registra',
+      'La tablet verifica la red: sí → no'],
+  });
+  assert.deepEqual(describirCambio({ action: 'ALGO_NUEVO', changes: { color: { before: null, after: '#fff' } } }),
+    { accion: 'ALGO_NUEVO', detalles: ['color: — → #fff'] });
+});
+
+test('reglas: se guardan con la versión que se leyó; una versión vieja muestra las actuales', async () => {
+  const enviadas = [];
+  let leidas = 0;
+  const actuales = { minIntervalSeconds: 90, maxWorkdayHours: 16, outOfZone: 'REGISTRAR', validateNetwork: true,
+    version: 3, byDefault: false };
+  const m = modelo({
+    reglas: async () => { leidas++; return actuales; },
+    guardarReglas: async (datos) => { enviadas.push(datos); throw errorApi(409, 'REGLAS_CAMBIARON', 'Otra cambió'); },
+  });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.iniciar();
+  await p.cargarConfiguracion();
+  assert.equal(vista.ultima('mostrarReglas').args[0].version, 3);
+
+  await p.guardarReglas({ intervalo: 5, jornada: 16, fueraDeZona: 'REGISTRAR', validarRed: true });
+  assert.match(vista.ultima('mostrarErrorReglas').args[0], /10 a 1800/);
+  assert.equal(enviadas.length, 0);
+
+  await p.guardarReglas({ intervalo: 120, jornada: 16, fueraDeZona: 'REGISTRAR', validarRed: true });
+  assert.equal(enviadas[0].version, 3);
+  assert.equal(vista.ultima('mostrarErrorReglas').args[0], 'Otra cambió');
+  assert.equal(leidas, 2);   // recargó las actuales
+});
+
+test('reglas: guardar muestra el resultado y avisa que quedó en el historial', async () => {
+  const p = new PanelPresenter(vista, modelo(), reloj);
+  await p.iniciar();
+  await p.cargarConfiguracion();
+  await p.guardarReglas({ intervalo: 120, jornada: 12, fueraDeZona: 'RECHAZAR', validarRed: false });
+  assert.equal(vista.ultima('mostrarReglas').args[0].version, 1);
+  assert.match(vista.ultima('mostrarExitoReglas').args[0], /Historial/);
+});
+
+test('historial: «Ver más» trae la página siguiente y la suma; el operador se nombra como tal', async () => {
+  const paginas = [];
+  const entrada = (i, tipo = 'ADMIN') => ({ id: i, at: '2026-12-16T19:00:00Z', actorType: tipo, actorName: 'Ana',
+    action: 'COMPANY_RULES_UPDATED', changes: {} });
+  const m = modelo({
+    historial: async (pagina) => {
+      paginas.push(pagina);
+      return pagina === 0 ? Array.from({ length: 50 }, (_, i) => entrada(i)) : [entrada(99, 'OPERATOR')];
+    },
+  });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.iniciar();
+  p.mostrarSeccion('historial');
+  await new Promise((r) => setImmediate(r));
+  let pintado = vista.ultima('pintarHistorial').args;
+  assert.equal(pintado[0].length, 50);
+  assert.deepEqual(pintado[1], { agregar: false, hayMas: true });
+  assert.equal(pintado[0][0].quien, 'Ana');
+
+  await p.cargarHistorial({ masAntiguos: true });
+  pintado = vista.ultima('pintarHistorial').args;
+  assert.deepEqual(paginas, [0, 1]);
+  assert.deepEqual(pintado[1], { agregar: true, hayMas: false });
+  assert.equal(pintado[0][0].quien, 'Operador del sistema');
 });

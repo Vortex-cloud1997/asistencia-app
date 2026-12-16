@@ -114,6 +114,23 @@ export class PanelView {
     this.manejadorQuitarTeletrabajo = manejador;
   }
 
+  /** Los valores del formulario de reglas, como números (NaN si el campo está vacío). */
+  alGuardarReglas(manejador) {
+    porId('form-reglas').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      manejador({
+        intervalo: Number.parseInt(porId('regla-intervalo').value, 10),
+        jornada: Number.parseInt(porId('regla-jornada').value, 10),
+        fueraDeZona: porId('regla-fuera-de-zona').value,
+        validarRed: porId('regla-validar-red').checked,
+      });
+    });
+  }
+
+  alVerMasHistorial(manejador) {
+    porId('ver-mas-historial').addEventListener('click', () => manejador());
+  }
+
   alAgregarSede(manejador) {
     porId('agregar-sede').addEventListener('click', () => manejador());
   }
@@ -170,10 +187,11 @@ export class PanelView {
   }
 
   /** Oculta lo que el rol no permite. Es comodidad: el servidor valida cada acción de todas formas. */
-  aplicarPermisos({ altaEmpleados, administradoras, configuracion }) {
+  aplicarPermisos({ altaEmpleados, administradoras, configuracion, historial }) {
     porId('form-empleado').hidden = !altaEmpleados;
     porId('pestana-administradoras').hidden = !administradoras;
     porId('pestana-configuracion').hidden = !configuracion;
+    porId('pestana-historial').hidden = !historial;
   }
 
   activarSeccion(seccion) {
@@ -509,6 +527,51 @@ export class PanelView {
     boton.type = 'button';
     boton.addEventListener('click', () => this.manejadorAccionAdministradora(accion, administradora));
     return boton;
+  }
+
+  // ---------- Reglas de marcación ----------
+  mostrarReglas({ minIntervalSeconds, maxWorkdayHours, outOfZone, validateNetwork, byDefault }) {
+    porId('regla-intervalo').value = minIntervalSeconds;
+    porId('regla-jornada').value = maxWorkdayHours;
+    porId('regla-fuera-de-zona').value = outOfZone;
+    porId('regla-validar-red').checked = validateNetwork;
+    porId('reglas-por-defecto').hidden = !byDefault;
+  }
+
+  mostrarErrorReglas(mensaje) {
+    aviso(porId('error-reglas'), mensaje);
+  }
+
+  mostrarExitoReglas(mensaje) {
+    aviso(porId('exito-reglas'), mensaje);
+  }
+
+  // ---------- Historial de cambios ----------
+  /** entradas: ya descritas ({ fecha, quien, accion, detalles }). agregar: «Ver más» suma filas al final. */
+  pintarHistorial(entradas, { agregar = false, hayMas = false } = {}) {
+    const filas = entradas.map(({ fecha, quien, accion, detalles }) => {
+      const tr = document.createElement('tr');
+      const cambio = celda();
+      cambio.firstChild.append(crear('strong', null, accion));
+      if (detalles.length) {
+        const lista = crear('ul', 'cambios');
+        lista.append(...detalles.map((d) => crear('li', null, d)));
+        cambio.firstChild.append(lista);
+      }
+      tr.append(texto(`${fechaCorta(fecha)} ${hora(fecha)}`), texto(quien), cambio);
+      return tr;
+    });
+    if (agregar) {
+      porId('filas-historial').append(...filas);
+    } else {
+      porId('filas-historial').replaceChildren(...filas);
+    }
+    porId('historial-vacio').hidden = agregar || entradas.length > 0;
+    porId('ver-mas-historial').hidden = !hayMas;
+  }
+
+  mostrarErrorHistorial(mensaje) {
+    aviso(porId('error-historial'), mensaje);
   }
 
   // ---------- Configuración: modo de marcación y sedes ----------

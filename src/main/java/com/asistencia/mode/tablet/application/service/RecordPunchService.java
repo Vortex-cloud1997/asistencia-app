@@ -1,6 +1,6 @@
 package com.asistencia.mode.tablet.application.service;
 
-import com.asistencia.core.application.AttendanceRules;
+import com.asistencia.core.application.CompanyRulesProvider;
 import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
@@ -8,6 +8,7 @@ import com.asistencia.core.application.port.out.PunchRepository;
 import com.asistencia.core.application.port.out.QrTokenRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.core.domain.model.CompanyRules;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession;
@@ -37,7 +38,7 @@ public class RecordPunchService implements RecordPunchUseCase {
     private final EmployeeRepository empleados;
     private final PunchRepository marcaciones;
     private final SecretProtector secretos;
-    private final AttendanceRules reglas;
+    private final CompanyRulesProvider reglasEmpresa;
     private final TabletRules reglasTablet;
     private final EmployeeSessionRepository sesiones;
     private final SessionRules reglasSesion;
@@ -45,14 +46,14 @@ public class RecordPunchService implements RecordPunchUseCase {
 
     public RecordPunchService(QrTokenRepository tokens, DeviceRepository equipos,
                                     EmployeeRepository empleados, PunchRepository marcaciones,
-                                    SecretProtector secretos, AttendanceRules reglas, TabletRules reglasTablet,
+                                    SecretProtector secretos, CompanyRulesProvider reglasEmpresa, TabletRules reglasTablet,
                                     EmployeeSessionRepository sesiones, SessionRules reglasSesion, Clock reloj) {
         this.tokens = tokens;
         this.equipos = equipos;
         this.empleados = empleados;
         this.marcaciones = marcaciones;
         this.secretos = secretos;
-        this.reglas = reglas;
+        this.reglasEmpresa = reglasEmpresa;
         this.reglasTablet = reglasTablet;
         this.sesiones = sesiones;
         this.reglasSesion = reglasSesion;
@@ -73,7 +74,8 @@ public class RecordPunchService implements RecordPunchUseCase {
         token.exigirEmpresa(equipo.companyId());
         token.usar(ahora);
 
-        if (reglasTablet.validarRed() && !NetworkPolicy.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
+        CompanyRules reglas = reglasEmpresa.de(equipo.companyId());
+        if (reglas.validarRed() && !NetworkPolicy.mismaRed(token.ipOrigen(), solicitud.ipEquipo())) {
             throw new DomainException(TabletError.FUERA_DE_RED);
         }
 
@@ -97,9 +99,9 @@ public class RecordPunchService implements RecordPunchUseCase {
         Instant momento = reloj.instant();
         Optional<LastPunch> ultima = marcaciones.ultimaDe(empleado.id());
 
-        ultima.ifPresent(u -> u.exigirIntervalo(momento, reglas.intervaloMinimoMarcacion()));
+        ultima.ifPresent(u -> u.exigirIntervalo(momento, reglas.intervaloMinimo()));
 
-        PunchType tipo = ultima.map(u -> u.siguiente(momento, reglas.duracionMaximaJornada()))
+        PunchType tipo = ultima.map(u -> u.siguiente(momento, reglas.duracionMaxima()))
                 .orElse(PunchType.ENTRADA);
 
         // La validación también cuenta como latido.

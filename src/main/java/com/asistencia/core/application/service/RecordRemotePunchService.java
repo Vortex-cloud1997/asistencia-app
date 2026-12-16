@@ -1,6 +1,7 @@
 package com.asistencia.core.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
+import com.asistencia.core.application.CompanyRulesProvider;
 import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.application.port.in.RecordRemotePunchUseCase;
 import com.asistencia.core.application.port.out.EmployeeRepository;
@@ -10,6 +11,7 @@ import com.asistencia.core.application.port.out.PunchRepository;
 import com.asistencia.core.application.port.out.RemoteWorkRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.core.domain.model.CompanyRules;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession;
@@ -37,12 +39,14 @@ public class RecordRemotePunchService implements RecordRemotePunchUseCase {
     private final PunchRepository marcaciones;
     private final SecretProtector secretos;
     private final AttendanceRules reglas;
+    private final CompanyRulesProvider reglasEmpresa;
     private final SessionRules reglasSesion;
     private final Clock reloj;
 
     public RecordRemotePunchService(EmployeeSessionRepository sesiones, EmployeeRepository empleados,
                                     RemoteWorkRepository teletrabajo, OfficeSiteRepository sedes,
                                     PunchRepository marcaciones, SecretProtector secretos, AttendanceRules reglas,
+                                    CompanyRulesProvider reglasEmpresa,
                                     SessionRules reglasSesion, Clock reloj) {
         this.sesiones = sesiones;
         this.empleados = empleados;
@@ -51,6 +55,7 @@ public class RecordRemotePunchService implements RecordRemotePunchUseCase {
         this.marcaciones = marcaciones;
         this.secretos = secretos;
         this.reglas = reglas;
+        this.reglasEmpresa = reglasEmpresa;
         this.reglasSesion = reglasSesion;
         this.reloj = reloj;
     }
@@ -88,8 +93,10 @@ public class RecordRemotePunchService implements RecordRemotePunchUseCase {
         empleados.porIdParaMarcar(empleado.id());
         Instant momento = reloj.instant();
         Optional<LastPunch> ultima = marcaciones.ultimaDe(empleado.id());
-        ultima.ifPresent(u -> u.exigirIntervalo(momento, reglas.intervaloMinimoMarcacion()));
-        PunchType tipo = ultima.map(u -> u.siguiente(momento, reglas.duracionMaximaJornada())).orElse(PunchType.ENTRADA);
+        CompanyRules reglasDeLaEmpresa = reglasEmpresa.de(empleado.companyId());
+        ultima.ifPresent(u -> u.exigirIntervalo(momento, reglasDeLaEmpresa.intervaloMinimo()));
+        PunchType tipo = ultima.map(u -> u.siguiente(momento, reglasDeLaEmpresa.duracionMaxima()))
+                .orElse(PunchType.ENTRADA);
 
         marcaciones.guardar(Punch.desdeCasa(empleado.companyId(), empleado.id(), tipo, momento, solicitud.ip(),
                 solicitud.foto(), ubicacion, lugar.siteId(), lugar.otraSede()));

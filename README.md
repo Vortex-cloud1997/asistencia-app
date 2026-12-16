@@ -154,18 +154,20 @@ ASISTENCIA_VALIDAR_RED=false ./mvnw quarkus:dev -Dquarkus.http.host=0.0.0.0
 
 Toda propiedad se puede sobrescribir con una variable de entorno (mayúsculas, `.` y `-` → `_`).
 
+Las marcadas con **(por empresa)** son solo el **valor por defecto**: cada empresa usa las suyas en cuanto su ADMIN las guarda en *Panel → Configuración → Reglas de marcación* (tabla `company_rules`; cada cambio queda en la bitácora `audit_log`). Mientras no las guarde, sigue estos valores.
+
 | Propiedad | Variable de entorno | Valor | Para qué |
 |---|---|---|---|
 | `asistencia.vigencia-token` | `ASISTENCIA_VIGENCIA_TOKEN` | `15s` | Cuánto vive un QR. Debe superar la renovación del celular (8 s) con margen |
 | `asistencia.renovacion-qr` | `ASISTENCIA_RENOVACION_QR` | `8s` | Cada cuánto el celular pide un QR nuevo. La app no arranca si la vigencia no la supera en ≥ 5 s |
 | `asistencia.renovacion-fuera-de-red` | `ASISTENCIA_RENOVACION_FUERA_DE_RED` | `5s` | Cada cuánto revisa de nuevo fuera de la red |
-| `asistencia.intervalo-minimo-marcacion` | `ASISTENCIA_INTERVALO_MINIMO_MARCACION` | `60s` | Tiempo mínimo entre dos marcaciones del mismo empleado |
-| `asistencia.duracion-maxima-jornada` | `ASISTENCIA_DURACION_MAXIMA_JORNADA` | `16h` | Una ENTRADA más antigua ya no se cierra con SALIDA: se asume que olvidó salir. Debe superar el turno más largo |
+| `asistencia.intervalo-minimo-marcacion` | `ASISTENCIA_INTERVALO_MINIMO_MARCACION` | `60s` | **(por empresa)** Tiempo mínimo entre dos marcaciones del mismo empleado (10 s a 30 min, en segundos enteros) |
+| `asistencia.duracion-maxima-jornada` | `ASISTENCIA_DURACION_MAXIMA_JORNADA` | `16h` | **(por empresa)** Horas enteras, de 2 a 24. Una ENTRADA más antigua ya no se cierra con SALIDA: se asume que olvidó salir. Debe superar el turno más largo |
 | `asistencia.pausa-maxima-jornada` | `ASISTENCIA_PAUSA_MAXIMA_JORNADA` | `4h` | Una pausa más larga entre SALIDA y ENTRADA empieza otra jornada; una más corta (almuerzo) la continúa. Menor que la duración máxima |
 | `asistencia.ventana-latido` | `ASISTENCIA_VENTANA_LATIDO` | `3m` | Hasta cuándo un latido cuenta como reciente |
 | `asistencia.zona-horaria` | `ASISTENCIA_ZONA_HORARIA` | `America/Guayaquil` | Dónde empieza y termina "hoy" |
-| `asistencia.validar-red` | `ASISTENCIA_VALIDAR_RED` | `true` | `false` = **modo demo**: no compara IPs |
-| `asistencia.ubicacion.fuera-de-zona` | `ASISTENCIA_UBICACION_FUERA_DE_ZONA` | `REGISTRAR` | Modo escritorio, lejos de la oficina o sin ubicación: `REGISTRAR` la marca como «fuera de zona» (visible para la administradora); `RECHAZAR` no la registra (403 `FUERA_DE_ZONA`) |
+| `asistencia.validar-red` | `ASISTENCIA_VALIDAR_RED` | `true` | **(por empresa)** `false` = **modo demo**: no compara IPs |
+| `asistencia.ubicacion.fuera-de-zona` | `ASISTENCIA_UBICACION_FUERA_DE_ZONA` | `REGISTRAR` | **(por empresa)** Modo escritorio, lejos de la oficina o sin ubicación: `REGISTRAR` la marca como «fuera de zona» (visible para la administradora); `RECHAZAR` no la registra (403 `FUERA_DE_ZONA`) |
 | `asistencia.sesion.inactividad` | `ASISTENCIA_SESION_INACTIVIDAD` | `360h` (15 días) | La sesión del celular vence tras este tiempo sin actividad |
 | `asistencia.sesion.inactividad-escritorio` | `ASISTENCIA_SESION_INACTIVIDAD_ESCRITORIO` | `8h` | La sesión de la PC (modo escritorio) vence tras este tiempo sin actividad |
 | `asistencia.sesion.renovar-cada` | `ASISTENCIA_SESION_RENOVAR_CADA` | `1h` | Cada cuánto se registra la actividad en la base |
@@ -233,6 +235,9 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/remote-work` · `DELETE /api/admin/remote-work/{id}` | `REMOTE_WORK_MANAGE` (solo ADMIN) | Cookie `admin_session` | `201` período (`employeeId`, `from`, `to`, ambos días incluidos; sin motivo) · `204` · `400` · `401` · `403` · `404` · `409` se cruza con otro |
 | `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay), con su `origen` (`TABLET`/`DESK`/`REMOTE` desde la app sin QR), la `sede` donde se marcó, si fue `otraSede` y si fue `teletrabajo`, y en las del celular `ubicacion` (coordenadas, precisión, distancia y `fueraDeZona`) · `401` · `403` |
 | `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
+| `GET /api/admin/company/rules` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` reglas de marcación: `minIntervalSeconds`, `maxWorkdayHours`, `outOfZone` (`REGISTRAR`/`RECHAZAR`), `validateNetwork`, `version` y `byDefault` (true si aún usa las del despliegue) · `401` · `403` |
+| `PUT /api/admin/company/rules` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` reglas guardadas; se envían todas con la `version` leída. Cada cambio queda en la bitácora con antes y después · `400` `REGLAS_NO_VALIDAS` · `401` · `403` · `409` `REGLAS_CAMBIARON` |
+| `GET /api/admin/audit?page=0` | `AUDIT_READ` | Cookie `admin_session` | `200` historial de cambios de **su** empresa, lo más reciente primero, de a 50: `at`, `actorType` (`ADMIN`/`OPERATOR`), `actorName`, `action`, `entity`, `changes` (solo los campos que cambiaron, con `before` y `after`) · `401` · `403` |
 | `GET /api/admin/company/punch-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo (`TABLET`/`DESK`) y, en escritorio, la ubicación · `401` · `403` |
 | `PUT /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo escritorio con la ubicación elegida en el mapa · `400` · `401` · `403` |
 | `DELETE /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `204` vuelve al modo tablet · `401` · `403` |
@@ -246,9 +251,9 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 
 | Rol | Para quién | Permisos |
 |---|---|---|
-| `READER` (lectura) | Gerencia, auditoría | `REPORT_READ`, `PHOTO_READ`, `EMPLOYEE_READ` |
+| `READER` (lectura) | Gerencia, auditoría | `REPORT_READ`, `PHOTO_READ`, `EMPLOYEE_READ`, `AUDIT_READ` (historial de cambios) |
 | `SUPPORT` (soporte) | Equipo de soporte | Lo de lectura + `PIN_RESET` y `DEVICE_RELEASE` (liberar celular) |
-| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluidos `ADMIN_MANAGE` y `COMPANY_SETTINGS` (modo de marcación) |
+| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluidos `ADMIN_MANAGE`, `REMOTE_WORK_MANAGE` y `COMPANY_SETTINGS` (modo de marcación, sedes y reglas) |
 
 La administradora que crea el operador siempre es `ADMIN`. Nadie cambia su propio rol ni se da de baja, y siempre queda al menos una `ADMIN` activa por empresa. Un cambio de rol toma efecto en la siguiente petición, sin volver a ingresar.
 
@@ -266,6 +271,8 @@ Todos los errores tienen la misma forma:
 | `MARCA_DESDE_SU_PC` | 403 | Pedir el QR del celular siendo alguien que marca desde su PC |
 | `SEDE_SIN_UBICACION` | 409 | Poner a marcar desde su PC a alguien cuya sede no tiene ubicación |
 | `SIN_TELETRABAJO_HOY` | 403 | Marcar desde la app, sin QR, un día sin teletrabajo |
+| `REGLAS_NO_VALIDAS` | 400 | Reglas incompletas o fuera de rango (intervalo de 10 a 1800 s, jornada de 2 a 24 h) |
+| `REGLAS_CAMBIARON` | 409 | Se guardaron las reglas con una `version` vieja: otra administradora las cambió antes |
 | `TELETRABAJO_FECHAS_NO_VALIDAS` · `TELETRABAJO_SE_CRUZA` · `TELETRABAJO_NO_ENCONTRADO` | 400 · 409 · 404 | Períodos de teletrabajo: fechas invertidas, ya terminadas o de más de un año; cruce con otro período; período de otra empresa o inexistente |
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie desconocida o de otro canal (la de la PC no sirve en el celular, ni al revés) |
 | `EMPRESA_EN_MODO_TABLET` | 403 | La PC pidió un QR pero la empresa volvió al modo tablet |
@@ -299,7 +306,7 @@ Todos los errores tienen la misma forma:
 | `FOTO_NO_ENCONTRADA` | 404 | Marcación sin foto, inexistente o de otra empresa (mismo error a propósito) |
 | `EMPLEADO_NO_ENCONTRADO` | 404 | Panel: empleado inexistente o de otra empresa (mismo error a propósito) |
 | `EMPLEADO_INACTIVO` | 403 | El empleado fue desactivado: no puede pedir códigos ni marcar, aunque su sesión siga abierta |
-| `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo (`asistencia.intervalo-minimo-marcacion`) |
+| `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo de su empresa |
 | `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
 | `SIN_TOKEN` · `FOTO_INVALIDA` | 400 | Falta el token o la foto no es base64 válido |
 | `FOTO_MUY_GRANDE` | 413 | La foto supera 200 KB |
@@ -611,6 +618,8 @@ src/main/java/com/asistencia
 - [x] Sedes: varias oficinas por empresa, administradas en el panel con su mapa; cada empleado y tablet con la suya; «otra sede» en el reporte
 - [x] Forma de marcar por empleado (tablet o PC); la de la empresa es la de los empleados nuevos
 - [x] Teletrabajo por fechas (solo ADMIN, sin motivo; con tablet se marca desde la app con foto y ubicación)
+- [x] Reglas de marcación por empresa en el panel (intervalo, jornada máxima, fuera de zona, red de la tablet), con bitácora de auditoría de solo agregar
+- [ ] Auditar las demás acciones del panel y del operador (hoy solo las reglas)
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

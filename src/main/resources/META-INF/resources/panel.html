@@ -249,6 +249,33 @@
         <button class="boton boton--primario" type="submit">Guardar reglas</button>
       </form>
 
+      <!-- Horario de la empresa por versiones: rige desde una fecha (hoy o después), nunca hacia atrás -->
+      <form id="form-horario" class="configuracion horario" novalidate>
+        <h2 class="panel__titulo">Horario de la empresa</h2>
+        <p id="horario-actual" class="silencioso"></p>
+        <ul id="horarios-programados" class="periodos"></ul>
+        <p class="silencioso">Un cambio rige desde la fecha que elijas (hoy o después): los días anteriores conservan su horario. La tolerancia es de gracia: con 5 min y entrada a las 08:00, quien marca a las 08:06 tiene 1 min de atraso. Los días que no se trabajan no generan atrasos, pero sus marcas se ven.</p>
+        <div class="campo">
+          <label for="horario-desde">Rige desde</label>
+          <input id="horario-desde" type="date" required>
+        </div>
+        <div class="campo">
+          <label for="horario-tolerancia">Tolerancia (minutos)</label>
+          <input id="horario-tolerancia" type="number" min="0" max="120" step="1" inputmode="numeric" required>
+        </div>
+        <div class="tabla-caja">
+          <table class="dias-horario">
+            <thead>
+              <tr><th scope="col">Día</th><th scope="col">Se trabaja</th><th scope="col">Entrada</th><th scope="col">Salida</th></tr>
+            </thead>
+            <tbody id="dias-horario"></tbody>
+          </table>
+        </div>
+        <p id="error-horario" class="aviso aviso--peligro" role="alert" hidden></p>
+        <p id="exito-horario" class="aviso aviso--exito" role="status" hidden></p>
+        <button class="boton boton--primario" type="submit">Guardar horario</button>
+      </form>
+
       <div class="sedes">
         <div class="panel__cabecera">
           <h2 class="panel__titulo">Sedes</h2>

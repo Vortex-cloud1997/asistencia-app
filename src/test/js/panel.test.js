@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
-  describirCambio, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
+  describirCambio, problemaDeHorario, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
-  csv, indicadores, lugar, metros, minutosDeAtraso, ordenarPorAtraso, resumir, urlMapa,
+  csv, indicadores, lugar, metros, ordenarPorAtraso, resumir, subtitulo, urlMapa,
 } from '../../main/resources/META-INF/resources/js/panel/reporte.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
 
@@ -15,11 +15,32 @@ const registro = (empleadoId, nombre, tipo, hhmmUtc, marcacionId = null) => ({
   marcacionId, conFoto: marcacionId !== null,
 });
 
+// Lo que responde /api/admin/lateness: el backend ya calculó los atrasos
+const atrasosDelDia = (porEmpleado, extra = {}) => ({
+  configured: true, workingDay: true, start: '08:00:00', toleranceMinutes: 5,
+  employees: Object.entries(porEmpleado).map(([id, minutos]) => ({ employeeId: Number(id), minutesLate: minutos,
+    exempt: minutos === 'exento' })).map((e) => (e.exempt ? { ...e, minutesLate: null } : e)),
+  ...extra,
+});
+
 // ---------- Reglas del reporte ----------
-test('atraso: dentro de la tolerancia es 0; después cuenta los minutos', () => {
-  assert.equal(minutosDeAtraso(null), null);
-  assert.equal(minutosDeAtraso('2026-12-11T13:05:00Z'), 0);
-  assert.equal(minutosDeAtraso('2026-12-11T13:06:00Z'), 6);
+test('subtítulo: el horario del día, o por qué no hay atrasos', () => {
+  assert.equal(subtitulo(null), '');
+  assert.equal(subtitulo({ configured: false }), 'Configura el horario de tu empresa para ver atrasos');
+  assert.match(subtitulo({ configured: true, workingDay: false }), /Día no laborable/);
+  assert.equal(subtitulo(atrasosDelDia({})), 'Horario de entrada 08:00 · tolerancia 5 min');
+});
+
+test('estado de cada persona: el atraso viene del backend; el panel no lo calcula', () => {
+  const registros = [registro(1, 'Ana', 'ENTRADA', '13:20'), registro(2, 'Beto', 'ENTRADA', '13:00'),
+    registro(3, 'Caro', 'ENTRADA', '14:00'), registro(4, 'Dani', 'SALIDA', '22:00')];
+  const estados = (atrasos) => Object.fromEntries(resumir(registros, atrasos).map((f) => [f.nombre, f.estado]));
+  assert.deepEqual(estados(atrasosDelDia({ 1: 15, 2: 0, 3: 'exento' })),
+    { Ana: 'ATRASO', Beto: 'A_TIEMPO', Caro: 'SIN_CONTROL', Dani: 'SOLO_SALIDA' });
+  assert.deepEqual(estados({ configured: false, workingDay: false, employees: [] }),
+    { Ana: 'SIN_HORARIO', Beto: 'SIN_HORARIO', Caro: 'SIN_HORARIO', Dani: 'SOLO_SALIDA' });
+  assert.equal(estados(atrasosDelDia({ 1: null }, { workingDay: false, start: null })).Ana, 'NO_LABORABLE');
+  assert.equal(resumir(registros, atrasosDelDia({ 1: 15 }))[0].atraso, 15);
 });
 
 test('resumir: primera entrada, última salida y fotos de cada una', () => {
@@ -29,7 +50,7 @@ test('resumir: primera entrada, última salida y fotos de cada una', () => {
     registro(1, 'Ana', 'ENTRADA', '18:00'),
     registro(1, 'Ana', 'SALIDA', '22:00', 13),
     registro(2, 'Beto', 'ENTRADA', '13:20'),
-  ]);
+  ], atrasosDelDia({ 1: 0, 2: 20 }));
   assert.equal(filas.length, 2);
   const ana = filas.find((f) => f.nombre === 'Ana');
   assert.equal(ana.entrada, '2026-12-11T12:58:00Z');
@@ -42,13 +63,13 @@ test('resumir: primera entrada, última salida y fotos de cada una', () => {
 
 test('ordenar: atrasos primero; indicadores del día', () => {
   const filas = resumir([registro(1, 'Ana', 'ENTRADA', '12:58'), registro(2, 'Beto', 'ENTRADA', '13:20'),
-    registro(3, 'Caro', 'SALIDA', '22:00')]);
+    registro(3, 'Caro', 'SALIDA', '22:00')], atrasosDelDia({ 1: 0, 2: 20 }));
   assert.deepEqual(ordenarPorAtraso(filas).map((f) => f.nombre), ['Beto', 'Ana', 'Caro']);
   assert.deepEqual(indicadores(filas), { presentes: 2, aTiempo: 1, atrasos: 1, salieron: 1, otraSede: 0, teletrabajo: 0, fueraDeZona: 0 });
 });
 
 test('csv: separador «;», comillas escapadas y horas locales', () => {
-  const contenido = csv(resumir([registro(1, 'Ana "la jefa"', 'ENTRADA', '13:20')]));
+  const contenido = csv(resumir([registro(1, 'Ana "la jefa"', 'ENTRADA', '13:20')], atrasosDelDia({ 1: 20 })));
   const [cabecera, fila] = contenido.split('\r\n');
   assert.ok(cabecera.startsWith('"Empleado";"Entrada";"Salida";"Atraso (min)";"Origen entrada"'));
   assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"";"No";"No";"No";"";"";"";"";"";"";"";"";""');
@@ -94,6 +115,11 @@ function modelo(cambios = {}) {
     guardarReglas: async (datos) => ({ minIntervalSeconds: datos.intervalo, maxWorkdayHours: datos.jornada,
       outOfZone: datos.fueraDeZona, validateNetwork: datos.validarRed, version: datos.version + 1, byDefault: false }),
     historial: async () => [],
+    atrasos: async () => atrasosDelDia({}),
+    horario: async () => ({ current: null, upcoming: [], today: '2026-12-16' }),
+    guardarHorario: async () => null,
+    cancelarHorario: async () => null,
+    cambiarControlHorario: async () => null,
     agregarTeletrabajo: async () => null,
     quitarTeletrabajo: async () => null,
     liberarCelular: async () => null,
@@ -158,7 +184,7 @@ test('lectura: sin alta de empleados, sin administradoras y sin botones en las f
   assert.deepEqual(vista.ultima('pintarEmpleados').args[1],
     { restablecerPin: false, bajaYReactivar: false, escritorio: false, liberarCelular: false,
       sedes: [{ id: 1, name: 'Oficina principal', latitude: null, longitude: null, radiusM: null, main: true, active: true }],
-      cambiarSede: false, cambiarModo: false, teletrabajo: true });
+      cambiarSede: false, cambiarModo: false, teletrabajo: true, controlHorario: false });
 });
 
 test('crear administradora: muestra el enlace una vez y recarga la lista', async () => {
@@ -601,4 +627,59 @@ test('historial: «Ver más» trae la página siguiente y la suma; el operador s
   assert.deepEqual(paginas, [0, 1]);
   assert.deepEqual(pintado[1], { agregar: true, hayMas: false });
   assert.equal(pintado[0][0].quien, 'Operador del sistema');
+});
+
+// ---------- Horario de la empresa ----------
+test('horario: desde hoy o después, tolerancia de 0 a 120 y días completos', () => {
+  const hoy = '2026-12-16';
+  const lunes = [{ dia: 'MONDAY', entrada: '08:00', salida: '17:00' }];
+  assert.equal(problemaDeHorario({ desde: hoy, tolerancia: 5, dias: lunes }, hoy), null);
+  assert.match(problemaDeHorario({ desde: '2026-12-15', tolerancia: 5, dias: lunes }, hoy), /pasado/);
+  assert.match(problemaDeHorario({ desde: hoy, tolerancia: 121, dias: lunes }, hoy), /0 a 120/);
+  assert.match(problemaDeHorario({ desde: hoy, tolerancia: 5, dias: [] }, hoy), /al menos un día/);
+  assert.match(problemaDeHorario({ desde: hoy, tolerancia: 5, dias: [{ dia: 'SATURDAY', entrada: '08:00', salida: '08:00' }] }, hoy),
+    /^Sábado/);
+});
+
+test('historial del horario: días, tolerancia, fecha y empleado en palabras', () => {
+  assert.deepEqual(describirCambio({ action: 'SCHEDULE_SAVED', changes: {
+    from: { before: null, after: '2027-01-05' }, toleranceMinutes: { before: 5, after: 10 },
+    saturday: { before: '08:00–12:00', after: null } } }), {
+    accion: 'Programó el horario',
+    detalles: ['Rige desde: — → 05/01/2027', 'Tolerancia: 5 min → 10 min', 'Sábado: 08:00–12:00 → no se trabaja'],
+  });
+  assert.deepEqual(describirCambio({ action: 'EMPLOYEE_ATTENDANCE_CONTROL_CHANGED', changes: {
+    attendanceControl: { before: true, after: false }, employee: { before: null, after: 'A1 · Ana' } } }), {
+    accion: 'Cambió el control de horario de un empleado',
+    detalles: ['Empleado: A1 · Ana', 'Control de horario: sí → no'],
+  });
+});
+
+test('reporte: pide los atrasos al backend y muestra el subtítulo; si fallan, el reporte se ve igual', async () => {
+  const sinHorario = new PanelPresenter(vista, modelo({ atrasos: async () => ({ configured: false, workingDay: false,
+    employees: [] }) }), reloj);
+  await sinHorario.iniciar();
+  await new Promise((r) => setImmediate(r));   // cargar() no se espera en iniciar()
+  assert.equal(vista.ultima('mostrarSubtitulo').args[0], 'Configura el horario de tu empresa para ver atrasos');
+
+  const caido = new PanelPresenter(vista, modelo({ atrasos: async () => { throw errorApi(500, null, 'x'); },
+    reporte: async () => [registro(1, 'Ana', 'ENTRADA', '13:20')] }), reloj);
+  await caido.iniciar();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(vista.ultima('pintarReporte').args[0][0].estado, 'SIN_HORARIO');
+  assert.equal(vista.ultima('mostrarSubtitulo').args[0], '');
+});
+
+test('horario: guardar valida antes de llamar y recarga; cancelar pide confirmación', async () => {
+  const guardados = [];
+  const m = modelo({ guardarHorario: async (d) => { guardados.push(d); } });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.iniciar();
+  await p.cargarConfiguracion();
+  await p.guardarHorario({ desde: '2026-12-01', tolerancia: 5, dias: [{ dia: 'MONDAY', entrada: '08:00', salida: '17:00' }] });
+  assert.match(vista.ultima('mostrarErrorHorario').args[0], /pasado/);
+  assert.equal(guardados.length, 0);
+  await p.guardarHorario({ desde: '2026-12-16', tolerancia: 5, dias: [{ dia: 'MONDAY', entrada: '08:00', salida: '17:00' }] });
+  assert.equal(guardados.length, 1);
+  assert.match(vista.ultima('mostrarExitoHorario').args[0], /desde hoy/);
 });

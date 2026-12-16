@@ -1,5 +1,6 @@
 package com.asistencia.core.application.port.in;
 
+import com.asistencia.core.domain.model.AuditEntry.Actor;
 import com.asistencia.core.domain.model.PunchMode;
 
 import java.time.LocalDate;
@@ -36,11 +37,18 @@ public interface ManageEmployeesUseCase {
     void cambiarModo(Long companyId, Long employeeId, PunchMode modo);
 
     /**
+     * Con o sin control de horario: sin él (cargos de confianza) puede marcar o no, pero nunca genera atraso.
+     * Queda en la bitácora.
+     */
+    void cambiarControlHorario(Long companyId, Long employeeId, Boolean controlado, Actor quien, String ip);
+
+    /**
      * @param siteId          su sede · @param punchMode cómo marca: TABLET o DESK
      * @param remoteWorkUntil si hoy tiene teletrabajo, el último día del período; si no, null
+     * @param attendanceControlled false = sin control de horario (no genera atraso)
      */
     record EmployeeSummary(Long id, String code, String name, String position, boolean active, boolean pinPending,
-                           Long siteId, PunchMode punchMode, LocalDate remoteWorkUntil) {
+                           Long siteId, PunchMode punchMode, LocalDate remoteWorkUntil, boolean attendanceControlled) {
     }
 
     record CreatedEmployee(Long id, String code, String name, String temporaryPin) {

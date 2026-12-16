@@ -2,6 +2,7 @@ package com.asistencia.core.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
+import com.asistencia.core.application.port.out.AuditLog;
 import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
@@ -9,6 +10,8 @@ import com.asistencia.core.application.port.out.OfficeSiteRepository;
 import com.asistencia.core.application.port.out.RemoteWorkRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
+import com.asistencia.core.domain.model.AuditEntry.Actor;
+import com.asistencia.core.domain.model.AuditEntry;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
@@ -33,11 +36,14 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
     private final AttendanceRules reglas;
     private final EmployeeSessionRepository sesiones;
     private final SecretProtector secretos;
+    private final AuditLog auditoria;
     private final Clock reloj;
 
     public ManageEmployeesService(EmployeeRepository empleados, EmployeeSessionRepository sesiones,
                                   SecretProtector secretos, OfficeSiteRepository sedes, CompanyRepository companies,
-                                  RemoteWorkRepository teletrabajo, AttendanceRules reglas, Clock reloj) {
+                                  RemoteWorkRepository teletrabajo, AttendanceRules reglas, AuditLog auditoria,
+                                  Clock reloj) {
+        this.auditoria = auditoria;
         this.teletrabajo = teletrabajo;
         this.reglas = reglas;
         this.empleados = empleados;
@@ -53,7 +59,7 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
         Map<Long, LocalDate> enTeletrabajo = teletrabajo.enTeletrabajoHoy(companyId, reglas.diaDe(reloj.instant()));
         return empleados.deEmpresa(companyId).stream()
                 .map(e -> new EmployeeSummary(e.id(), e.codigo(), e.nombre(), e.cargo(), e.activo(), e.pinTemporal(),
-                        e.siteId(), e.modo(), enTeletrabajo.get(e.id())))
+                        e.siteId(), e.modo(), enTeletrabajo.get(e.id()), e.controlHorario()))
                 .toList();
     }
 
@@ -129,6 +135,24 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
             // La PC ya no le sirve: su sesión ahí se cierra (la del celular sigue, ahora muestra su QR)
             sesiones.revokeActive(empleado.id(), Channel.DESK, reloj.instant(), RevokeReason.ADMIN);
         }
+    }
+
+    @Override
+    @Transactional
+    public void cambiarControlHorario(Long companyId, Long employeeId, Boolean controlado, Actor quien, String ip) {
+        if (controlado == null) {
+            throw new DomainException(CoreError.DATOS_NO_VALIDOS);
+        }
+        Employee empleado = deLaEmpresa(companyId, employeeId);
+        if (empleado.controlHorario() == controlado) {
+            return;   // sin cambios: nada que guardar ni que auditar
+        }
+        empleados.guardar(empleado.conControlHorario(controlado));
+        auditoria.registrar(AuditEntry.nueva(companyId, quien, AuditEntry.CONTROL_HORARIO_CAMBIADO,
+                AuditEntry.EMPLEADO, empleado.id(),
+                Map.of("attendanceControl", new AuditEntry.Change(empleado.controlHorario(), controlado),
+                        "employee", new AuditEntry.Change(null, empleado.codigo() + " · " + empleado.nombre())),
+                ip, reloj.instant()));
     }
 
     /** Quien marca desde su PC necesita que su sede tenga ubicación: si no, todo quedaría «fuera de zona». */

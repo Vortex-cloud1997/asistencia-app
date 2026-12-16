@@ -13,6 +13,8 @@ export class PanelModel {
 
   // Asistencia
   reporte(fecha) { return this.llamar(`api/admin/daily-report?date=${fecha}`, { metodo: 'GET' }); }
+  /** Calculados en el backend con el horario que regía ese día. */
+  atrasos(fecha) { return this.llamar(`api/admin/lateness?date=${fecha}`, { metodo: 'GET' }); }
 
   // Empleados
   empleados() { return this.llamar('api/admin/employees', { metodo: 'GET' }); }
@@ -61,6 +63,18 @@ export class PanelModel {
       cuerpo: { minIntervalSeconds: intervalo, maxWorkdayHours: jornada, outOfZone: fueraDeZona,
         validateNetwork: validarRed, version },
     });
+  }
+  // Horario de la empresa (solo rol ADMIN). dias: [{ dia: 'MONDAY', entrada: '08:00', salida: '17:00' }]
+  horario() { return this.llamar('api/admin/company/schedule', { metodo: 'GET' }); }
+  guardarHorario({ desde, tolerancia, dias }) {
+    return this.llamar('api/admin/company/schedule', {
+      cuerpo: { from: desde, toleranceMinutes: tolerancia,
+        days: dias.map(({ dia, entrada, salida }) => ({ day: dia, start: entrada, end: salida })) },
+    });
+  }
+  cancelarHorario(id) { return this.llamar(`api/admin/company/schedule/${id}`, { metodo: 'DELETE' }); }
+  cambiarControlHorario(id, controlado) {
+    return this.llamar(`api/admin/employees/${id}/attendance-control`, { cuerpo: { controlled: controlado } });
   }
   historial(pagina = 0) { return this.llamar(`api/admin/audit?page=${pagina}`, { metodo: 'GET' }); }
 
@@ -120,18 +134,57 @@ export function problemaDeReglas({ intervalo, jornada }) {
   return null;
 }
 
+/** Los días en el orden del panel, con su nombre. */
+export const DIAS = [['MONDAY', 'Lunes'], ['TUESDAY', 'Martes'], ['WEDNESDAY', 'Miércoles'], ['THURSDAY', 'Jueves'],
+  ['FRIDAY', 'Viernes'], ['SATURDAY', 'Sábado'], ['SUNDAY', 'Domingo']];
+
+/**
+ * Mismas reglas que el servidor: desde hoy o después (AAAA-MM-DD, se comparan como texto), tolerancia de 0 a 120
+ * y al menos un día con entrada y salida distintas. Devuelve el problema, o null.
+ */
+export function problemaDeHorario({ desde, tolerancia, dias }, hoy) {
+  if (!desde || desde < hoy) {
+    return 'El horario rige desde hoy o una fecha futura: el pasado no se cambia.';
+  }
+  if (!Number.isInteger(tolerancia) || tolerancia < 0 || tolerancia > 120) {
+    return 'La tolerancia va de 0 a 120 minutos.';
+  }
+  if (!dias.length) {
+    return 'Marca al menos un día que se trabaje.';
+  }
+  const incompleto = dias.find(({ entrada, salida }) => !entrada || !salida || entrada === salida);
+  if (incompleto) {
+    const nombre = DIAS.find(([dia]) => dia === incompleto.dia)[1];
+    return `${nombre}: pon la entrada y la salida (distintas).`;
+  }
+  return null;
+}
+
 /** Cada página del historial trae como mucho esto (si trae menos, no hay más). */
 export const TAMANO_HISTORIAL = 50;
 
 const ACCIONES = {
   COMPANY_RULES_UPDATED: 'Cambió las reglas de marcación',
+  SCHEDULE_SAVED: 'Programó el horario',
+  SCHEDULE_CANCELLED: 'Canceló un horario programado',
+  EMPLOYEE_ATTENDANCE_CONTROL_CHANGED: 'Cambió el control de horario de un empleado',
 };
 
+const conGuion = (formato) => (v) => (v == null ? '—' : formato(v));
+
+/** «2027-01-05» → «05/01/2027» (es una fecha, no un instante: sin zona horaria). */
+const fechaDia = (iso) => iso.split('-').reverse().join('/');
+
 const CAMPOS = {
+  employee: ['Empleado', conGuion(String)],
   minIntervalSeconds: ['Tiempo mínimo entre marcaciones', (v) => `${v} s`],
   maxWorkdayHours: ['Jornada máxima', (v) => `${v} h`],
   outOfZone: ['Fuera de zona', (v) => (v === 'RECHAZAR' ? 'no se registra' : 'se registra')],
   validateNetwork: ['La tablet verifica la red', (v) => (v ? 'sí' : 'no')],
+  from: ['Rige desde', conGuion(fechaDia)],
+  toleranceMinutes: ['Tolerancia', conGuion((v) => `${v} min`)],
+  ...Object.fromEntries(DIAS.map(([dia, nombre]) => [dia.toLowerCase(), [nombre, (v) => v ?? 'no se trabaja']])),
+  attendanceControl: ['Control de horario', (v) => (v ? 'sí' : 'no')],
 };
 
 /**
@@ -143,6 +196,7 @@ export function describirCambio({ action, changes = {} }) {
     .sort(([a], [b]) => orden(a) - orden(b))
     .map(([campo, { before, after }]) => {
       const [etiqueta, formato] = CAMPOS[campo] ?? [campo, (v) => String(v ?? '—')];
+      if (campo === 'employee') return `${etiqueta}: ${formato(after)}`;   // a quién, no un cambio
       return `${etiqueta}: ${formato(before)} → ${formato(after)}`;
     });
   return { accion: ACCIONES[action] ?? action, detalles };

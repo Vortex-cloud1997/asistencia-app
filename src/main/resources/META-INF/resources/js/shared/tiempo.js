@@ -1,4 +1,7 @@
-/** Fechas y horas en la zona de la empresa, sin importar la del equipo. TODO: zona desde el backend. */
+/**
+ * Fechas y horas en la zona de la empresa, sin importar la del equipo. La zona es global por ahora: debe ser la
+ * misma que asistencia.zona-horaria del backend.
+ */
 export const ZONA = 'America/Guayaquil';
 
 const formatoHora = new Intl.DateTimeFormat('es-EC', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false });
@@ -17,12 +20,6 @@ export const fechaCorta = (instante) => formatoCorto.format(new Date(instante));
 export function fechaLarga(instante = new Date()) {
   const texto = formatoFecha.format(new Date(instante)).replace(',', '');
   return texto.charAt(0).toUpperCase() + texto.slice(1);
-}
-
-/** Minutos desde la medianoche, en la zona de la empresa. */
-export function minutosDelDia(instante) {
-  const [h, m] = formatoHora.format(new Date(instante)).split(':').map(Number);
-  return h * 60 + m;
 }
 
 /** Actualiza un elemento con la hora cada segundo. */

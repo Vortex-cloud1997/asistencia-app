@@ -225,6 +225,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/employees/{id}/reset-pin` | `PIN_RESET` | Cookie `admin_session` | `200` PIN temporal nuevo; cierra su sesión · `401` · `403` · `404` |
 | `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` · `401` · `403` · `404` |
 | `POST /api/admin/employees/{id}/site` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` cambia su sede (`siteId`) · `401` · `403` · `404` · `409` sede desactivada, o sin ubicación para quien marca desde su PC |
+| `POST /api/admin/employees/{id}/attendance-control` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` con o sin control de horario (`controlled`); sin él (cargos de confianza) nunca tiene atraso. Queda en la bitácora · `400` · `401` · `403` · `404` |
 | `POST /api/admin/employees/{id}/punch-mode` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` cambia cómo marca (`punchMode`: `TABLET`/`DESK`); a `TABLET` cierra su sesión de la PC · `400` · `401` · `403` · `404` · `409` su sede sin ubicación |
 | `GET /api/admin/sites` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` sedes de la empresa (la principal primero), con su ubicación si tienen · `401` · `403` |
 | `POST /api/admin/sites` · `PUT /api/admin/sites/{id}` | `COMPANY_SETTINGS` | Cookie `admin_session` | `201`/`200` sede con `name` y, opcional, `latitude`, `longitude`, `radiusM` (las tres o ninguna) · `400` · `401` · `403` · `404` · `409` |
@@ -233,6 +234,9 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `DELETE /api/admin/mobile-devices/{employeeId}` | `DEVICE_RELEASE` | Cookie `admin_session` | `204` libera el celular y cierra su sesión del celular (idempotente) · `401` · `403` · `404` |
 | `GET /api/admin/remote-work?employeeId=` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` períodos de teletrabajo del empleado que no han terminado (`id`, `from`, `to`) · `401` · `403` · `404` |
 | `POST /api/admin/remote-work` · `DELETE /api/admin/remote-work/{id}` | `REMOTE_WORK_MANAGE` (solo ADMIN) | Cookie `admin_session` | `201` período (`employeeId`, `from`, `to`, ambos días incluidos; sin motivo) · `204` · `400` · `401` · `403` · `404` · `409` se cruza con otro |
+| `GET /api/admin/lateness?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` atrasos del día calculados con el horario que regía ese día: `configured` (false = la empresa no tenía horario), `workingDay`, `start`, `toleranceMinutes` y por empleado que marcó ENTRADA `minutesLate` (0 = a tiempo; null si no aplica) y `exempt` · `401` · `403` |
+| `GET /api/admin/company/schedule` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` `current` (el que rige hoy, o null), `upcoming` (programados) y `today` · `401` · `403` |
+| `POST /api/admin/company/schedule` · `DELETE /api/admin/company/schedule/{id}` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` programa una versión desde `from` (hoy o futura; misma fecha = reemplaza) con `toleranceMinutes` (0–120, de gracia: el atraso se cuenta desde que termina) y `days` (solo los que se trabajan: `day`, `start`, `end`) · `204` cancela una que aún no empieza · `400` · `401` · `403` · `404` · `409` `HORARIO_YA_EMPEZO` |
 | `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay), con su `origen` (`TABLET`/`DESK`/`REMOTE` desde la app sin QR), la `sede` donde se marcó, si fue `otraSede` y si fue `teletrabajo`, y en las del celular `ubicacion` (coordenadas, precisión, distancia y `fueraDeZona`) · `401` · `403` |
 | `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
 | `GET /api/admin/company/rules` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` reglas de marcación: `minIntervalSeconds`, `maxWorkdayHours`, `outOfZone` (`REGISTRAR`/`RECHAZAR`), `validateNetwork`, `version` y `byDefault` (true si aún usa las del despliegue) · `401` · `403` |
@@ -271,6 +275,8 @@ Todos los errores tienen la misma forma:
 | `MARCA_DESDE_SU_PC` | 403 | Pedir el QR del celular siendo alguien que marca desde su PC |
 | `SEDE_SIN_UBICACION` | 409 | Poner a marcar desde su PC a alguien cuya sede no tiene ubicación |
 | `SIN_TELETRABAJO_HOY` | 403 | Marcar desde la app, sin QR, un día sin teletrabajo |
+| `HORARIO_NO_VALIDO` · `HORARIO_FECHA_PASADA` | 400 | Horario sin días, entrada igual a salida, tolerancia fuera de 0–120, o con fecha anterior a hoy (el pasado no se cambia) |
+| `HORARIO_YA_EMPEZO` · `HORARIO_NO_ENCONTRADO` | 409 · 404 | Cancelar un horario que ya rige (se reemplaza con otro desde hoy) o de otra empresa |
 | `REGLAS_NO_VALIDAS` | 400 | Reglas incompletas o fuera de rango (intervalo de 10 a 1800 s, jornada de 2 a 24 h) |
 | `REGLAS_CAMBIARON` | 409 | Se guardaron las reglas con una `version` vieja: otra administradora las cambió antes |
 | `TELETRABAJO_FECHAS_NO_VALIDAS` · `TELETRABAJO_SE_CRUZA` · `TELETRABAJO_NO_ENCONTRADO` | 400 · 409 · 404 | Períodos de teletrabajo: fechas invertidas, ya terminadas o de más de un año; cruce con otro período; período de otra empresa o inexistente |
@@ -423,6 +429,8 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 `CompanyIdentityTest` cubre la identidad de la empresa en la app; `ServiceWorkerTest` y `ServiceWorkerRetirementTest`, el service worker normal y el procedimiento correctivo.
 
+Modo escritorio, sedes y reglas: `DeskSessionTest`, `DeskPunchTest` y `DeskPunchRejectTest` (sesiones de la PC, marcar con ubicación y foto, fuera de zona con `RECHAZAR`), `RegisteredPhoneTest` (celular registrado), `SitesTest` (sedes y «otra sede»), `FormaDeMarcarTest` (tablet o PC por empleado), `TeletrabajoTest` (períodos y marcar desde casa), `CompanyRulesTest` (reglas por empresa y bitácora de solo agregar) y `ScheduleTest` (horario por versiones, tolerancia de gracia, día no laborable, sin control de horario). `RolesTest`, `PermissionCoverageTest` (todo endpoint del panel declara su permiso) y `ArchitectureTest` (zonas y capas) cuidan el orden.
+
 Pruebas de dominio, sin servidor ni base (milisegundos): `LastPunchTest` (regla de alternancia y su límite) y `WorkdayAssemblerTest` (almuerzo, turno nocturno, almuerzo de madrugada, salida olvidada, pausa larga, jornada en curso).
 
 ## Seguridad
@@ -547,15 +555,17 @@ En el lab, cada sentencia se ejecuta con `sudo k3s kubectl -n asistencia exec -i
 
 ```
 src/main/resources/db
-├── migration/          esquema (V1, V2, V3 empresas, V4 empresa obligatoria, V5 sesiones, V6 tablet activa, V7 administradoras, V8 PIN temporal): va a todos los ambientes
+├── migration/          esquema, de V1 a V18 (empresas, sesiones, administradoras y roles, modo escritorio, sedes,
+│                       teletrabajo, reglas por empresa y bitácora, horario): va a todos los ambientes
 └── demo/               empresa demo y sus datos (V1.1, V3.1): solo lab y desarrollo
 
 src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alternancia (V5.1)
 
 src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el mismo Quarkus
-├── index.html          credencial del empleado (login + Mi QR)
+├── index.html          app del empleado, MarcaQR (login, Mi QR o «Marcar», teletrabajo)
+├── escritorio.html     la PC del empleado: muestra el QR que escanea su celular
 ├── validador.html      quiosco de la tablet
-├── panel.html          panel de la administradora (ingreso, asistencia del día, empleados)
+├── panel.html          panel de la administradora (asistencia, empleados, administradoras, configuración, historial)
 ├── activar.html        definir la contraseña con el enlace de acceso
 ├── css/estilos.css     tokens y componentes (un solo color de acento)
 ├── js/                 módulos ES con MVP: shared/ y una carpeta por pantalla (ver ARQUITECTURA.md §10)
@@ -570,11 +580,12 @@ src/main/java/com/asistencia
 ├── core                         lo que usan todos los modos
 │   ├── domain
 │   │   ├── error/               CoreError
-│   │   ├── model/               Company, Employee, EmployeeSession, QrToken, Punch, LastPunch,
-│   │   │                        PunchType, PunchTime, WorkPeriod, Workday, Administrator…
-│   │   └── service/             WorkdayAssembler
+│   │   ├── model/               Company, Employee, EmployeeSession, QrToken, Punch, LastPunch, OfficeSite,
+│   │   │                        RemoteWorkPeriod, CompanyRules, WorkSchedule, AuditEntry, Administrator…
+│   │   └── service/             SiteLocator (en qué sede cayó una marca), WorkdayAssembler
 │   ├── application
-│   │   ├── AttendanceRules      vigencias, zona horaria, intervalo mínimo, duración y pausa de jornada
+│   │   ├── AttendanceRules      vigencias del QR, zona horaria y pausa de jornada (lo técnico)
+│   │   ├── CompanyRulesProvider las reglas de cada empresa, o las del despliegue si no guardó las suyas
 │   │   ├── port/in/  port/out/  casos de uso y repositorios (interfaces)
 │   │   └── service/             implementación de los casos de uso
 │   └── infrastructure
@@ -583,10 +594,13 @@ src/main/java/com/asistencia
 │       └── out/                 persistence/ (JPA y Panache) · security/ (SecretProtectorAdapter)
 └── mode
     ├── tablet                   tablets, latido, validación de red
-    └── desk                     modo escritorio (en construcción): configuración, sesión y QR de la PC
-        ├── domain/              Device, NetworkPolicy, TabletError
-        ├── application/         TabletRules, casos de uso de QR, latido, validar y equipos
-        └── infrastructure/      DeviceResource, QrTokenResource, TabletOperatorResource, DeviceEntity…
+    │   ├── domain/              Device, NetworkPolicy, TabletError
+    │   ├── application/         TabletRules, casos de uso de QR, latido, validar y equipos
+    │   └── infrastructure/      DeviceResource, QrTokenResource, TabletOperatorResource, DeviceEntity…
+    └── desk                     modo escritorio: sesión y QR de la PC, celular registrado, marcar con ubicación
+        ├── domain/              MobileDevice, DeskError
+        ├── application/         casos de uso de la PC, del celular registrado y de la marcación
+        └── infrastructure/      DeskEmployeeResource, DeskPunchResource, MobileDevicesResource…
 ```
 
 ## Convenciones
@@ -621,5 +635,7 @@ src/main/java/com/asistencia
 - [x] Reglas de marcación por empresa en el panel (intervalo, jornada máxima, fuera de zona, red de la tablet), con bitácora de auditoría de solo agregar
 - [ ] Auditar las demás acciones del panel y del operador (hoy solo las reglas)
 - [ ] Mostrar el código de empleado en el panel y el CSV
-- [ ] Horario configurable y cálculo de horas extras
-- [ ] Pruebas automatizadas de dominio y API
+- [x] Horario de la empresa por versiones (desde hoy o después) y atrasos calculados en el backend; empleados sin control de horario
+- [ ] Ausencias (quién tenía que trabajar y no marcó)
+- [ ] Horas extras, almuerzo y jornadas con pausa máxima
+- [x] Pruebas automatizadas de dominio y API

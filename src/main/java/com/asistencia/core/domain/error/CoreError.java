@@ -47,6 +47,15 @@ public enum CoreError implements ErrorCode {
     OPERADOR_NO_AUTORIZADO(UNAUTHENTICATED, "Llave de operador no válida."),
     DATOS_NO_VALIDOS(INVALID_INPUT, "Revisa los datos enviados."),
 
+    // Sedes
+    SEDE_NO_ENCONTRADA(NOT_FOUND, "Sede no encontrada."),
+    SEDE_YA_EXISTE(CONFLICT, "Ya existe una sede con ese nombre."),
+    SEDE_PRINCIPAL(CONFLICT, "La sede principal no se puede desactivar."),
+    SEDE_CON_EMPLEADOS(CONFLICT, "La sede tiene empleados activos: cámbialos de sede antes de desactivarla."),
+    SEDE_INACTIVA(CONFLICT, "La sede está desactivada."),
+    SEDE_PRINCIPAL_SIN_UBICACION(CONFLICT,
+            "En el modo escritorio la sede principal necesita su ubicación en el mapa."),
+
     // Panel de administración
     ACCESO_INVALIDO(UNAUTHENTICATED, "Correo o contraseña incorrectos."),
     ENLACE_NO_VALIDO(INVALID_INPUT, "El enlace no es válido o ya venció. Pide uno nuevo."),

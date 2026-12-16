@@ -10,6 +10,9 @@ export class PanelView {
   miniaturas = new Map();
   manejadorAccion = () => {};
   manejadorAccionAdministradora = () => {};
+  manejadorAccionSede = () => {};
+  /** La sede que se está editando (null = sede nueva). */
+  sedeEditada = null;
   /** Mapa de Leaflet (se crea la primera vez que se muestra) y la ubicación elegida en él. */
   mapa = null;
   marcador = null;
@@ -20,10 +23,10 @@ export class PanelView {
     // Interacciones solo visuales: no pasan por el presentador
     porId('cerrar-pin').addEventListener('click', () => this.ocultarPin());
     porId('cerrar-enlace').addEventListener('click', () => this.ocultarEnlace());
-    // Elegir el modo, mover el radio y «usar mi ubicación» solo cambian la pantalla: no pasan por el presentador
-    for (const opcion of document.querySelectorAll('input[name="modo"]')) {
-      opcion.addEventListener('change', () => this.#mostrarBloqueEscritorio(opcion.value === 'DESK'));
-    }
+    // Mostrar el mapa, mover el radio y «usar mi ubicación» solo cambian la pantalla: no pasan por el presentador
+    porId('sede-con-ubicacion').addEventListener('change',
+      () => this.#mostrarBloqueEscritorio(porId('sede-con-ubicacion').checked));
+    porId('cancelar-sede').addEventListener('click', () => this.cerrarEditorSede());
     porId('radio').addEventListener('input', () => this.#actualizarRadio());
     porId('mi-ubicacion').addEventListener('click', () => this.#usarMiUbicacion());
     porId('cerrar-fotos').addEventListener('click', () => porId('dialogo-fotos').close());
@@ -62,6 +65,7 @@ export class PanelView {
         codigo: porId('nuevo-codigo').value,
         nombre: porId('nuevo-nombre').value,
         cargo: porId('nuevo-cargo').value,
+        sede: porId('campo-sede-empleado').hidden ? null : Number(porId('nueva-sede').value),
       });
     });
   }
@@ -87,13 +91,31 @@ export class PanelView {
     this.manejadorAccionAdministradora = manejador;
   }
 
-  /** Al guardar: el modo elegido, el punto del mapa y el radio. */
+  /** Al guardar: el modo elegido. La ubicación es de cada sede. */
   alGuardarModo(manejador) {
     porId('form-modo').addEventListener('submit', (evento) => {
       evento.preventDefault();
-      const modo = document.querySelector('input[name="modo"]:checked')?.value ?? 'TABLET';
+      manejador({ modo: document.querySelector('input[name="modo"]:checked')?.value ?? 'TABLET' });
+    });
+  }
+
+  alAgregarSede(manejador) {
+    porId('agregar-sede').addEventListener('click', () => manejador());
+  }
+
+  /** accion: 'editar' | 'desactivar' | 'reactivar' */
+  alAccionSede(manejador) {
+    this.manejadorAccionSede = manejador;
+  }
+
+  /** Al guardar la sede: el nombre, si tiene ubicación, el punto del mapa y el radio. */
+  alGuardarSede(manejador) {
+    porId('form-sede').addEventListener('submit', (evento) => {
+      evento.preventDefault();
       manejador({
-        modo,
+        id: this.sedeEditada?.id ?? null,
+        nombre: porId('nombre-sede').value,
+        conUbicacion: porId('sede-con-ubicacion').checked,
         latitud: this.punto?.lat ?? null,
         longitud: this.punto?.lng ?? null,
         radio: Number(porId('radio').value),
@@ -156,9 +178,12 @@ export class PanelView {
     porId('filas').replaceChildren();
   }
 
-  /** mostrar.fueraDeZona: la tarjeta «Fuera de zona» (modo escritorio, o si hay alguna). */
+  /**
+   * mostrar.fueraDeZona: la tarjeta «Fuera de zona» (modo escritorio, o si hay alguna).
+   * mostrar.sedes: con varias sedes, debajo de cada hora va también la sede donde se marcó.
+   */
   pintarReporte(filas, { presentes, aTiempo, atrasos, salieron, fueraDeZona }, mostrar = {}) {
-    porId('filas').replaceChildren(...filas.map((f) => this.#filaReporte(f)));
+    porId('filas').replaceChildren(...filas.map((f) => this.#filaReporte(f, Boolean(mostrar.sedes))));
     porId('vacio').hidden = filas.length > 0;
     porId('k-presentes').textContent = presentes;
     porId('k-a-tiempo').textContent = aTiempo;
@@ -181,7 +206,7 @@ export class PanelView {
     URL.revokeObjectURL(enlace.href);
   }
 
-  #filaReporte({ nombre, iniciales, entrada, salida, atraso, fotoEntrada, fotoSalida, lugarEntrada, lugarSalida }) {
+  #filaReporte({ nombre, iniciales, entrada, salida, atraso, fotoEntrada, fotoSalida, lugarEntrada, lugarSalida }, conSede) {
     const tr = document.createElement('tr');
     const persona = celda();
     persona.firstChild.className = 'persona';
@@ -201,7 +226,7 @@ export class PanelView {
       estado.firstChild.append(crear('span', 'chip chip--exito', 'A tiempo'));
     }
 
-    tr.append(persona, marcacion(entrada, lugarEntrada), marcacion(salida, lugarSalida), estado);
+    tr.append(persona, marcacion(entrada, lugarEntrada, conSede), marcacion(salida, lugarSalida, conSede), estado);
     return tr;
   }
 
@@ -274,7 +299,13 @@ export class PanelView {
     porId('aviso-pin').hidden = true;
   }
 
-  #filaEmpleado(empleado, { restablecerPin, bajaYReactivar, escritorio, liberarCelular }) {
+  /** Las sedes activas para el alta; con una sola, el campo no se muestra (va a la principal). */
+  prepararAltaSedes(sedes) {
+    porId('campo-sede-empleado').hidden = sedes.length < 2;
+    porId('nueva-sede').replaceChildren(...sedes.map((s) => opcion(s.id, s.name)));
+  }
+
+  #filaEmpleado(empleado, { restablecerPin, bajaYReactivar, escritorio, liberarCelular, sedes = [], cambiarSede }) {
     const { code, name, position, active, pinPending, celularDesde } = empleado;
     const tr = document.createElement('tr');
     const estado = celda();
@@ -295,8 +326,25 @@ export class PanelView {
     if (!active && bajaYReactivar) botones.push(this.#accion('Reactivar', 'reactivar', empleado));
     botones.forEach((boton, i) => acciones.firstChild.append(...(i ? [' ', boton] : [boton])));
     if (!botones.length) acciones.firstChild.append('—');
-    tr.append(texto(code), texto(name), texto(position ?? '—'), estado, acciones);
+    tr.append(texto(code), texto(name), texto(position ?? '—'), this.#celdaSede(empleado, sedes, cambiarSede && active),
+      estado, acciones);
     return tr;
+  }
+
+  /** Su sede; quien puede cambiarla ve un selector con las sedes activas. */
+  #celdaSede(empleado, sedes, editable) {
+    if (!editable) {
+      return texto(empleado.sede ?? '—');
+    }
+    const td = celda();
+    const selector = crear('select', 'selector-sede');
+    selector.setAttribute('aria-label', `Sede de ${empleado.name}`);
+    selector.append(...sedes.map((s) => opcion(s.id, s.name)));
+    selector.value = String(empleado.siteId);
+    selector.addEventListener('change', () =>
+      this.manejadorAccion('cambiar-sede', { ...empleado, siteId: Number(selector.value) }));
+    td.firstChild.append(selector);
+    return td;
   }
 
   #accion(etiqueta, accion, empleado) {
@@ -386,14 +434,68 @@ export class PanelView {
     return boton;
   }
 
-  // ---------- Configuración: modo de marcación y mapa ----------
-  mostrarConfiguracion({ punchMode, latitude, longitude, radiusM }) {
+  // ---------- Configuración: modo de marcación y sedes ----------
+  mostrarConfiguracion({ punchMode }) {
     for (const opcion of document.querySelectorAll('input[name="modo"]')) {
       opcion.checked = opcion.value === punchMode;
     }
-    porId('radio').value = radiusM ?? 150;
-    this.punto = latitude == null ? null : { lat: latitude, lng: longitude };
-    this.#mostrarBloqueEscritorio(punchMode === 'DESK');
+  }
+
+  pintarSedes(sedes) {
+    porId('filas-sedes').replaceChildren(...sedes.map((sede) => this.#filaSede(sede)));
+  }
+
+  mostrarErrorSedes(mensaje) {
+    aviso(porId('error-sedes'), mensaje);
+  }
+
+  mostrarErrorSede(mensaje) {
+    aviso(porId('error-sede'), mensaje);
+  }
+
+  /** sede null = agregar una nueva. */
+  abrirEditorSede(sede) {
+    this.sedeEditada = sede;
+    porId('titulo-editor-sede').textContent = sede ? `Editar «${sede.name}»` : 'Agregar sede';
+    porId('nombre-sede').value = sede?.name ?? '';
+    const conUbicacion = !sede || sede.latitude != null;
+    porId('sede-con-ubicacion').checked = conUbicacion;
+    porId('radio').value = sede?.radiusM ?? 150;
+    this.punto = sede?.latitude != null ? { lat: sede.latitude, lng: sede.longitude } : null;
+    this.mostrarErrorSede(null);
+    porId('form-sede').hidden = false;
+    this.#mostrarBloqueEscritorio(conUbicacion);
+    porId('form-sede').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    porId('nombre-sede').focus({ preventScroll: true });
+  }
+
+  cerrarEditorSede() {
+    this.sedeEditada = null;
+    porId('form-sede').hidden = true;
+  }
+
+  #filaSede(sede) {
+    const { name, main, active, latitude, radiusM } = sede;
+    const tr = document.createElement('tr');
+    const nombre = celda();
+    nombre.firstChild.append(name);
+    if (main) nombre.firstChild.append(' ', crear('span', 'chip chip--neutro', 'Principal'));
+    const estado = celda();
+    estado.firstChild.append(crear('span', active ? 'chip chip--exito' : 'chip chip--neutro', active ? 'Activa' : 'Desactivada'));
+    const acciones = celda();
+    const botones = [this.#botonSede('Editar', 'editar', sede)];
+    if (active && !main) botones.push(this.#botonSede('Desactivar', 'desactivar', sede));
+    if (!active) botones.push(this.#botonSede('Reactivar', 'reactivar', sede));
+    botones.forEach((boton, i) => acciones.firstChild.append(...(i ? [' ', boton] : [boton])));
+    tr.append(nombre, texto(latitude != null ? `Radio ${radiusM} m` : 'Sin ubicación (solo tablets)'), estado, acciones);
+    return tr;
+  }
+
+  #botonSede(etiqueta, accion, sede) {
+    const boton = crear('button', 'boton boton--secundario', etiqueta);
+    boton.type = 'button';
+    boton.addEventListener('click', () => this.manejadorAccionSede(accion, sede));
+    return boton;
   }
 
   mostrarErrorConfiguracion(mensaje) {
@@ -440,6 +542,10 @@ export class PanelView {
     porId('valor-radio').textContent = radio;
     if (!this.punto) {
       porId('coordenadas').textContent = 'Todavía no eligió la ubicación.';
+      this.marcador?.remove();   // el de la sede anterior no se queda en el mapa
+      this.circulo?.remove();
+      this.marcador = null;
+      this.circulo = null;
       return;
     }
     const posicion = [this.punto.lat, this.punto.lng];
@@ -483,11 +589,17 @@ function celda() {
 
 const texto = (valor) => crear('td', null, valor);
 
+function opcion(valor, etiqueta) {
+  const o = crear('option', null, etiqueta);
+  o.value = String(valor);
+  return o;
+}
+
 /**
  * La hora y, debajo, desde dónde: «Tablet», o «Celular · a 55 m · Ver mapa» con «Fuera de zona» si corresponde.
  * La precisión del GPS va en el título (al pasar el mouse).
  */
-function marcacion(instante, lugar) {
+function marcacion(instante, lugar, conSede) {
   if (!instante) {
     return texto('—');
   }
@@ -496,8 +608,9 @@ function marcacion(instante, lugar) {
   caja.className = 'marcacion';
   caja.append(crear('span', 'marcacion__hora', hora(instante)));
   if (lugar) {
+    const donde = conSede && lugar.sede && !lugar.otraSede ? `${lugar.origen} · ${lugar.sede}` : lugar.origen;
     const detalle = crear('span', 'marcacion__detalle silencioso',
-      lugar.distancia ? `${lugar.origen} · a ${lugar.distancia}` : lugar.origen);
+      lugar.distancia ? `${donde} · a ${lugar.distancia}` : donde);
     if (lugar.precision) {
       detalle.title = `Precisión del GPS: ${lugar.precision}`;
     }
@@ -514,6 +627,9 @@ function marcacion(instante, lugar) {
     caja.append(detalle);
     if (lugar.fueraDeZona) {
       caja.append(crear('span', 'chip chip--ambar', 'Fuera de zona'));
+    }
+    if (lugar.otraSede) {
+      caja.append(crear('span', 'chip chip--ambar', `Otra sede: ${lugar.sede}`));
     }
   }
   return td;

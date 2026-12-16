@@ -78,8 +78,8 @@ El celular y la PC tienen **sesiones separadas** (cookies `sesion` y `sesion_pc`
 
 1. **Operador** (con la llave, ver [Soporte](#soporte)): crea la empresa y su primera administradora; le entrega el enlace de activación.
 2. **ADMIN**, en `panel.html`:
-   - **Configuración**: elige tablet o escritorio. En escritorio, marca la oficina en el mapa y el radio permitido (100 m o más dentro de edificios).
-   - **Empleados**: los da de alta; cada uno recibe un PIN temporal.
+   - **Configuración**: sus **sedes** (la «Oficina principal» ya existe; con «Agregar sede» se suman la sur, la este…, cada una con su punto en el mapa y su radio: 100 m o más dentro de edificios; una sede solo con tablets no necesita ubicación). Luego elige tablet o escritorio: el modo escritorio exige ubicar la sede principal.
+   - **Empleados**: los da de alta con su sede; cada uno recibe un PIN temporal. La sede se cambia desde la lista.
    - **Administradoras**: crea al resto del equipo (lectura, soporte u otra ADMIN).
 3. **Según el modo:**
    - **Tablet:** el operador registra la tablet y se configura `validador.html` con su llave.
@@ -204,7 +204,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
 | `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `400` · `401` · `403` · `409` · `413` · `422` |
 | `POST /api/operator/companies` | Operador | Cabecera `X-Operator-Key` | `201` empresa · `400` · `401` · `409` |
-| `POST /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `201` tablet con su llave (única vez) · `401` · `404` |
+| `POST /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `201` tablet con su llave (única vez). Con `siteId` queda en esa sede; sin él, en la principal · `401` · `404` |
 | `GET /api/operator/companies/{code}/devices` | Operador | Cabecera `X-Operator-Key` | `200` tablets (sin llaves) · `401` · `404` |
 | `POST /api/operator/devices/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
 | `PUT /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `200` modo escritorio activo con `latitude`, `longitude` y `radiusM` (1–50000 m) · `400` · `401` · `404` |
@@ -221,9 +221,13 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/employees` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `201` empleado y PIN temporal (única vez) · `400` · `401` · `403` · `409` |
 | `POST /api/admin/employees/{id}/reset-pin` | `PIN_RESET` | Cookie `admin_session` | `200` PIN temporal nuevo; cierra su sesión · `401` · `403` · `404` |
 | `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` · `401` · `403` · `404` |
+| `POST /api/admin/employees/{id}/site` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` cambia su sede (`siteId`) · `401` · `403` · `404` · `409` sede desactivada |
+| `GET /api/admin/sites` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` sedes de la empresa (la principal primero), con su ubicación si tienen · `401` · `403` |
+| `POST /api/admin/sites` · `PUT /api/admin/sites/{id}` | `COMPANY_SETTINGS` | Cookie `admin_session` | `201`/`200` sede con `name` y, opcional, `latitude`, `longitude`, `radiusM` (las tres o ninguna) · `400` · `401` · `403` · `404` · `409` |
+| `POST /api/admin/sites/{id}/deactivate` · `/reactivate` | `COMPANY_SETTINGS` | Cookie `admin_session` | `204` · `401` · `403` · `404` · `409` principal o con empleados activos |
 | `GET /api/admin/mobile-devices` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` celulares registrados (`employeeId`, `registeredAt`; nunca el secreto) · `401` · `403` |
 | `DELETE /api/admin/mobile-devices/{employeeId}` | `DEVICE_RELEASE` | Cookie `admin_session` | `204` libera el celular y cierra su sesión del celular (idempotente) · `401` · `403` · `404` |
-| `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay), con su `origen` (`TABLET`/`DESK`) y, en las del celular, `ubicacion` (coordenadas, precisión, distancia y `fueraDeZona`) · `401` · `403` |
+| `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay), con su `origen` (`TABLET`/`DESK`), la `sede` donde se marcó y si fue `otraSede`, y en las del celular `ubicacion` (coordenadas, precisión, distancia y `fueraDeZona`) · `401` · `403` |
 | `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
 | `GET /api/admin/company/punch-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo (`TABLET`/`DESK`) y, en escritorio, la ubicación · `401` · `403` |
 | `PUT /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo escritorio con la ubicación elegida en el mapa · `400` · `401` · `403` |
@@ -253,6 +257,7 @@ Todos los errores tienen la misma forma:
 | `motivo` | HTTP | Cuándo |
 |---|---|---|
 | `CREDENCIALES_INVALIDAS` | 401 | Empresa, código o PIN incorrectos, o empleado inactivo (mismo error a propósito) |
+| `SEDE_NO_ENCONTRADA` · `SEDE_YA_EXISTE` · `SEDE_PRINCIPAL` · `SEDE_CON_EMPLEADOS` · `SEDE_INACTIVA` · `SEDE_PRINCIPAL_SIN_UBICACION` | 404 · 409 | Administración de sedes (ver la API) |
 | `SESION_INVALIDA` | 401 | Sin cookie, cookie desconocida o de otro canal (la de la PC no sirve en el celular, ni al revés) |
 | `EMPRESA_EN_MODO_TABLET` | 403 | La PC pidió un QR pero la empresa volvió al modo tablet |
 | `TOKEN_DE_OTRO_EMPLEADO` | 422 | Modo escritorio: el celular escaneó el QR de la PC de otra persona (el token no se gasta) |
@@ -594,6 +599,9 @@ src/main/java/com/asistencia
 - [x] Modo escritorio: celular registrado y «Liberar celular» en el panel
 - [x] Modo escritorio: marcación desde el celular con ubicación y foto
 - [x] Modo escritorio: reporte con origen, «fuera de zona», precisión y mapa (OpenStreetMap)
+- [x] Sedes: varias oficinas por empresa, administradas en el panel con su mapa; cada empleado y tablet con la suya; «otra sede» en el reporte
+- [ ] Forma de marcar por empleado (tablet o PC)
+- [ ] Teletrabajo por fechas
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [ ] Horario configurable y cálculo de horas extras
 - [ ] Pruebas automatizadas de dominio y API

@@ -32,6 +32,8 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
         entidad.ip = m.ip();
         entidad.foto = m.foto();
         entidad.origen = m.origen();
+        entidad.siteId = m.siteId();
+        entidad.otraSede = m.otraSede();
         PunchLocation ubicacion = m.ubicacion();
         if (ubicacion != null) {
             entidad.latitud = coordenada(ubicacion.latitud());
@@ -63,8 +65,10 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
         return getEntityManager().createQuery(
                         "select m.id, m.empleadoId, e.nombre, m.tipo, m.fechaHora, "
                                 + "case when m.foto is null then false else true end, "
-                                + "m.origen, m.latitud, m.longitud, m.precisionM, m.distanciaM, m.fueraDeZona "
+                                + "m.origen, m.latitud, m.longitud, m.precisionM, m.distanciaM, m.fueraDeZona, "
+                                + "s.nombre, m.otraSede "
                                 + "from PunchEntity m join m.empleado e "
+                                + "left join OfficeSiteEntity s on s.id = m.siteId "
                                 + "where m.companyId = :companyId and m.fechaHora >= :desde and m.fechaHora < :hasta "
                                 + "order by m.fechaHora", Object[].class)
                 .setParameter("companyId", companyId)
@@ -81,7 +85,7 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
                 ? new Location(decimal(f[7]), decimal(f[8]), (Integer) f[9], (Integer) f[10], (Boolean) f[11])
                 : null;
         return new DailyRecord((Long) f[0], (Long) f[1], (String) f[2], Employee.inicialesDe((String) f[2]),
-                (PunchType) f[3], (Instant) f[4], (Boolean) f[5], origen, ubicacion);
+                (PunchType) f[3], (Instant) f[4], (Boolean) f[5], origen, ubicacion, (String) f[12], (Boolean) f[13]);
     }
 
     private static Double decimal(Object valor) {

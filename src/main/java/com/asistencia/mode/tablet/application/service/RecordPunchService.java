@@ -104,8 +104,10 @@ public class RecordPunchService implements RecordPunchUseCase {
 
         // La validación también cuenta como latido.
         tokens.guardar(token);
+        // La tablet de otra sede no rechaza: queda «otra sede» para que la administradora lo vea
+        boolean otraSede = !equipo.siteId().equals(empleado.siteId());
         marcaciones.guardar(Punch.deTablet(equipo.companyId(), empleado.id(), equipo.id(), tipo,
-                momento, solicitud.ipEquipo(), solicitud.foto()));
+                momento, solicitud.ipEquipo(), solicitud.foto(), equipo.siteId(), otraSede));
         equipo.registrarLatido(solicitud.ipEquipo(), momento);
         equipos.guardar(equipo);
 

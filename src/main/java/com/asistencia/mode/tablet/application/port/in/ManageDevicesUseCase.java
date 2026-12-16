@@ -7,7 +7,8 @@ import java.util.List;
 public interface ManageDevicesUseCase {
 
     /** La llave solo viaja en esta respuesta; en la base queda su huella. */
-    RegisteredDevice register(String companyCode, String name);
+    /** @param siteId la sede donde queda la tablet; null = la principal */
+    RegisteredDevice register(String companyCode, String name, Long siteId);
 
     List<DeviceSummary> list(String companyCode);
 
@@ -16,6 +17,6 @@ public interface ManageDevicesUseCase {
     record RegisteredDevice(Long id, String name, String key) {
     }
 
-    record DeviceSummary(Long id, String name, boolean active, Instant lastHeartbeat) {
+    record DeviceSummary(Long id, String name, boolean active, Instant lastHeartbeat, Long siteId) {
     }
 }

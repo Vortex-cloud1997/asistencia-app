@@ -13,6 +13,9 @@ public class EmployeeEntity {
     @Column(name = "company_id", nullable = false)
     public Long companyId;
 
+    @Column(name = "site_id", nullable = false)   // su sede (V14)
+    public Long siteId;
+
     @Column(nullable = false, length = 10)   // único por empresa (V4)
     public String codigo;
 

@@ -38,6 +38,7 @@ public class DeviceRepositoryJpa implements DeviceRepository, PanacheRepository<
         if (equipo.id() == null) {
             DeviceEntity entidad = new DeviceEntity();
             entidad.companyId = equipo.companyId();
+            entidad.siteId = equipo.siteId();
             entidad.nombre = equipo.nombre();
             entidad.huellaLlave = equipo.huellaLlave();
             entidad.activo = equipo.activo();
@@ -53,6 +54,6 @@ public class DeviceRepositoryJpa implements DeviceRepository, PanacheRepository<
     }
 
     private static Device aDominio(DeviceEntity e) {
-        return new Device(e.id, e.companyId, e.nombre, e.huellaLlave, e.ultimaIp, e.ultimoLatido, e.activo);
+        return new Device(e.id, e.companyId, e.siteId, e.nombre, e.huellaLlave, e.ultimaIp, e.ultimoLatido, e.activo);
     }
 }

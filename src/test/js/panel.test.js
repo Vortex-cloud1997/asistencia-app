@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { problemaDeUbicacion } from '../../main/resources/META-INF/resources/js/panel/model.js';
+import { problemaDeSede } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
   csv, indicadores, lugar, metros, minutosDeAtraso, ordenarPorAtraso, resumir, urlMapa,
@@ -42,14 +42,14 @@ test('ordenar: atrasos primero; indicadores del día', () => {
   const filas = resumir([registro(1, 'Ana', 'ENTRADA', '12:58'), registro(2, 'Beto', 'ENTRADA', '13:20'),
     registro(3, 'Caro', 'SALIDA', '22:00')]);
   assert.deepEqual(ordenarPorAtraso(filas).map((f) => f.nombre), ['Beto', 'Ana', 'Caro']);
-  assert.deepEqual(indicadores(filas), { presentes: 2, aTiempo: 1, atrasos: 1, salieron: 1, fueraDeZona: 0 });
+  assert.deepEqual(indicadores(filas), { presentes: 2, aTiempo: 1, atrasos: 1, salieron: 1, otraSede: 0, fueraDeZona: 0 });
 });
 
 test('csv: separador «;», comillas escapadas y horas locales', () => {
   const contenido = csv(resumir([registro(1, 'Ana "la jefa"', 'ENTRADA', '13:20')]));
   const [cabecera, fila] = contenido.split('\r\n');
   assert.ok(cabecera.startsWith('"Empleado";"Entrada";"Salida";"Atraso (min)";"Origen entrada"'));
-  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"No";"";"";"";"";"";""');
+  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"";"No";"No";"";"";"";"";"";"";"";""');
 });
 
 // ---------- Presentador ----------
@@ -81,6 +81,11 @@ function modelo(cambios = {}) {
       ({ punchMode: 'DESK', latitude: latitud, longitude: longitud, radiusM: radio }),
     volverATablet: async () => null,
     celulares: async () => [],
+    sedes: async () => [{ id: 1, name: 'Oficina principal', latitude: null, longitude: null, radiusM: null, main: true, active: true }],
+    guardarSede: async () => null,
+    desactivarSede: async () => null,
+    reactivarSede: async () => null,
+    cambiarSede: async () => null,
     liberarCelular: async () => null,
     ...cambios,
   };
@@ -141,7 +146,9 @@ test('lectura: sin alta de empleados, sin administradoras y sin botones en las f
   assert.deepEqual(vista.ultima('aplicarPermisos').args[0], { altaEmpleados: false, administradoras: false, configuracion: false });
   await presentador.cargarEmpleados();
   assert.deepEqual(vista.ultima('pintarEmpleados').args[1],
-    { restablecerPin: false, bajaYReactivar: false, escritorio: false, liberarCelular: false });
+    { restablecerPin: false, bajaYReactivar: false, escritorio: false, liberarCelular: false,
+      sedes: [{ id: 1, name: 'Oficina principal', latitude: null, longitude: null, radiusM: null, main: true, active: true }],
+      cambiarSede: false });
 });
 
 test('crear administradora: muestra el enlace una vez y recarga la lista', async () => {
@@ -175,28 +182,36 @@ test('nuevo enlace: lo muestra una vez', async () => {
   assert.deepEqual(vista.ultima('mostrarEnlace').args, ['Nuevo enlace de acceso de Luis', 'https://x/activar.html#n']);
 });
 
-// ---------- Configuración del modo de marcación ----------
-test('ubicación: el modo escritorio exige un punto en el mapa y un radio razonable', () => {
-  assert.equal(problemaDeUbicacion({ modo: 'TABLET', latitud: null, longitud: null, radio: 150 }), null);
-  assert.match(problemaDeUbicacion({ modo: 'DESK', latitud: null, longitud: null, radio: 150 }), /Toca el mapa/);
-  assert.match(problemaDeUbicacion({ modo: 'DESK', latitud: -2.17, longitud: -79.92, radio: 10 }), /entre 50 m/);
-  assert.equal(problemaDeUbicacion({ modo: 'DESK', latitud: -2.17, longitud: -79.92, radio: 150 }), null);
+// ---------- Configuración: modo de marcación y sedes ----------
+const PRINCIPAL = { id: 1, name: 'Oficina principal', latitude: -2.17, longitude: -79.92, radiusM: 150, main: true, active: true };
+const ESTE = { id: 2, name: 'Oficina este', latitude: -2.15, longitude: -79.92, radiusM: 120, main: false, active: true };
+
+test('sede: nombre obligatorio; con ubicación exige el punto y un radio razonable', () => {
+  assert.match(problemaDeSede({ nombre: '  ', conUbicacion: false }), /nombre/);
+  assert.equal(problemaDeSede({ nombre: 'Bodega', conUbicacion: false, latitud: null, longitud: null, radio: 150 }), null);
+  assert.match(problemaDeSede({ nombre: 'Este', conUbicacion: true, latitud: null, longitud: null, radio: 150 }), /Toca el mapa/);
+  assert.match(problemaDeSede({ nombre: 'Este', conUbicacion: true, latitud: -2.17, longitud: -79.92, radio: 10 }), /entre 50 m/);
+  assert.equal(problemaDeSede({ nombre: 'Este', conUbicacion: true, latitud: -2.17, longitud: -79.92, radio: 150 }), null);
 });
 
-test('activar el modo escritorio sin elegir el punto: avisa y no llama a la API', async () => {
+test('activar el modo escritorio sin ubicar la sede principal: avisa y no llama a la API', async () => {
   let llamadas = 0;
-  const p = new PanelPresenter(vista, modelo({ activarEscritorio: async () => { llamadas++; } }), reloj);
-  await p.guardarModo({ modo: 'DESK', latitud: null, longitud: null, radio: 150 });
+  const sinUbicacion = { ...PRINCIPAL, latitude: null, longitude: null, radiusM: null };
+  const p = new PanelPresenter(vista, modelo({ sedes: async () => [sinUbicacion], activarEscritorio: async () => { llamadas++; } }), reloj);
+  await p.cargarConfiguracion();
+  await p.guardarModo({ modo: 'DESK' });
   assert.equal(llamadas, 0);
-  assert.match(vista.ultima('mostrarErrorConfiguracion').args[0], /Toca el mapa/);
+  assert.match(vista.ultima('mostrarErrorConfiguracion').args[0], /sede principal/);
 });
 
-test('activar el modo escritorio con el punto: guarda y confirma', async () => {
+test('activar el modo escritorio usa la ubicación de la sede principal', async () => {
   const pedidos = [];
-  const m = modelo({ activarEscritorio: async (d) => { pedidos.push(d); return { punchMode: 'DESK', latitude: d.latitud, longitude: d.longitud, radiusM: d.radio }; } });
+  const m = modelo({ sedes: async () => [PRINCIPAL, ESTE],
+    activarEscritorio: async (d) => { pedidos.push(d); return { punchMode: 'DESK', latitude: d.latitud, longitude: d.longitud, radiusM: d.radio }; } });
   const p = new PanelPresenter(vista, m, reloj);
-  await p.guardarModo({ modo: 'DESK', latitud: -2.17, longitud: -79.92, radio: 200 });
-  assert.deepEqual(pedidos, [{ modo: 'DESK', latitud: -2.17, longitud: -79.92, radio: 200 }]);
+  await p.cargarConfiguracion();
+  await p.guardarModo({ modo: 'DESK' });
+  assert.deepEqual(pedidos, [{ latitud: -2.17, longitud: -79.92, radio: 150 }]);
   assert.equal(vista.ultima('mostrarConfiguracion').args[0].punchMode, 'DESK');
   assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /escritorio/);
 });
@@ -209,15 +224,81 @@ test('volver a la tablet pide confirmación', async () => {
   });
   const sinConfirmar = new PanelPresenter(vista, m, reloj);
   await sinConfirmar.cargarConfiguracion();
-  await sinConfirmar.guardarModo({ modo: 'TABLET', latitud: null, longitud: null, radio: 150 });
+  await sinConfirmar.guardarModo({ modo: 'TABLET' });
   assert.equal(vueltas, 0);
 
   vista = vistaFalsa({ confirmar: true });
   const confirmando = new PanelPresenter(vista, m, reloj);
   await confirmando.cargarConfiguracion();
-  await confirmando.guardarModo({ modo: 'TABLET', latitud: null, longitud: null, radio: 150 });
+  await confirmando.guardarModo({ modo: 'TABLET' });
   assert.equal(vueltas, 1);
   assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /tablet/);
+});
+
+test('la configuración pinta las sedes; guardar una válida cierra el editor y recarga', async () => {
+  const guardadas = [];
+  let pedidosSedes = 0;
+  const m = modelo({ sedes: async () => { pedidosSedes++; return [PRINCIPAL, ESTE]; }, guardarSede: async (d) => { guardadas.push(d); } });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.cargarConfiguracion();
+  assert.deepEqual(vista.ultima('pintarSedes').args[0], [PRINCIPAL, ESTE]);
+
+  await p.guardarSede({ id: null, nombre: '', conUbicacion: false });   // inválida: no llama
+  assert.equal(guardadas.length, 0);
+  assert.match(vista.ultima('mostrarErrorSede').args[0], /nombre/);
+
+  await p.guardarSede({ id: null, nombre: ' Bodega ', conUbicacion: false, latitud: null, longitud: null, radio: 150 });
+  assert.equal(guardadas.length, 1);
+  assert.ok(vista.ultima('cerrarEditorSede'));
+  assert.equal(pedidosSedes, 2);   // se volvieron a pedir
+  assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /«Bodega»/);
+});
+
+test('desactivar una sede pide confirmación; si el servidor la rechaza, muestra el motivo', async () => {
+  const rechazo = async () => { throw errorApi(409, 'SEDE_CON_EMPLEADOS', 'La sede tiene empleados activos.'); };
+  const p = new PanelPresenter(vista, modelo({ desactivarSede: rechazo }), reloj);
+  await p.accionSede('desactivar', ESTE);
+  assert.equal(vista.ultima('mostrarErrorSedes'), undefined);   // no confirmó: nada
+
+  vista = vistaFalsa({ confirmar: true });
+  const confirmando = new PanelPresenter(vista, modelo({ desactivarSede: rechazo }), reloj);
+  await confirmando.accionSede('desactivar', ESTE);
+  assert.deepEqual(vista.ultima('mostrarErrorSedes').args, ['La sede tiene empleados activos.']);
+});
+
+test('empleados: con varias sedes, se ve la de cada uno y quien escribe puede cambiarla', async () => {
+  const cambios = [];
+  const m = modelo({
+    sedes: async () => [PRINCIPAL, ESTE, { ...ESTE, id: 3, name: 'Vieja', active: false }],
+    empleados: async () => [{ id: 7, name: 'Ana', active: true, siteId: 2 }],
+    cambiarSede: async (id, sede) => { cambios.push([id, sede]); },
+  });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.iniciar();
+  await p.cargarEmpleados();
+  const [empleados, permitidas] = vista.ultima('pintarEmpleados').args;
+  assert.equal(empleados[0].sede, 'Oficina este');
+  assert.deepEqual(permitidas.sedes.map((s) => s.name), ['Oficina principal', 'Oficina este']);   // sin la inactiva
+  assert.equal(permitidas.cambiarSede, true);
+  assert.equal(vista.ultima('prepararAltaSedes').args[0].length, 2);
+
+  await p.accionEmpleado('cambiar-sede', { id: 7, name: 'Ana', siteId: 1 });
+  assert.deepEqual(cambios, [[7, 1]]);
+});
+
+test('empleados: con una sola sede no se ofrece cambiarla; el reporte no repite la sede', async () => {
+  const p = new PanelPresenter(vista, modelo(), reloj);
+  await p.iniciar();
+  await p.cargarEmpleados();
+  assert.equal(vista.ultima('pintarEmpleados').args[1].cambiarSede, false);
+  await p.cargar();
+  assert.equal(vista.ultima('pintarReporte').args[2].sedes, false);
+});
+
+test('con varias sedes, el reporte muestra la sede de cada marcación', async () => {
+  const p = new PanelPresenter(vista, modelo({ sedes: async () => [PRINCIPAL, ESTE] }), reloj);
+  await p.cargar();
+  assert.equal(vista.ultima('pintarReporte').args[2].sedes, true);
 });
 
 // ---------- Celular registrado (modo escritorio) ----------
@@ -277,7 +358,8 @@ test('al activar el modo escritorio, la lista de empleados ya pide los celulares
   let pedidos = 0;
   const presentador = new PanelPresenter(vista, modelo({ celulares: async () => { pedidos++; return []; } }), reloj);
   await presentador.iniciar();
-  await presentador.guardarModo({ modo: 'DESK', latitud: -2.17, longitud: -79.9, radio: 150 });
+  presentador.sedes = [{ id: 1, name: 'Oficina principal', latitude: -2.17, longitude: -79.9, radiusM: 150, main: true, active: true }];
+  await presentador.guardarModo({ modo: 'DESK' });
   await presentador.cargarEmpleados();
   assert.equal(pedidos, 1);
 });
@@ -289,7 +371,7 @@ const desdeCelular = (empleadoId, nombre, tipo, hhmmUtc, ubicacion) => ({
 
 test('lugar: tablet, celular en zona, celular lejos y celular sin ubicación', () => {
   assert.deepEqual(lugar({ origen: 'TABLET', ubicacion: null }),
-    { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null });
+    { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede: null, otraSede: false });
   const enZona = lugar({ origen: 'DESK',
     ubicacion: { latitud: -2.17, longitud: -79.92, precisionM: 18, distanciaM: 55, fueraDeZona: false } });
   assert.equal(enZona.origen, 'Celular');
@@ -325,7 +407,7 @@ test('resumir: cada fila sabe desde dónde fue la entrada y la salida; cuenta la
   assert.equal(ana.lugarSalida.fueraDeZona, true);
   assert.equal(filas.find((f) => f.nombre === 'Beto').lugarEntrada.origen, 'Tablet');
   assert.equal(indicadores(filas).fueraDeZona, 1);
-  assert.match(csv(filas), /"Celular";"Sí";"1,1 km";"https:\/\/www\.openstreetmap\.org/);
+  assert.match(csv(filas), /"Celular";"";"No";"Sí";"1,1 km";"https:\/\/www\.openstreetmap\.org/);
 });
 
 test('la tarjeta «Fuera de zona» se muestra en el modo escritorio', async () => {
@@ -333,12 +415,25 @@ test('la tarjeta «Fuera de zona» se muestra en el modo escritorio', async () =
   const p = new PanelPresenter(vista, modelo({ perfil: async () => escritorio }), reloj);
   await p.iniciar();
   await p.cargar();
-  assert.deepEqual(vista.ultima('pintarReporte').args[2], { fueraDeZona: true });
+  assert.deepEqual(vista.ultima('pintarReporte').args[2], { fueraDeZona: true, sedes: false });
 });
 
 test('en el modo tablet, sin marcaciones fuera de zona, no se muestra', async () => {
   const p = new PanelPresenter(vista, modelo(), reloj);
   await p.iniciar();
   await p.cargar();
-  assert.deepEqual(vista.ultima('pintarReporte').args[2], { fueraDeZona: false });
+  assert.deepEqual(vista.ultima('pintarReporte').args[2], { fueraDeZona: false, sedes: false });
+});
+
+// ---------- Sedes ----------
+test('otra sede: la marcación dice dónde fue y se cuenta', () => {
+  const filas = resumir([
+    { ...registro(1, 'Ana', 'ENTRADA', '13:00'), origen: 'TABLET', ubicacion: null, sede: 'Oficina este', otraSede: true },
+    { ...registro(2, 'Beto', 'ENTRADA', '13:01'), origen: 'TABLET', ubicacion: null, sede: 'Oficina sur', otraSede: false },
+  ]);
+  const ana = filas.find((f) => f.nombre === 'Ana');
+  assert.equal(ana.lugarEntrada.sede, 'Oficina este');
+  assert.equal(ana.lugarEntrada.otraSede, true);
+  assert.equal(indicadores(filas).otraSede, 1);
+  assert.match(csv(filas), /"Tablet";"Oficina este";"Sí";"No"/);
 });

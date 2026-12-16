@@ -16,9 +16,10 @@ export class PanelModel {
 
   // Empleados
   empleados() { return this.llamar('api/admin/employees', { metodo: 'GET' }); }
-  crearEmpleado({ codigo, nombre, cargo }) {
-    return this.llamar('api/admin/employees', { cuerpo: { code: codigo, name: nombre, position: cargo } });
+  crearEmpleado({ codigo, nombre, cargo, sede = null }) {
+    return this.llamar('api/admin/employees', { cuerpo: { code: codigo, name: nombre, position: cargo, siteId: sede } });
   }
+  cambiarSede(id, sede) { return this.llamar(`api/admin/employees/${id}/site`, { cuerpo: { siteId: sede } }); }
   restablecerPin(id) { return this.llamar(`api/admin/employees/${id}/reset-pin`); }
   darDeBaja(id) { return this.llamar(`api/admin/employees/${id}/deactivate`); }
   reactivar(id) { return this.llamar(`api/admin/employees/${id}/reactivate`); }
@@ -43,15 +44,31 @@ export class PanelModel {
       { metodo: 'PUT', cuerpo: { latitude: latitud, longitude: longitud, radiusM: radio } });
   }
   volverATablet() { return this.llamar('api/admin/company/desk-settings', { metodo: 'DELETE' }); }
+
+  // Sedes (verlas: quien ve empleados; cambiarlas: rol ADMIN)
+  sedes() { return this.llamar('api/admin/sites', { metodo: 'GET' }); }
+  guardarSede({ id, nombre, conUbicacion, latitud, longitud, radio }) {
+    const cuerpo = conUbicacion
+      ? { name: nombre, latitude: latitud, longitude: longitud, radiusM: radio }
+      : { name: nombre, latitude: null, longitude: null, radiusM: null };
+    return id
+      ? this.llamar(`api/admin/sites/${id}`, { metodo: 'PUT', cuerpo })
+      : this.llamar('api/admin/sites', { cuerpo });
+  }
+  desactivarSede(id) { return this.llamar(`api/admin/sites/${id}/deactivate`); }
+  reactivarSede(id) { return this.llamar(`api/admin/sites/${id}/reactivate`); }
 }
 
-/** Regla de la configuración del modo escritorio. Devuelve el problema, o null si está bien. */
-export function problemaDeUbicacion({ modo, latitud, longitud, radio }) {
-  if (modo !== 'DESK') {
+/** Regla del editor de sedes. Devuelve el problema, o null si está bien. */
+export function problemaDeSede({ nombre, conUbicacion, latitud, longitud, radio }) {
+  if (!nombre?.trim()) {
+    return 'Escribe el nombre de la sede.';
+  }
+  if (!conUbicacion) {
     return null;
   }
   if (latitud === null || longitud === null) {
-    return 'Toca el mapa para marcar dónde está la oficina.';
+    return 'Toca el mapa para marcar dónde está la sede.';
   }
   if (!(radio >= 50 && radio <= 50_000)) {
     return 'El radio debe estar entre 50 m y 50 km.';

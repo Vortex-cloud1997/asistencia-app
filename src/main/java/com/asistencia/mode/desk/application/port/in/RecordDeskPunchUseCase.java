@@ -20,8 +20,12 @@ public interface RecordDeskPunchUseCase {
                             Double longitud, Integer precisionM, byte[] foto, String ip) {
     }
 
-    /** @param distanciaM null si no hubo ubicación */
+    /**
+     * @param distanciaM null si no hubo ubicación
+     * @param sede       la sede donde quedó (null si fue fuera de zona)
+     * @param otraSede   true si no es la sede del empleado (se registró igual)
+     */
     record DeskPunchResult(String nombre, String iniciales, String cargo, PunchType tipo, Instant fechaHora,
-                           boolean fueraDeZona, Integer distanciaM) {
+                           boolean fueraDeZona, Integer distanciaM, String sede, boolean otraSede) {
     }
 }

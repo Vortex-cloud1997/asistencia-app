@@ -39,7 +39,9 @@ public class TabletOperatorResource {
         this.devices = devices;
     }
 
-    public record NameRequest(@Schema(example = "Tablet entrada principal") String name) {
+    /** @param siteId la sede de la tablet (GET /api/admin/sites); sin ella, la principal */
+    public record DeviceRequest(@Schema(example = "Tablet entrada principal") String name,
+                                @Schema(nullable = true, example = "2") Long siteId) {
     }
 
     @POST
@@ -48,9 +50,10 @@ public class TabletOperatorResource {
             description = "Genera una llave aleatoria. Se muestra solo en esta respuesta: guárdala y configúrala en la tablet.")
     @APIResponse(responseCode = "201", description = "Tablet registrada",
             content = @Content(schema = @Schema(implementation = RegisteredDevice.class)))
-    @APIResponse(responseCode = "404", description = "Empresa no encontrada")
-    public Response registerDevice(@PathParam("code") String code, NameRequest request) {
-        RegisteredDevice registered = devices.register(code, request == null ? null : request.name());
+    @APIResponse(responseCode = "404", description = "Empresa o sede no encontrada")
+    public Response registerDevice(@PathParam("code") String code, DeviceRequest request) {
+        RegisteredDevice registered = devices.register(code, request == null ? null : request.name(),
+                request == null ? null : request.siteId());
         Log.infof("Operador: tablet '%s' registrada en %s (id %d)", registered.name(), code, registered.id());
         return Response.status(Response.Status.CREATED).entity(registered).build();
     }

@@ -17,6 +17,11 @@ public record AuditEntry(Long id, Long companyId, Actor actor, String accion, St
 
     public static final String REGLAS_CAMBIADAS = "COMPANY_RULES_UPDATED";
     public static final String EMPRESA = "COMPANY";
+    public static final String HORARIO_PROGRAMADO = "SCHEDULE_SAVED";
+    public static final String HORARIO_CANCELADO = "SCHEDULE_CANCELLED";
+    public static final String HORARIO = "SCHEDULE";
+    public static final String CONTROL_HORARIO_CAMBIADO = "EMPLOYEE_ATTENDANCE_CONTROL_CHANGED";
+    public static final String EMPLEADO = "EMPLOYEE";
 
     public AuditEntry {
         cambios = Collections.unmodifiableMap(new LinkedHashMap<>(cambios));   // conserva el orden

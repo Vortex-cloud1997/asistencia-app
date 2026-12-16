@@ -1,8 +1,9 @@
 import { hoyIso } from '../shared/tiempo.js';
 import {
-  describirCambio, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
+  describirCambio, problemaDeHorario, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo, ROLES,
+  TAMANO_HISTORIAL,
 } from './model.js';
-import { csv, indicadores, ordenarPorAtraso, resumir, SUBTITULO } from './reporte.js';
+import { csv, indicadores, ordenarPorAtraso, resumir, subtitulo } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
 
@@ -28,7 +29,6 @@ export class PanelPresenter {
   }
 
   iniciar() {
-    this.vista.mostrarSubtitulo(SUBTITULO);
     this.vista.alIngresar((correo, contrasena) => this.ingresar(correo, contrasena));
     this.vista.alSalir(() => this.salir());
     this.vista.alCambiarSeccion((seccion) => this.mostrarSeccion(seccion));
@@ -46,6 +46,8 @@ export class PanelPresenter {
     this.vista.alAccionSede((accion, sede) => this.accionSede(accion, sede));
     this.vista.alGuardarSede((datos) => this.guardarSede(datos));
     this.vista.alGuardarReglas((datos) => this.guardarReglas(datos));
+    this.vista.alGuardarHorario((datos) => this.guardarHorario(datos));
+    this.vista.alCancelarHorario((horario) => this.cancelarHorario(horario));
     this.vista.alVerMasHistorial(() => this.cargarHistorial({ masAntiguos: true }));
     return this.revisarSesion();
   }
@@ -128,8 +130,12 @@ export class PanelPresenter {
   // ---------- Asistencia del día ----------
   async cargar() {
     try {
-      const [registros, activas] = await Promise.all([this.modelo.reporte(this.vista.fecha()), this.sedesActivas()]);
-      this.resumen = resumir(registros);
+      const fecha = this.vista.fecha();
+      // Los atrasos los calcula el backend con el horario de ese día; si fallan, el reporte se ve igual
+      const [registros, atrasos, activas] = await Promise.all([this.modelo.reporte(fecha),
+        this.modelo.atrasos(fecha).catch(() => null), this.sedesActivas()]);
+      this.vista.mostrarSubtitulo(subtitulo(atrasos));
+      this.resumen = resumir(registros, atrasos);
       const resumen = indicadores(this.resumen);
       this.vista.pintarReporte(ordenarPorAtraso(this.resumen), resumen,
         { fueraDeZona: this.modo === 'DESK' || resumen.fueraDeZona > 0, sedes: activas.length > 1 });
@@ -165,6 +171,7 @@ export class PanelPresenter {
         cambiarSede: this.puede('EMPLOYEE_WRITE') && activas.length > 1,
         cambiarModo: this.puede('EMPLOYEE_WRITE'),
         teletrabajo: true,   // todos ven el teletrabajo; solo la ADMIN lo cambia (en el diálogo)
+        controlHorario: this.puede('EMPLOYEE_WRITE'),
       });
       this.vista.mostrarErrorEmpleados(null);
     } catch (error) {
@@ -193,6 +200,7 @@ export class PanelPresenter {
       case 'cambiar-sede': return this.accionSimple(() => this.modelo.cambiarSede(id, siteId));
       case 'cambiar-modo': return this.cambiarModo(id, name, punchMode);
       case 'teletrabajo': return this.abrirTeletrabajo(empleado);
+      case 'control-horario': return this.cambiarControlHorario(empleado);
       default: return undefined;
     }
   }
@@ -358,10 +366,12 @@ export class PanelPresenter {
   async cargarConfiguracion() {
     try {
       this.sedes = null;
-      const [ajustes, reglas] = await Promise.all(
-        [this.modelo.ajustesMarcacion(), this.modelo.reglas(), this.sedesActivas()]);
+      const [ajustes, reglas, horario] = await Promise.all(
+        [this.modelo.ajustesMarcacion(), this.modelo.reglas(), this.modelo.horario(), this.sedesActivas()]);
       this.ajustes = ajustes;
       this.reglas = reglas;
+      this.horario = horario;
+      this.vista.mostrarHorario(horario);
       this.vista.mostrarConfiguracion(this.ajustes);
       this.vista.mostrarReglas(this.reglas);
       this.vista.pintarSedes(this.sedes);
@@ -479,6 +489,59 @@ export class PanelPresenter {
         this.vista.mostrarReglas(this.reglas);
       }
     }
+  }
+
+  // ---------- Horario de la empresa ----------
+  /** datos: { desde, tolerancia, dias: [{ dia, entrada, salida }] } (solo los días que se trabajan). */
+  async guardarHorario(datos) {
+    this.vista.mostrarExitoHorario(null);
+    const problema = problemaDeHorario(datos, this.horario?.today ?? hoyIso());
+    if (problema) {
+      this.vista.mostrarErrorHorario(problema);
+      return;
+    }
+    try {
+      await this.modelo.guardarHorario(datos);
+      this.horario = await this.modelo.horario();
+      this.vista.mostrarHorario(this.horario);
+      this.vista.mostrarErrorHorario(null);
+      this.vista.mostrarExitoHorario(datos.desde === this.horario.today
+        ? 'Listo: el horario rige desde hoy. El cambio quedó en el Historial.'
+        : 'Listo: horario programado. Hasta esa fecha sigue el actual. El cambio quedó en el Historial.');
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorHorario(error.mensaje);
+    }
+  }
+
+  async cancelarHorario(horario) {
+    if (!this.vista.confirmar('¿Cancelar este horario programado? Seguirá rigiendo el actual.')) return;
+    try {
+      await this.modelo.cancelarHorario(horario.id);
+      this.horario = await this.modelo.horario();
+      this.vista.mostrarHorario(this.horario);
+      this.vista.mostrarErrorHorario(null);
+      this.vista.mostrarExitoHorario('Listo: horario programado cancelado.');
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorHorario(error.mensaje);
+    }
+  }
+
+  /** Cargos de confianza: sin control de horario no generan atraso. */
+  async cambiarControlHorario({ id, name, attendanceControlled }) {
+    const controlado = attendanceControlled !== false;
+    const pregunta = controlado
+      ? `¿Quitar el control de horario a ${name}? Podrá marcar o no, pero nunca tendrá atraso.`
+      : `¿Volver a controlar el horario de ${name}? Sus atrasos se calcularán de nuevo.`;
+    if (!this.vista.confirmar(pregunta)) return;
+    return this.accionSimple(() => this.modelo.cambiarControlHorario(id, !controlado));
   }
 
   // ---------- Historial de cambios ----------

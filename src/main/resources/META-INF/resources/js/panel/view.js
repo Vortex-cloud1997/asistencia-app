@@ -1,6 +1,6 @@
 import { aviso, crear, mostrarSolo, porId } from '../shared/dom.js';
 import { fechaCorta, hora } from '../shared/tiempo.js';
-import { ROLES, urlFoto } from './model.js';
+import { DIAS, ROLES, urlFoto } from './model.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
 
@@ -12,6 +12,7 @@ export class PanelView {
   manejadorAccionAdministradora = () => {};
   manejadorAccionSede = () => {};
   manejadorQuitarTeletrabajo = () => {};
+  manejadorCancelarHorario = () => {};
   /** La sede que se está editando (null = sede nueva). */
   sedeEditada = null;
   /** Mapa de Leaflet (se crea la primera vez que se muestra) y la ubicación elegida en él. */
@@ -127,6 +128,24 @@ export class PanelView {
     });
   }
 
+  /** Lo que se eligió en el formulario del horario: solo los días que se trabajan. */
+  alGuardarHorario(manejador) {
+    porId('form-horario').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      manejador({
+        desde: porId('horario-desde').value,
+        tolerancia: Number.parseInt(porId('horario-tolerancia').value, 10),
+        dias: DIAS.filter(([dia]) => porId(`trabaja-${dia}`).checked).map(([dia]) => ({
+          dia, entrada: porId(`entrada-${dia}`).value, salida: porId(`salida-${dia}`).value,
+        })),
+      });
+    });
+  }
+
+  alCancelarHorario(manejador) {
+    this.manejadorCancelarHorario = manejador;
+  }
+
   alVerMasHistorial(manejador) {
     porId('ver-mas-historial').addEventListener('click', () => manejador());
   }
@@ -239,7 +258,8 @@ export class PanelView {
     URL.revokeObjectURL(enlace.href);
   }
 
-  #filaReporte({ nombre, iniciales, entrada, salida, atraso, fotoEntrada, fotoSalida, lugarEntrada, lugarSalida }, conSede) {
+  #filaReporte({ nombre, iniciales, entrada, salida, atraso, estado, fotoEntrada, fotoSalida, lugarEntrada, lugarSalida },
+    conSede) {
     const tr = document.createElement('tr');
     const persona = celda();
     persona.firstChild.className = 'persona';
@@ -250,16 +270,11 @@ export class PanelView {
         : crear('span', 'avatar', iniciales),
       crear('span', null, nombre));
 
-    const estado = celda();
-    if (atraso === null) {
-      estado.firstChild.append(crear('span', 'chip chip--neutro', 'Solo salida'));
-    } else if (atraso > 0) {
-      estado.firstChild.append(crear('span', 'chip chip--ambar', `Atraso ${atraso} min`));
-    } else {
-      estado.firstChild.append(crear('span', 'chip chip--exito', 'A tiempo'));
-    }
+    const celdaEstado = celda();
+    const [clase, etiqueta] = ESTADOS[estado] ?? ['chip--neutro', '—'];
+    celdaEstado.firstChild.append(crear('span', `chip ${clase}`, estado === 'ATRASO' ? `Atraso ${atraso} min` : etiqueta));
 
-    tr.append(persona, marcacion(entrada, lugarEntrada, conSede), marcacion(salida, lugarSalida, conSede), estado);
+    tr.append(persona, marcacion(entrada, lugarEntrada, conSede), marcacion(salida, lugarSalida, conSede), celdaEstado);
     return tr;
   }
 
@@ -380,7 +395,7 @@ export class PanelView {
   }
 
   #filaEmpleado(empleado, { restablecerPin, bajaYReactivar, escritorio, liberarCelular, sedes = [], cambiarSede,
-    cambiarModo, teletrabajo }) {
+    cambiarModo, teletrabajo, controlHorario }) {
     const { code, name, position, active, pinPending, celularDesde } = empleado;
     const tr = document.createElement('tr');
     const estado = celda();
@@ -397,9 +412,17 @@ export class PanelView {
     if (active && empleado.remoteWorkUntil) {
       estado.firstChild.append(' ', crear('span', 'chip chip--neutro', `Teletrabajo hasta ${fechaDia(empleado.remoteWorkUntil)}`));
     }
+    const controlado = empleado.attendanceControlled !== false;   // un servidor anterior no lo enviaba
+    if (active && !controlado) {
+      estado.firstChild.append(' ', crear('span', 'chip chip--neutro', 'Sin control de horario'));
+    }
     const acciones = celda();
     const botones = [];
     if (active && teletrabajo) botones.push(this.#accion('Teletrabajo', 'teletrabajo', empleado));
+    if (active && controlHorario) {
+      botones.push(this.#accion(controlado ? 'Quitar control de horario' : 'Con control de horario', 'control-horario',
+        empleado));
+    }
     if (active && restablecerPin) botones.push(this.#accion('Restablecer PIN', 'restablecer-pin', empleado));
     if (active && liberarCelular && desdeSuPc && celularDesde) botones.push(this.#accion('Liberar celular', 'liberar-celular', empleado));
     if (active && bajaYReactivar) botones.push(this.#accion('Dar de baja', 'dar-de-baja', empleado));
@@ -544,6 +567,57 @@ export class PanelView {
 
   mostrarExitoReglas(mensaje) {
     aviso(porId('exito-reglas'), mensaje);
+  }
+
+  // ---------- Horario de la empresa ----------
+  /**
+   * current: el que rige hoy (o null); upcoming: los programados. El formulario parte del último programado o del
+   * actual; si no hay ninguno, de lunes a viernes 08:00–17:00 (una sugerencia: no rige hasta que se guarde).
+   */
+  mostrarHorario({ current, upcoming, today }) {
+    porId('horario-actual').textContent = current
+      ? `Rige desde el ${fechaDia(current.from)}: ${resumenHorario(current)}.`
+      : 'Tu empresa aún no tiene horario: el reporte no muestra atrasos hasta que lo guardes.';
+    porId('horarios-programados').replaceChildren(...upcoming.map((h) => {
+      const li = crear('li', 'periodos__fila');
+      li.append(crear('span', null, `Desde el ${fechaDia(h.from)}: ${resumenHorario(h)}`), ' ',
+        crear('span', 'chip chip--neutro', 'Programado'), ' ');
+      const cancelar = crear('button', 'boton boton--secundario', 'Cancelar');
+      cancelar.type = 'button';
+      cancelar.addEventListener('click', () => this.manejadorCancelarHorario(h));
+      li.append(cancelar);
+      return li;
+    }));
+    const base = upcoming.at(-1) ?? current;
+    const horas = new Map((base?.days ?? [['MONDAY'], ['TUESDAY'], ['WEDNESDAY'], ['THURSDAY'], ['FRIDAY']]
+      .map(([day]) => ({ day, start: '08:00', end: '17:00' }))).map((d) => [d.day, d]));
+    porId('horario-desde').min = today;
+    porId('horario-desde').value = today;
+    porId('horario-tolerancia').value = base?.toleranceMinutes ?? 5;
+    porId('dias-horario').replaceChildren(...DIAS.map(([dia, nombre]) => {
+      const tr = document.createElement('tr');
+      const trabaja = crear('input');
+      trabaja.type = 'checkbox';
+      trabaja.id = `trabaja-${dia}`;
+      trabaja.checked = horas.has(dia);
+      trabaja.setAttribute('aria-label', `${nombre}: se trabaja`);
+      const entrada = campoHora(`entrada-${dia}`, `${nombre}: entrada`, horas.get(dia)?.start ?? '08:00');
+      const salida = campoHora(`salida-${dia}`, `${nombre}: salida`, horas.get(dia)?.end ?? '17:00');
+      const activar = () => { entrada.disabled = !trabaja.checked; salida.disabled = !trabaja.checked; };
+      trabaja.addEventListener('change', activar);   // solo visual
+      activar();
+      const conInput = (input) => { const td = celda(); td.firstChild.append(input); return td; };
+      tr.append(texto(nombre), conInput(trabaja), conInput(entrada), conInput(salida));
+      return tr;
+    }));
+  }
+
+  mostrarErrorHorario(mensaje) {
+    aviso(porId('error-horario'), mensaje);
+  }
+
+  mostrarExitoHorario(mensaje) {
+    aviso(porId('exito-horario'), mensaje);
   }
 
   // ---------- Historial de cambios ----------
@@ -720,6 +794,43 @@ export class PanelView {
     );
   }
 }
+
+/** «L–V 08:00–17:00 · S 08:00–12:00 · tolerancia 5 min» (días seguidos con las mismas horas se agrupan). */
+function resumenHorario({ days, toleranceMinutes }) {
+  const porDia = new Map(days.map((d) => [d.day, `${d.start.slice(0, 5)}–${d.end.slice(0, 5)}`]));
+  const grupos = [];
+  DIAS.forEach(([dia, nombre]) => {
+    const horas = porDia.get(dia);
+    const ultimo = grupos.at(-1);
+    if (horas && ultimo?.horas === horas && ultimo.hasta === DIAS.findIndex(([d]) => d === dia) - 1) {
+      ultimo.fin = nombre;
+      ultimo.hasta += 1;
+    } else if (horas) {
+      grupos.push({ inicio: nombre, fin: null, horas, hasta: DIAS.findIndex(([d]) => d === dia) });
+    }
+  });
+  const texto = grupos.map((g) => `${g.fin ? `${g.inicio.slice(0, 3)}–${g.fin.slice(0, 3)}` : g.inicio.slice(0, 3)} ${g.horas}`);
+  return `${texto.join(' · ')} · tolerancia ${toleranceMinutes} min`;
+}
+
+function campoHora(id, etiqueta, valor) {
+  const input = crear('input');
+  input.type = 'time';
+  input.id = id;
+  input.value = valor.slice(0, 5);
+  input.setAttribute('aria-label', etiqueta);
+  return input;
+}
+
+/** Chip de la columna Estado (los atrasos los calcula el backend). */
+const ESTADOS = {
+  SOLO_SALIDA: ['chip--neutro', 'Solo salida'],
+  SIN_CONTROL: ['chip--neutro', 'Sin control de horario'],
+  SIN_HORARIO: ['chip--neutro', 'Sin horario'],
+  NO_LABORABLE: ['chip--neutro', 'Día no laborable'],
+  A_TIEMPO: ['chip--exito', 'A tiempo'],
+  ATRASO: ['chip--ambar', ''],
+};
 
 function celda() {
   const td = document.createElement('td');

@@ -38,4 +38,7 @@ public class EmployeeEntity {
 
     @Column(name = "pin_temporal", nullable = false)
     public boolean pinTemporal;
+
+    @Column(name = "control_horario", nullable = false)   // false = cargo de confianza (V18)
+    public boolean controlHorario = true;
 }

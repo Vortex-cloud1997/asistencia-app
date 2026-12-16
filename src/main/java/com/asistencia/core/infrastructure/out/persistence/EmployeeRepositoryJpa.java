@@ -51,6 +51,7 @@ public class EmployeeRepositoryJpa implements EmployeeRepository, PanacheReposit
             entidad.pinHash = empleado.pinHash();
             entidad.activo = empleado.activo();
             entidad.pinTemporal = empleado.pinTemporal();
+            entidad.controlHorario = empleado.controlHorario();
             persist(entidad);
             return aDominio(entidad);
         }
@@ -60,10 +61,12 @@ public class EmployeeRepositoryJpa implements EmployeeRepository, PanacheReposit
         entidad.pinHash = empleado.pinHash();
         entidad.activo = empleado.activo();
         entidad.pinTemporal = empleado.pinTemporal();
+        entidad.controlHorario = empleado.controlHorario();
         return aDominio(entidad);
     }
 
     static Employee aDominio(EmployeeEntity e) {
-        return new Employee(e.id, e.companyId, e.siteId, e.punchMode, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo, e.pinTemporal);
+        return new Employee(e.id, e.companyId, e.siteId, e.punchMode, e.codigo, e.nombre, e.cargo, e.pinHash, e.activo,
+                e.pinTemporal, e.controlHorario);
     }
 }

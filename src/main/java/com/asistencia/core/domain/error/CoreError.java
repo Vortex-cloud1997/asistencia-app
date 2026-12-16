@@ -71,6 +71,13 @@ public enum CoreError implements ErrorCode {
             + "máxima de 2 a 24 horas."),
     REGLAS_CAMBIARON(CONFLICT, "Otra administradora acaba de cambiar las reglas. Recarga para ver las actuales."),
 
+    // Horario de la empresa
+    HORARIO_NO_VALIDO(INVALID_INPUT, "Revisa el horario: al menos un día laborable, la entrada distinta de la salida "
+            + "y una tolerancia de 0 a 120 minutos."),
+    HORARIO_FECHA_PASADA(INVALID_INPUT, "El horario rige desde hoy o una fecha futura: el pasado no se cambia."),
+    HORARIO_YA_EMPEZO(CONFLICT, "Ese horario ya empezó a regir: no se puede cancelar. Programa otro desde hoy."),
+    HORARIO_NO_ENCONTRADO(NOT_FOUND, "Horario no encontrado."),
+
     // Panel de administración
     ACCESO_INVALIDO(UNAUTHENTICATED, "Correo o contraseña incorrectos."),
     ENLACE_NO_VALIDO(INVALID_INPUT, "El enlace no es válido o ya venció. Pide uno nuevo."),

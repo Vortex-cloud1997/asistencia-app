@@ -11,9 +11,10 @@ import java.util.regex.Pattern;
  * @param siteId      su sede (marcar en otra no se rechaza: queda «otra sede»)
  * @param modo        cómo marca: TABLET (muestra su QR a la tablet) o DESK (escanea el QR de su PC). Una sola forma
  * @param pinTemporal true mientras el PIN sea el que generó el panel; debe cambiarlo antes de marcar
+ * @param controlHorario false = cargo de confianza: puede marcar o no, pero nunca genera atraso
  */
 public record Employee(Long id, Long companyId, Long siteId, PunchMode modo, String codigo, String nombre,
-                       String cargo, String pinHash, boolean activo, boolean pinTemporal) {
+                       String cargo, String pinHash, boolean activo, boolean pinTemporal, boolean controlHorario) {
 
     private static final Pattern CODIGO = Pattern.compile("[A-Za-z0-9-]{1,10}");
     private static final Pattern PIN = Pattern.compile("\\d{4}");
@@ -29,7 +30,7 @@ public record Employee(Long id, Long companyId, Long siteId, PunchMode modo, Str
         if (!valido) {
             throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
-        return new Employee(null, companyId, siteId, modo, codigoLimpio, nombre.strip(), cargoLimpio, pinHash, true, true);
+        return new Employee(null, companyId, siteId, modo, codigoLimpio, nombre.strip(), cargoLimpio, pinHash, true, true, true);
     }
 
     /** 4 dígitos y nada obvio: todos iguales (0000) ni seguidos (1234, 4321). */
@@ -67,16 +68,16 @@ public record Employee(Long id, Long companyId, Long siteId, PunchMode modo, Str
     }
 
     public Employee conPinTemporal(String hash) {
-        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, hash, activo, true);
+        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, hash, activo, true, controlHorario);
     }
 
     public Employee conPinDefinitivo(String hash) {
-        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, hash, activo, false);
+        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, hash, activo, false, controlHorario);
     }
 
     /** Cambia de sede. */
     public Employee enSede(Long nuevaSede) {
-        return new Employee(id, companyId, nuevaSede, modo, codigo, nombre, cargo, pinHash, activo, pinTemporal);
+        return new Employee(id, companyId, nuevaSede, modo, codigo, nombre, cargo, pinHash, activo, pinTemporal, controlHorario);
     }
 
     /** Cambia la forma de marcar. */
@@ -84,19 +85,24 @@ public record Employee(Long id, Long companyId, Long siteId, PunchMode modo, Str
         if (nuevo == null) {
             throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
-        return new Employee(id, companyId, siteId, nuevo, codigo, nombre, cargo, pinHash, activo, pinTemporal);
+        return new Employee(id, companyId, siteId, nuevo, codigo, nombre, cargo, pinHash, activo, pinTemporal, controlHorario);
     }
 
     public boolean marcaDesdeSuPc() {
         return modo == PunchMode.DESK;
     }
 
+    /** Con o sin control de horario (los cargos de confianza no generan atraso). */
+    public Employee conControlHorario(boolean controlado) {
+        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, pinHash, activo, pinTemporal, controlado);
+    }
+
     public Employee desactivado() {
-        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, pinHash, false, pinTemporal);
+        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, pinHash, false, pinTemporal, controlHorario);
     }
 
     public Employee reactivado() {
-        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, pinHash, true, pinTemporal);
+        return new Employee(id, companyId, siteId, modo, codigo, nombre, cargo, pinHash, true, pinTemporal, controlHorario);
     }
 
     /** "María Fernanda López" → "MF". */

@@ -5,14 +5,18 @@ import com.asistencia.core.application.port.in.ManageEmployeesUseCase.CreatedEmp
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.EmployeeSummary;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.TemporaryPin;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
+import com.asistencia.core.domain.model.AuditEntry.Actor;
 import com.asistencia.core.domain.model.Permission;
 import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.quarkus.logging.Log;
+import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -109,6 +113,10 @@ public class EmployeesResource {
     public record PunchModeRequest(@Schema(example = "DESK") PunchMode punchMode) {
     }
 
+    public record AttendanceControlRequest(@Schema(description = "false = sin control de horario (cargo de confianza)",
+            example = "false") Boolean controlled) {
+    }
+
     @POST
     @Path("/{id}/punch-mode")
     @RequiresPermission(Permission.EMPLOYEE_WRITE)
@@ -122,6 +130,24 @@ public class EmployeesResource {
     public Response changePunchMode(@PathParam("id") Long id, PunchModeRequest request) {
         empleados.cambiarModo(administradora.actual().companyId(), id, request == null ? null : request.punchMode());
         Log.infof("Panel: administradora %d cambió cómo marca el empleado %d", administradora.actual().id(), id);
+        return Response.noContent().build();
+    }
+
+    @POST
+    @Path("/{id}/attendance-control")
+    @RequiresPermission(Permission.EMPLOYEE_WRITE)
+    @Operation(summary = "Con o sin control de horario",
+            description = "Sin control de horario (cargos de confianza) puede marcar o no, pero nunca genera atraso. "
+                    + "Queda en la bitácora.")
+    @APIResponse(responseCode = "204", description = "Cambiado (o ya estaba así)")
+    @APIResponse(responseCode = "400", description = "Falta `controlled`")
+    @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
+    public Response changeAttendanceControl(@PathParam("id") Long id, AttendanceControlRequest request,
+                                            @Context HttpServerRequest http) {
+        CurrentAdministrator yo = administradora.actual();
+        empleados.cambiarControlHorario(yo.companyId(), id, request == null ? null : request.controlled(),
+                Actor.administradora(yo.id(), yo.nombre()), ClientIp.de(http));
+        Log.infof("Panel: administradora %d cambió el control de horario del empleado %d", yo.id(), id);
         return Response.noContent().build();
     }
 

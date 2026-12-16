@@ -9,14 +9,20 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.Map;
 
-/** Solo se inserta: la base rechaza UPDATE y DELETE en esta tabla (V17). */
+/**
+ * Solo se inserta: la base rechaza UPDATE y DELETE en esta tabla (V17). {@code @Immutable} le dice lo mismo a
+ * Hibernate: sin él, el chequeo de cambios veía «distinto» el JSON de {@code cambios} (otro orden de las llaves)
+ * y mandaba un UPDATE al terminar la transacción, que el trigger rechazaba.
+ */
 @Entity
+@Immutable
 @Table(name = "audit_log")
 public class AuditEntryEntity {
 

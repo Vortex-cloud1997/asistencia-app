@@ -4,6 +4,8 @@
  * nunca mientras el empleado muestra su QR.
  */
 const AYUDA_DESCARTADA = 'asistencia.ayudaInstalacionDescartada';
+/** Si la versión nueva no toma el control en este tiempo, se recarga igual: nunca queda en «Actualizando…». */
+export const ESPERA_ACTIVACION_MS = 3_000;
 const $ = (id) => document.getElementById(id);
 
 const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -62,7 +64,7 @@ export function iniciarPwa({ esMomentoSeguro, antesDeActualizar }) {
  *
  * @returns true si va a recargar (la página no debe arrancar)
  */
-export async function actualizarAlAbrir(esperaMs = 3000) {
+export async function actualizarAlAbrir(esperaMs = ESPERA_ACTIVACION_MS) {
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
     return false;
   }
@@ -107,6 +109,7 @@ export function revisarActualizacion() {
   antesDeAplicar();            // detiene pedidos y muestra «Actualizando tu credencial…»
   if (pendiente === 'activar' && registro?.waiting) {
     registro.waiting.postMessage('ACTIVAR');   // recarga en controllerchange
+    setTimeout(() => location.reload(), ESPERA_ACTIVACION_MS);   // por si controllerchange no llega
   } else {
     location.reload();
   }

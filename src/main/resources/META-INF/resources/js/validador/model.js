@@ -1,5 +1,5 @@
 import { guardar, leer } from '../shared/almacen.js';
-import { api } from '../shared/api.js';
+import { ESPERA_CON_FOTO_MS, api } from '../shared/api.js';
 
 const LLAVE = 'asistencia.llaveEquipo';
 const CAMARA = 'asistencia.camara';
@@ -34,7 +34,9 @@ export class ValidadorModel {
   }
 
   validar(token, foto) {
-    return this.llamar('api/validar', { cabeceras: this.#cabeceras(), cuerpo: { token, foto } });
+    return this.llamar('api/validar', {
+      cabeceras: this.#cabeceras(), cuerpo: { token, foto }, esperaMs: ESPERA_CON_FOTO_MS,
+    });
   }
 
   #cabeceras() {

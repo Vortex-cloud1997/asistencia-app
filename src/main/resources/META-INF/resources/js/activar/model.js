@@ -1,4 +1,4 @@
-import { api } from '../shared/api.js';
+import { ESPERA_INGRESO_MS, api } from '../shared/api.js';
 
 export const CONTRASENA_MINIMA = 10;
 export const ENLACE_NO_VALIDO = 'El enlace no es válido o ya venció. Pide uno nuevo.';
@@ -26,6 +26,8 @@ export class ActivarModel {
   }
 
   activar(contrasena) {
-    return this.llamar('api/admin/activate', { cuerpo: { token: this.token, password: contrasena } });
+    return this.llamar('api/admin/activate', {
+      cuerpo: { token: this.token, password: contrasena }, esperaMs: ESPERA_INGRESO_MS,
+    });
   }
 }

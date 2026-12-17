@@ -376,3 +376,22 @@ test('si lo pasan a marcar desde su PC con el QR en pantalla, vuelve a pedir el 
   assert.equal(perfiles, 2);
   assert.equal(vistas().at(-1), 'marcar');
 });
+
+test('el modelo da a cada pedido el límite de su tipo', async () => {
+  const { EmpleadoModel } = await import('../../main/resources/META-INF/resources/js/empleado/model.js');
+  const { ESPERA_CON_FOTO_MS, ESPERA_INGRESO_MS, ESPERA_TOKEN_MS } = await import('../../main/resources/META-INF/resources/js/shared/api.js');
+  const pedidos = {};
+  const m = new EmpleadoModel({ llamar: async (ruta, opciones = {}) => { pedidos[ruta] = opciones.esperaMs; } });
+  await m.token();
+  await m.ingresar('01', '1234');
+  await m.definirPin('5678');
+  await m.marcar({ token: 't' });
+  await m.marcarDesdeCasa({});
+  await m.perfil();
+  assert.equal(pedidos['api/qr/token'], ESPERA_TOKEN_MS);
+  assert.equal(pedidos['api/login'], ESPERA_INGRESO_MS);
+  assert.equal(pedidos['api/pin'], ESPERA_INGRESO_MS);
+  assert.equal(pedidos['api/marcar'], ESPERA_CON_FOTO_MS);
+  assert.equal(pedidos['api/teletrabajo/marcar'], ESPERA_CON_FOTO_MS);
+  assert.equal(pedidos['api/yo'], undefined, 'las lecturas usan el límite por defecto');
+});

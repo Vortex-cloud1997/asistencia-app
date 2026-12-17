@@ -1,5 +1,5 @@
 import { guardar, leer } from '../shared/almacen.js';
-import { api } from '../shared/api.js';
+import { ESPERA_INGRESO_MS, ESPERA_TOKEN_MS, api } from '../shared/api.js';
 
 export { problemaDePin } from '../shared/pin.js';
 
@@ -28,9 +28,9 @@ export class EscritorioModel {
   empresa(codigo) { return this.llamar(`api/empresas/${encodeURIComponent(codigo)}`, { metodo: 'GET' }); }
   ingresar(codigo, pin) {
     return this.llamar('api/escritorio/login',
-      { cuerpo: { empresa: this.empresaDelEnlace ?? this.empresaGuardada, codigo, pin } });
+      { cuerpo: { empresa: this.empresaDelEnlace ?? this.empresaGuardada, codigo, pin }, esperaMs: ESPERA_INGRESO_MS });
   }
-  definirPin(pin) { return this.llamar('api/escritorio/pin', { cuerpo: { pin } }); }
+  definirPin(pin) { return this.llamar('api/escritorio/pin', { cuerpo: { pin }, esperaMs: ESPERA_INGRESO_MS }); }
   salir() { return this.llamar('api/escritorio/salir'); }
-  qr() { return this.llamar('api/escritorio/qr'); }
+  qr() { return this.llamar('api/escritorio/qr', { esperaMs: ESPERA_TOKEN_MS }); }
 }

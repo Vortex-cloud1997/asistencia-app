@@ -1,5 +1,7 @@
 import { guardar, leer } from '../shared/almacen.js';
-import { api } from '../shared/api.js';
+import {
+  ESPERA_CON_FOTO_MS, ESPERA_INGRESO_MS, ESPERA_TOKEN_MS, api,
+} from '../shared/api.js';
 
 const EMPRESA = 'asistencia.empresa';                    // última empresa usada; no concede acceso
 const CIERRE_PENDIENTE = 'asistencia.cierrePendiente';   // salir sin conexión
@@ -43,14 +45,18 @@ export class EmpleadoModel {
   perfil() { return this.llamar('api/yo', { metodo: 'GET' }); }
   empresa(codigo) { return this.llamar(`api/empresas/${encodeURIComponent(codigo)}`, { metodo: 'GET' }); }
   ingresar(codigo, pin) {
-    return this.llamar('api/login', { cuerpo: { empresa: this.empresaGuardada ?? this.empresaDelEnlace, codigo, pin } });
+    return this.llamar('api/login', {
+      cuerpo: { empresa: this.empresaGuardada ?? this.empresaDelEnlace, codigo, pin }, esperaMs: ESPERA_INGRESO_MS,
+    });
   }
-  definirPin(pin) { return this.llamar('api/pin', { cuerpo: { pin } }); }
+  definirPin(pin) { return this.llamar('api/pin', { cuerpo: { pin }, esperaMs: ESPERA_INGRESO_MS }); }
   salir() { return this.llamar('api/salir'); }
-  token() { return this.llamar('api/qr/token'); }
+  token() { return this.llamar('api/qr/token', { esperaMs: ESPERA_TOKEN_MS }); }
   /** Modo escritorio. datos: { token, latitud, longitud, precisionM, foto } */
-  marcar(datos) { return this.llamar('api/marcar', { cuerpo: datos }); }
+  marcar(datos) { return this.llamar('api/marcar', { cuerpo: datos, esperaMs: ESPERA_CON_FOTO_MS }); }
   /** Teletrabajo de quien marca con tablet: sin QR. datos: { latitud, longitud, precisionM, foto } */
-  marcarDesdeCasa(datos) { return this.llamar('api/teletrabajo/marcar', { cuerpo: datos }); }
+  marcarDesdeCasa(datos) {
+    return this.llamar('api/teletrabajo/marcar', { cuerpo: datos, esperaMs: ESPERA_CON_FOTO_MS });
+  }
   version() { return this.llamar('api/version', { metodo: 'GET' }); }
 }

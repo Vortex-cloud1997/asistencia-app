@@ -1,4 +1,4 @@
-import { api } from '../shared/api.js';
+import { ESPERA_INGRESO_MS, api } from '../shared/api.js';
 import { coincide } from './reporte.js';
 
 /** Llamadas del panel a la API. La empresa sale siempre de la sesión del servidor, nunca del enlace. */
@@ -9,7 +9,9 @@ export class PanelModel {
 
   // Sesión
   perfil() { return this.llamar('api/admin/me', { metodo: 'GET' }); }
-  ingresar(correo, contrasena) { return this.llamar('api/admin/login', { cuerpo: { email: correo, password: contrasena } }); }
+  ingresar(correo, contrasena) {
+    return this.llamar('api/admin/login', { cuerpo: { email: correo, password: contrasena }, esperaMs: ESPERA_INGRESO_MS });
+  }
   salir() { return this.llamar('api/admin/logout'); }
 
   // Asistencia

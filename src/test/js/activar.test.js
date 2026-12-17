@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { ActivarModel, problemaDeContrasena } from '../../main/resources/META-INF/resources/js/activar/model.js';
 import { ActivarPresenter } from '../../main/resources/META-INF/resources/js/activar/presenter.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
+import { ESPERA_INGRESO_MS } from '../../main/resources/META-INF/resources/js/shared/api.js';
 
 const modelo = (token, llamar = async () => null) => new ActivarModel(token, llamar);
 
@@ -24,7 +25,10 @@ test('contraseña válida: llama a la API con el token y muestra «listo»', asy
   const vista = vistaFalsa();
   new ActivarPresenter(vista, modelo('abc', async (ruta, op) => { pedidos.push({ ruta, op }); })).iniciar();
   await vista.disparar('alGuardar', 'una frase larga', 'una frase larga');
-  assert.deepEqual(pedidos, [{ ruta: 'api/admin/activate', op: { cuerpo: { token: 'abc', password: 'una frase larga' } } }]);
+  assert.deepEqual(pedidos, [{
+    ruta: 'api/admin/activate',
+    op: { cuerpo: { token: 'abc', password: 'una frase larga' }, esperaMs: ESPERA_INGRESO_MS },
+  }]);
   assert.ok(vista.ultima('mostrarListo'));
 });
 

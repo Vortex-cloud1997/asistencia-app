@@ -47,3 +47,27 @@ nb-configuration.xml
 
 # Cookies de pruebas con curl
 galleta.txt
+
+# Capturas y archivos que deja la app de escritorio de Claude
+/Claude outputs/
+
+# Herramientas de IA: configuración local de Claude (incluye settings.local.json) y estado del skill impeccable
+.claude/
+.impeccable/
+CLAUDE.local.md
+/PRODUCT.md
+
+# Node: solo se usa para las pruebas del frontend (node --test, sin dependencias)
+node_modules/
+npm-debug.log*
+
+# Logs
+*.log
+
+# Variables de entorno y llaves: nunca al repositorio (los secretos de producción van en Secrets)
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks

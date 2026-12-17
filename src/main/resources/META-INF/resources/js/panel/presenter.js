@@ -1,9 +1,12 @@
-import { hoyIso } from '../shared/tiempo.js';
+import { hora, hoyIso, sumarDias } from '../shared/tiempo.js';
 import {
-  describirCambio, problemaDeHorario, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo, ROLES,
-  TAMANO_HISTORIAL,
+  describirCambio, filtrarEmpleados, problemaDeHorario, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
+  ROLES, TAMANO_HISTORIAL,
 } from './model.js';
-import { csv, indicadores, ordenarPorAtraso, resumir, subtitulo } from './reporte.js';
+import {
+  csv, csvPeriodo, filtrarFilas, indicadores, ordenarPorAtraso, periodoPredefinido, problemaDePeriodo, resumir,
+  subtitulo,
+} from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
 
@@ -12,6 +15,18 @@ const RELOJ = { cada: (f, ms) => setInterval(f, ms), parar: (id) => clearInterva
 export class PanelPresenter {
   resumen = [];
   refresco = null;
+  /** Lo que la administradora eligió ver en Asistencia: { texto, estado } (estado null = todos). */
+  filtro = { texto: '', estado: null };
+  /** Qué mostrar en el reporte además de las filas (se calcula al cargar). */
+  mostrarReporte = {};
+  /** Empleados tal como llegaron (con sede y celular) y lo que se busca en la lista. */
+  empleados = [];
+  busquedaEmpleados = '';
+  permitidasEmpleados = {};
+  /** Asistencia: 'DIA' (el reporte del día) o 'PERIODO' (resumen para la nómina). */
+  vistaAsistencia = 'DIA';
+  periodo = null;   // { desde, hasta }
+  resumenPeriodo = null;
   /** De la sesión: correo y permisos de su rol. El panel oculta lo que no puede; el servidor valida siempre. */
   perfil = { correo: null, permisos: new Set() };
 
@@ -33,6 +48,14 @@ export class PanelPresenter {
     this.vista.alSalir(() => this.salir());
     this.vista.alCambiarSeccion((seccion) => this.mostrarSeccion(seccion));
     this.vista.alCambiarFecha(() => this.cargar());
+    this.vista.alCambiarDia((dias) => this.cambiarDia(dias));
+    this.vista.alIrAHoy(() => this.irAHoy());
+    this.vista.alFiltrarAsistencia((cambio) => this.filtrarAsistencia(cambio));
+    this.vista.alBuscarEmpleado((texto) => this.buscarEmpleado(texto));
+    this.vista.alDescartarConfiguracion(() => this.cargarConfiguracion());
+    this.vista.alCambiarVistaAsistencia((vista) => this.cambiarVistaAsistencia(vista));
+    this.vista.alElegirPeriodo((eleccion) => this.elegirPeriodo(eleccion));
+    this.vista.alExportarPeriodo(() => this.exportarPeriodo());
     this.vista.alExportar(() => this.exportar());
     this.vista.alDarDeAlta((datos) => this.darDeAlta(datos));
     this.vista.alAccionEmpleado((accion, empleado) => this.accionEmpleado(accion, empleado));
@@ -87,10 +110,10 @@ export class PanelPresenter {
     return this.perfil.permisos.has(permiso);
   }
 
-  entrar({ name, email, company, permissions = [] }) {
+  entrar({ name, email, role, company, permissions = [] }) {
     this.perfil = { correo: email, permisos: new Set(permissions) };
     this.modo = company.punchMode ?? 'TABLET';
-    this.vista.mostrarPanel({ empresa: company.name, administradora: name, fecha: hoyIso() });
+    this.vista.mostrarPanel({ empresa: company.name, administradora: name, rol: ROLES[role] ?? '', fecha: hoyIso() });
     this.vista.aplicarPermisos({
       altaEmpleados: this.puede('EMPLOYEE_WRITE'),
       administradoras: this.puede('ADMIN_MANAGE'),
@@ -101,7 +124,7 @@ export class PanelPresenter {
     this.cargar();
     this.reloj.parar(this.refresco);
     this.refresco = this.reloj.cada(() => {
-      if (this.vista.fecha() === hoyIso()) {
+      if (this.vistaAsistencia === 'DIA' && this.vista.fecha() === hoyIso()) {
         this.cargar();   // solo el día actual cambia
       }
     }, REFRESCAR_HOY_MS);
@@ -134,11 +157,15 @@ export class PanelPresenter {
       // Los atrasos los calcula el backend con el horario de ese día; si fallan, el reporte se ve igual
       const [registros, atrasos, activas] = await Promise.all([this.modelo.reporte(fecha),
         this.modelo.atrasos(fecha).catch(() => null), this.sedesActivas()]);
+      const hoy = hoyIso();
+      this.vista.mostrarNavegacionFecha({ esHoy: fecha === hoy, puedeAvanzar: fecha < hoy });
       this.vista.mostrarSubtitulo(subtitulo(atrasos));
       this.resumen = resumir(registros, atrasos);
       const resumen = indicadores(this.resumen);
-      this.vista.pintarReporte(ordenarPorAtraso(this.resumen), resumen,
-        { fueraDeZona: this.modo === 'DESK' || resumen.fueraDeZona > 0, sedes: activas.length > 1 });
+      this.mostrarReporte = { fueraDeZona: this.modo === 'DESK' || resumen.fueraDeZona > 0, sedes: activas.length > 1,
+        sinMarcar: Boolean(atrasos?.configured && atrasos.workingDay) };
+      this.pintarAsistencia();
+      this.vista.mostrarActualizado({ enVivo: fecha === hoy, hora: hora(Date.now()) });
       this.vista.mostrarErrorReporte(null);
     } catch (error) {
       if (error.estado === 401) {
@@ -149,8 +176,81 @@ export class PanelPresenter {
     }
   }
 
+  /** Pinta lo que se eligió ver; el resumen de arriba siempre es del día completo. */
+  pintarAsistencia() {
+    const filas = filtrarFilas(ordenarPorAtraso(this.resumen), this.filtro);
+    this.vista.pintarReporte(filas, indicadores(this.resumen),
+      { ...this.mostrarReporte, filtro: this.filtro, total: this.resumen.length });
+  }
+
+  /** cambio: { texto } o { estado } (el mismo estado otra vez lo quita). */
+  filtrarAsistencia(cambio) {
+    const estado = 'estado' in cambio
+      ? (cambio.estado === this.filtro.estado ? null : cambio.estado)
+      : this.filtro.estado;
+    this.filtro = { texto: cambio.texto ?? this.filtro.texto, estado };
+    this.pintarAsistencia();
+  }
+
+  cambiarDia(dias) {
+    this.vista.ponerFecha(sumarDias(this.vista.fecha(), dias));
+    return this.cargar();
+  }
+
+  irAHoy() {
+    this.vista.ponerFecha(hoyIso());
+    return this.cargar();
+  }
+
   exportar() {
     this.vista.descargarCsv(csv(this.resumen), `asistencia-${this.vista.fecha()}.csv`);
+  }
+
+  // ---------- Resumen por período (nómina) ----------
+  cambiarVistaAsistencia(vista) {
+    this.vistaAsistencia = vista;
+    this.vista.mostrarVistaAsistencia(vista);
+    if (vista === 'PERIODO') {
+      if (!this.periodo) this.periodo = periodoPredefinido('ESTE_MES', hoyIso());
+      this.vista.mostrarPeriodo(this.periodo);
+      return this.cargarPeriodo();
+    }
+    return this.cargar();
+  }
+
+  /** eleccion: { predefinido: 'ESTE_MES' | 'MES_PASADO' | 'ULTIMOS_7' } o { desde, hasta }. */
+  elegirPeriodo(eleccion) {
+    const periodo = eleccion.predefinido ? periodoPredefinido(eleccion.predefinido, hoyIso()) : eleccion;
+    const problema = problemaDePeriodo(periodo);
+    if (problema) {
+      this.vista.mostrarErrorPeriodo(problema);
+      return undefined;
+    }
+    this.periodo = periodo;
+    this.vista.mostrarPeriodo(periodo);
+    return this.cargarPeriodo();
+  }
+
+  async cargarPeriodo() {
+    try {
+      const [resumen, activas] = await Promise.all(
+        [this.modelo.resumenPeriodo(this.periodo.desde, this.periodo.hasta), this.sedesActivas()]);
+      this.resumenPeriodo = resumen;
+      this.vista.pintarPeriodo(resumen, { sedes: this.sedes ?? [], variasSedes: activas.length > 1 });
+      this.vista.mostrarErrorPeriodo(null);
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorPeriodo(error.mensaje);
+    }
+  }
+
+  exportarPeriodo() {
+    if (!this.resumenPeriodo) return;
+    const { from, to, employees } = this.resumenPeriodo;
+    this.vista.descargarCsv(csvPeriodo(employees, this.sedes ?? []), `resumen-asistencia-${from}-a-${to}.csv`);
   }
 
   // ---------- Empleados ----------
@@ -162,7 +262,8 @@ export class PanelPresenter {
       const celulares = escritorio ? await this.modelo.celulares() : [];
       this.vista.prepararAltaSedes(activas);
       this.vista.prepararAltaModo(this.modo);
-      this.vista.pintarEmpleados(conSede(conCelular(empleados, celulares), this.sedes), {
+      this.empleados = conSede(conCelular(empleados, celulares), this.sedes);
+      this.permitidasEmpleados = {
         restablecerPin: this.puede('PIN_RESET'),
         bajaYReactivar: this.puede('EMPLOYEE_WRITE'),
         escritorio,
@@ -172,11 +273,22 @@ export class PanelPresenter {
         cambiarModo: this.puede('EMPLOYEE_WRITE'),
         teletrabajo: true,   // todos ven el teletrabajo; solo la ADMIN lo cambia (en el diálogo)
         controlHorario: this.puede('EMPLOYEE_WRITE'),
-      });
+      };
+      this.pintarEmpleados();
       this.vista.mostrarErrorEmpleados(null);
     } catch (error) {
       this.errorEmpleados(error);
     }
+  }
+
+  pintarEmpleados() {
+    this.vista.pintarEmpleados(filtrarEmpleados(this.empleados, this.busquedaEmpleados), this.permitidasEmpleados,
+      { buscando: this.busquedaEmpleados.trim() !== '' });
+  }
+
+  buscarEmpleado(texto) {
+    this.busquedaEmpleados = texto;
+    this.pintarEmpleados();
   }
 
   async darDeAlta(datos) {
@@ -201,12 +313,14 @@ export class PanelPresenter {
       case 'cambiar-modo': return this.cambiarModo(id, name, punchMode);
       case 'teletrabajo': return this.abrirTeletrabajo(empleado);
       case 'control-horario': return this.cambiarControlHorario(empleado);
+      case 'guardar-ficha': return this.guardarFicha(empleado);
       default: return undefined;
     }
   }
 
   async restablecerPin(id, nombre) {
-    if (!this.vista.confirmar(`¿Restablecer el PIN de ${nombre}? Su sesión en el celular se cerrará.`)) return;
+    if (!(await this.vista.confirmar(`¿Restablecer el PIN de ${nombre}? Su sesión en el celular se cerrará.`,
+      'Restablecer PIN'))) return;
     try {
       const { temporaryPin } = await this.modelo.restablecerPin(id);
       this.vista.mostrarPin(`Nuevo PIN temporal de ${nombre}`, temporaryPin);
@@ -217,14 +331,15 @@ export class PanelPresenter {
   }
 
   async darDeBaja(id, nombre) {
-    if (!this.vista.confirmar(`¿Dar de baja a ${nombre}? No podrá ingresar ni marcar; su historial se conserva.`)) return;
-    await this.accionSimple(() => this.modelo.darDeBaja(id));
+    if (!(await this.vista.confirmar(`¿Dar de baja a ${nombre}? No podrá ingresar ni marcar; su historial se conserva.`,
+      'Dar de baja', true))) return;
+    await this.accionSimple(() => this.modelo.darDeBaja(id), `Listo: ${nombre} quedó de baja.`);
   }
 
   async liberarCelular(id, nombre) {
-    if (!this.vista.confirmar(`¿Liberar el celular de ${nombre}? Su sesión en ese celular se cerrará `
-      + 'y el próximo celular con el que ingrese quedará registrado.')) return;
-    await this.accionSimple(() => this.modelo.liberarCelular(id));
+    if (!(await this.vista.confirmar(`¿Liberar el celular de ${nombre}? Su sesión en ese celular se cerrará `
+      + 'y el próximo celular con el que ingrese quedará registrado.', 'Liberar celular'))) return;
+    await this.accionSimple(() => this.modelo.liberarCelular(id), `Listo: el celular de ${nombre} quedó libre.`);
   }
 
   // ---------- Teletrabajo ----------
@@ -260,7 +375,8 @@ export class PanelPresenter {
   }
 
   async quitarTeletrabajo(periodo) {
-    if (!this.vista.confirmar('¿Quitar este período de teletrabajo? Si está en curso, desde ya marca en su sede. Las marcaciones ya hechas no cambian.')) return;
+    if (!(await this.vista.confirmar('¿Quitar este período de teletrabajo? Si está en curso, desde ya marca en su sede. '
+      + 'Las marcaciones ya hechas no cambian.', 'Quitar fechas'))) return;
     try {
       await this.modelo.quitarTeletrabajo(periodo.id);
       await this.abrirTeletrabajo(this.empleadoEnTeletrabajo);
@@ -270,20 +386,42 @@ export class PanelPresenter {
     }
   }
 
-  async cambiarModo(id, nombre, modo) {
+  /** El aviso antes de cambiar la forma de marcar: cierra sesiones, así que siempre se confirma. */
+  confirmarModo(nombre, modo) {
     const aviso = modo === 'DESK'
-      ? `¿${nombre} marcará desde su PC? Su celular quedará registrado la próxima vez que ingrese.`
-      : `¿${nombre} marcará con la tablet? Su sesión en la PC se cerrará.`;
-    if (!this.vista.confirmar(aviso)) {
+      ? `¿${nombre} marcará desde su computadora? Su celular quedará registrado la próxima vez que ingrese.`
+      : `¿${nombre} marcará con la tablet de la entrada? Su sesión en la computadora se cerrará.`;
+    return this.vista.confirmar(aviso, 'Cambiar');
+  }
+
+  async cambiarModo(id, nombre, modo) {
+    if (!(await this.confirmarModo(nombre, modo))) {
       this.cargarEmpleados();   // devuelve el selector a su valor
       return;
     }
-    await this.accionSimple(() => this.modelo.cambiarModo(id, modo));
+    await this.accionSimple(() => this.modelo.cambiarModo(id, modo), `Listo: ${nombre} cambió su forma de marcar.`);
   }
 
-  async accionSimple(llamada) {
+  /** Ficha del empleado: guarda la sede y la forma de marcar que cambiaron, con un solo botón. */
+  async guardarFicha({ id, name, siteId, punchMode, cambios = {} }) {
+    if (!cambios.sede && !cambios.modo) return;
+    if (cambios.modo && !(await this.confirmarModo(name, punchMode))) return;
+    try {
+      if (cambios.modo) await this.modelo.cambiarModo(id, punchMode);
+      if (cambios.sede) await this.modelo.cambiarSede(id, siteId);
+      this.vista.mostrarExito(`Listo: se guardaron los cambios de ${name}.`);
+      this.cargarEmpleados();
+    } catch (error) {
+      this.errorEmpleados(error);
+      this.cargarEmpleados();   // la ficha vuelve a lo que guarda el servidor
+    }
+  }
+
+  /** exito: el «Listo» que se muestra si salió bien (opcional). */
+  async accionSimple(llamada, exito = null) {
     try {
       await llamada();
+      if (exito) this.vista.mostrarExito(exito);
       this.cargarEmpleados();
     } catch (error) {
       this.errorEmpleados(error);
@@ -323,7 +461,7 @@ export class PanelPresenter {
   async accionAdministradora(accion, { id, name }, valor) {
     try {
       if (accion === 'rol') {
-        if (!this.vista.confirmar(`¿Cambiar el rol de ${name} a ${ROLES[valor]}?`)) {
+        if (!(await this.vista.confirmar(`¿Cambiar lo que puede hacer ${name} a «${ROLES[valor]}»?`, 'Cambiar'))) {
           this.cargarAdministradoras();   // devuelve el selector a su valor
           return;
         }
@@ -332,7 +470,7 @@ export class PanelPresenter {
         const { link } = await this.modelo.nuevoEnlace(id);
         this.vista.mostrarEnlace(`Nuevo enlace de acceso de ${name}`, link);
       } else if (accion === 'baja') {
-        if (!this.vista.confirmar(`¿Dar de baja a ${name}? Se cerrarán sus sesiones.`)) return;
+        if (!(await this.vista.confirmar(`¿Quitar el acceso de ${name}? Se cerrarán sus sesiones.`, 'Quitar acceso', true))) return;
         await this.modelo.darDeBajaAdministradora(id);
       }
       this.cargarAdministradoras();
@@ -389,16 +527,18 @@ export class PanelPresenter {
         const principal = (this.sedes ?? []).find((s) => s.main);
         if (principal?.latitude == null) {
           this.vista.mostrarErrorConfiguracion(
-            'Primero ubica la sede principal en el mapa: «Editar» en la lista de sedes, abajo.');
+            'Primero ubica la sede principal en el mapa que aparece debajo de «Desde su computadora».');
+          this.vista.pedirUbicacionPrincipal();
           return;
         }
         this.ajustes = await this.modelo.activarEscritorio(
           { latitud: principal.latitude, longitud: principal.longitude, radio: principal.radiusM });
         this.modo = 'DESK';
         this.vista.mostrarConfiguracion(this.ajustes);
-        this.vista.mostrarExitoConfiguracion('Listo: los empleados nuevos marcarán desde su PC. A los demás puedes cambiarlos en Empleados.');
+        this.vista.mostrarExitoConfiguracion('Listo: los empleados nuevos marcarán desde su computadora. A los demás puedes cambiarlos en Empleados.');
       } else if (this.ajustes?.punchMode === 'DESK') {
-        if (!this.vista.confirmar('¿Los empleados nuevos marcarán con la tablet? Los actuales siguen como están.')) return;
+        if (!(await this.vista.confirmar('¿Los empleados nuevos marcarán con la tablet de la entrada? '
+          + 'Los actuales siguen como están.', 'Cambiar'))) return;
         await this.modelo.volverATablet();
         this.modo = 'TABLET';
         await this.cargarConfiguracion();
@@ -417,7 +557,10 @@ export class PanelPresenter {
     this.vista.abrirEditorSede(sede);
   }
 
-  /** datos: { id, nombre, conUbicacion, latitud, longitud, radio } del editor y su mapa. */
+  /**
+   * datos: { id, nombre, conUbicacion, latitud, longitud, radio } del editor y su mapa.
+   * luegoEscritorio: se ubicó la sede principal desde «Desde su computadora»: al guardarla se activa ese modo.
+   */
   async guardarSede(datos) {
     const problema = problemaDeSede(datos);
     if (problema) {
@@ -428,6 +571,10 @@ export class PanelPresenter {
       await this.modelo.guardarSede(datos);
       this.vista.cerrarEditorSede();
       await this.cargarConfiguracion();
+      if (datos.luegoEscritorio) {
+        await this.guardarModo({ modo: 'DESK' });
+        return;
+      }
       this.vista.mostrarExitoConfiguracion(`Listo: sede «${datos.nombre.trim()}» guardada.`);
     } catch (error) {
       if (error.estado === 401) {
@@ -444,7 +591,8 @@ export class PanelPresenter {
       return;
     }
     if (accion === 'desactivar'
-      && !this.vista.confirmar(`¿Desactivar «${sede.name}»? Dejará de contar al ubicar las marcaciones; su historial se conserva.`)) {
+      && !(await this.vista.confirmar(`¿Desactivar «${sede.name}»? Dejará de contar al ubicar las marcaciones; su historial se conserva.`,
+        'Desactivar', true))) {
       return;
     }
     try {
@@ -518,7 +666,7 @@ export class PanelPresenter {
   }
 
   async cancelarHorario(horario) {
-    if (!this.vista.confirmar('¿Cancelar este horario programado? Seguirá rigiendo el actual.')) return;
+    if (!(await this.vista.confirmar('¿Cancelar este horario programado? Seguirá rigiendo el actual.', 'Cancelar horario'))) return;
     try {
       await this.modelo.cancelarHorario(horario.id);
       this.horario = await this.modelo.horario();
@@ -540,8 +688,9 @@ export class PanelPresenter {
     const pregunta = controlado
       ? `¿Quitar el control de horario a ${name}? Podrá marcar o no, pero nunca tendrá atraso.`
       : `¿Volver a controlar el horario de ${name}? Sus atrasos se calcularán de nuevo.`;
-    if (!this.vista.confirmar(pregunta)) return;
-    return this.accionSimple(() => this.modelo.cambiarControlHorario(id, !controlado));
+    if (!(await this.vista.confirmar(pregunta, controlado ? 'Quitar control' : 'Volver a controlar'))) return;
+    return this.accionSimple(() => this.modelo.cambiarControlHorario(id, !controlado),
+      controlado ? `Listo: ${name} ya no tiene control de horario.` : `Listo: ${name} vuelve a tener control de horario.`);
   }
 
   // ---------- Historial de cambios ----------

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Panel · Asistencia</title>
+  <meta name="theme-color" content="#f1f3f2">
+  <title>Panel de asistencia · MarcaQR</title>
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/estilos.css">
@@ -12,6 +13,18 @@
   <script type="module" src="js/panel/main.js"></script>
 </head>
 <body>
+<!-- Íconos: un solo trazo de 2 px, como los del resto de la app -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-anterior" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-siguiente" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-descargar" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5M12 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
 <main class="panel">
   <!-- ===== Cargando: se valida la sesión con el servidor ===== -->
   <section id="vista-cargando" class="ingreso-panel">
@@ -37,50 +50,105 @@
       <p id="error-ingreso" class="aviso aviso--peligro" role="alert" hidden></p>
       <button class="boton boton--primario" type="submit">Ingresar</button>
     </form>
-    <p class="silencioso" style="font-size:13px">¿Olvidaste tu contraseña? Pide a soporte un enlace nuevo.</p>
+    <p class="silencioso texto-pequeno">¿Olvidaste tu contraseña? Pide a soporte un enlace nuevo.</p>
   </section>
 
   <!-- ===== Panel: solo con sesión ===== -->
   <section id="vista-panel" class="seccion" hidden>
-    <header class="panel__cabecera">
+    <header class="cabecera-panel">
       <div class="encabezado__marca">
         <div id="marca" class="marca" aria-hidden="true"></div>
-        <h1 class="panel__titulo"><span id="empresa"></span></h1>
+        <div class="cabecera-panel__textos">
+          <h1 id="empresa" class="cabecera-panel__empresa"></h1>
+          <p class="cabecera-panel__producto">MarcaQR · Panel de asistencia</p>
+        </div>
       </div>
-      <div class="panel__acciones">
-        <span id="administradora" class="silencioso"></span>
-        <button id="salir" class="boton boton--secundario" type="button">Salir</button>
+      <div class="cabecera-panel__usuario">
+        <div class="cabecera-panel__quien">
+          <span id="administradora" class="cabecera-panel__nombre"></span>
+          <span id="rol-actual" class="cabecera-panel__rol"></span>
+        </div>
+        <button id="salir" class="boton boton--secundario boton--compacto" type="button">Salir</button>
       </div>
     </header>
 
     <nav class="pestanas" role="tablist" aria-label="Secciones del panel">
-      <button class="pestana" role="tab" type="button" data-seccion="asistencia" aria-selected="true">Asistencia</button>
-      <button class="pestana" role="tab" type="button" data-seccion="empleados" aria-selected="false">Empleados</button>
-      <button id="pestana-administradoras" class="pestana" role="tab" type="button" data-seccion="administradoras" aria-selected="false" hidden>Administradoras</button>
-      <button id="pestana-configuracion" class="pestana" role="tab" type="button" data-seccion="configuracion" aria-selected="false" hidden>Configuración</button>
-      <button id="pestana-historial" class="pestana" role="tab" type="button" data-seccion="historial" aria-selected="false" hidden>Historial</button>
+      <button class="pestana" role="tab" type="button" data-seccion="asistencia" aria-selected="true" aria-controls="seccion-asistencia">Asistencia</button>
+      <button class="pestana" role="tab" type="button" data-seccion="empleados" aria-selected="false" aria-controls="seccion-empleados" tabindex="-1">Empleados</button>
+      <button id="pestana-administradoras" class="pestana" role="tab" type="button" data-seccion="administradoras" aria-selected="false" aria-controls="seccion-administradoras" tabindex="-1" hidden>Accesos al panel</button>
+      <button id="pestana-configuracion" class="pestana" role="tab" type="button" data-seccion="configuracion" aria-selected="false" aria-controls="seccion-configuracion" tabindex="-1" hidden>Configuración</button>
+      <button id="pestana-historial" class="pestana" role="tab" type="button" data-seccion="historial" aria-selected="false" aria-controls="seccion-historial" tabindex="-1" hidden>Historial</button>
     </nav>
 
     <!-- ===== Asistencia del día ===== -->
     <section id="seccion-asistencia" class="seccion" role="tabpanel" aria-label="Asistencia">
-      <div class="panel__cabecera">
-        <p id="subtitulo" class="silencioso"></p>
-        <div class="panel__acciones">
-          <div class="campo">
-            <label for="fecha">Fecha</label>
-            <input id="fecha" type="date">
-          </div>
-          <button id="exportar" class="boton boton--primario" type="button">Exportar CSV</button>
-        </div>
+      <div class="segmentos" role="group" aria-label="Cómo ver la asistencia">
+        <button class="segmento" type="button" data-vista="DIA" aria-pressed="true">Por día</button>
+        <button class="segmento" type="button" data-vista="PERIODO" aria-pressed="false">Por período (nómina)</button>
       </div>
 
-      <section class="indicadores" aria-label="Resumen">
-        <div class="indicador"><div class="indicador__nombre">Presentes</div><div id="k-presentes" class="indicador__valor">–</div></div>
-        <div class="indicador"><div class="indicador__nombre">A tiempo</div><div id="k-a-tiempo" class="indicador__valor" style="color:var(--exito)">–</div></div>
-        <div class="indicador"><div class="indicador__nombre">Atrasos</div><div id="k-atrasos" class="indicador__valor" style="color:var(--ambar-texto)">–</div></div>
-        <div class="indicador"><div class="indicador__nombre">Ya salieron</div><div id="k-salieron" class="indicador__valor">–</div></div>
-        <div id="caja-fuera" class="indicador" hidden><div class="indicador__nombre">Fuera de zona</div><div id="k-fuera" class="indicador__valor" style="color:var(--aviso)">–</div></div>
-      </section>
+      <div id="vista-dia" class="seccion">
+      <div class="barra">
+        <div class="navegador-fecha" role="group" aria-label="Día del reporte">
+          <button id="dia-anterior" class="boton boton--secundario boton--icono" type="button" aria-label="Día anterior" title="Día anterior">
+            <svg class="icono" aria-hidden="true"><use href="#i-anterior"/></svg>
+          </button>
+          <label class="solo-lectores" for="fecha">Fecha del reporte</label>
+          <input id="fecha" class="campo-fecha" type="date">
+          <button id="dia-siguiente" class="boton boton--secundario boton--icono" type="button" aria-label="Día siguiente" title="Día siguiente">
+            <svg class="icono" aria-hidden="true"><use href="#i-siguiente"/></svg>
+          </button>
+          <button id="ir-a-hoy" class="boton boton--secundario boton--compacto" type="button" hidden>Volver a hoy</button>
+          <span id="dia-escrito" class="dia-escrito"></span>
+        </div>
+        <button id="exportar" class="boton boton--secundario boton--compacto barra__final" type="button">
+          <svg class="icono" aria-hidden="true"><use href="#i-descargar"/></svg>
+          Exportar CSV del día
+        </button>
+      </div>
+      <p class="subtitulo-dia">
+        <span id="subtitulo"></span>
+        <span id="actualizado" class="actualizado" hidden></span>
+      </p>
+
+      <div class="indicadores" role="group" aria-label="Resumen del día. Toca uno para ver solo esas personas">
+        <button class="indicador indicador--principal" type="button" data-filtro="ATRASO" aria-pressed="false">
+          <span id="k-atrasos" class="indicador__valor valor--ambar">–</span>
+          <span class="indicador__nombre">Atrasos</span>
+        </button>
+        <button id="caja-sin-marcar" class="indicador" type="button" data-filtro="SIN_MARCAR" aria-pressed="false" hidden>
+          <span id="k-sin-marcar" class="indicador__valor valor--ambar">–</span>
+          <span class="indicador__nombre">Sin marcar</span>
+        </button>
+        <button class="indicador" type="button" data-filtro="A_TIEMPO" aria-pressed="false">
+          <span id="k-a-tiempo" class="indicador__valor valor--exito">–</span>
+          <span class="indicador__nombre">A tiempo</span>
+        </button>
+        <button class="indicador" type="button" data-filtro="PRESENTES" aria-pressed="false">
+          <span id="k-presentes" class="indicador__valor">–</span>
+          <span class="indicador__nombre">Marcaron entrada</span>
+        </button>
+        <button class="indicador" type="button" data-filtro="SALIERON" aria-pressed="false">
+          <span id="k-salieron" class="indicador__valor">–</span>
+          <span class="indicador__nombre">Ya salieron</span>
+        </button>
+        <button id="caja-fuera" class="indicador" type="button" data-filtro="FUERA" aria-pressed="false" hidden>
+          <span id="k-fuera" class="indicador__valor valor--aviso">–</span>
+          <span class="indicador__nombre">Fuera de zona</span>
+        </button>
+      </div>
+
+      <div class="barra">
+        <div class="buscador">
+          <svg class="icono" aria-hidden="true"><use href="#i-buscar"/></svg>
+          <label class="solo-lectores" for="buscar-asistencia">Buscar en la asistencia del día</label>
+          <input id="buscar-asistencia" type="search" placeholder="Buscar por nombre" autocomplete="off">
+        </div>
+        <p id="filtro-activo" class="filtro-activo" hidden>
+          <span id="filtro-activo-texto"></span>
+          <button id="quitar-filtro" class="enlace" type="button">Ver a todos</button>
+        </p>
+      </div>
 
       <div class="tabla-caja">
         <table>
@@ -89,46 +157,123 @@
           </thead>
           <tbody id="filas"></tbody>
         </table>
-        <p id="vacio" class="vacio" hidden>Todavía no hay marcaciones este día.</p>
+        <div id="vacio" class="vacio" hidden>
+          <p id="vacio-texto">Todavía no hay marcaciones este día.</p>
+          <button id="vacio-quitar-filtros" class="boton boton--secundario boton--compacto" type="button" hidden>Ver a todos</button>
+        </div>
       </div>
       <p id="error" class="aviso aviso--peligro" role="alert" hidden></p>
+      </div>
+
+      <!-- Resumen por persona en un período: lo que pide la nómina -->
+      <div id="vista-periodo" class="seccion" hidden>
+        <div class="barra">
+          <div class="rango-fechas" role="group" aria-label="Período">
+            <div class="campo">
+              <label for="periodo-desde">Desde</label>
+              <input id="periodo-desde" class="campo-fecha" type="date">
+            </div>
+            <div class="campo">
+              <label for="periodo-hasta">Hasta</label>
+              <input id="periodo-hasta" class="campo-fecha" type="date">
+            </div>
+          </div>
+          <div class="atajos" role="group" aria-label="Períodos de un toque">
+            <button class="boton boton--secundario boton--compacto" type="button" data-predefinido="ESTE_MES">Este mes</button>
+            <button class="boton boton--secundario boton--compacto" type="button" data-predefinido="MES_PASADO">Mes pasado</button>
+            <button class="boton boton--secundario boton--compacto" type="button" data-predefinido="ULTIMOS_7">Últimos 7 días</button>
+          </div>
+          <button id="exportar-periodo" class="boton boton--secundario boton--compacto barra__final" type="button">
+            <svg class="icono" aria-hidden="true"><use href="#i-descargar"/></svg>
+            Exportar CSV para nómina
+          </button>
+        </div>
+        <p id="periodo-texto" class="subtitulo-dia"></p>
+        <p id="periodo-sin-horario" class="aviso aviso--naranja" hidden>Tu empresa no tuvo horario en este período: no hay atrasos ni días sin marcar que contar.</p>
+        <p id="error-periodo" class="aviso aviso--peligro" role="alert" hidden></p>
+        <div class="tabla-caja">
+          <table class="tabla-periodo">
+            <thead>
+              <tr>
+                <th scope="col">Empleado</th>
+                <th scope="col" class="num">Debía marcar</th>
+                <th scope="col" class="num">Marcó</th>
+                <th scope="col" class="num">Sin marcar</th>
+                <th scope="col" class="num">Atrasos</th>
+                <th scope="col" class="num">Min. de atraso</th>
+                <th scope="col" class="num">Sin salida</th>
+                <th scope="col" class="num">Horas trabajadas</th>
+              </tr>
+            </thead>
+            <tbody id="filas-periodo"></tbody>
+          </table>
+          <p id="vacio-periodo" class="vacio" hidden>No hay empleados activos.</p>
+        </div>
+        <details class="ayuda-desplegable">
+          <summary>¿Cómo se cuenta cada columna?</summary>
+          <ul class="lista-ayuda">
+            <li><strong>Debía marcar:</strong> días que se trabajan según el horario, desde la primera marcación de cada persona (así quien entró a mitad de mes no tiene faltas falsas). Hoy cuenta pasada la entrada y la gracia.</li>
+            <li><strong>Sin marcar:</strong> días que debía marcar y no marcó entrada. Son faltas por justificar: permisos y vacaciones no se registran aquí.</li>
+            <li><strong>Sin salida:</strong> jornadas con entrada y sin salida. Sus horas no se suman: nunca se inventa la hora de salida.</li>
+            <li><strong>Cargos de confianza:</strong> no tienen atrasos ni días sin marcar (se ve «—»).</li>
+            <li>Las horas extra (suplementarias y extraordinarias) irán en su propio módulo.</li>
+          </ul>
+        </details>
+      </div>
     </section>
 
     <!-- ===== Empleados (módulo base) ===== -->
     <section id="seccion-empleados" class="seccion" role="tabpanel" aria-label="Empleados" hidden>
-      <form id="form-empleado" class="panel__acciones" novalidate>
-        <div class="campo">
-          <label for="nuevo-codigo">Código</label>
-          <input id="nuevo-codigo" maxlength="10" autocomplete="off" required>
+      <div class="barra">
+        <div class="buscador">
+          <svg class="icono" aria-hidden="true"><use href="#i-buscar"/></svg>
+          <label class="solo-lectores" for="buscar-empleado">Buscar empleado</label>
+          <input id="buscar-empleado" type="search" placeholder="Buscar por nombre o código" autocomplete="off">
         </div>
-        <div class="campo">
-          <label for="nuevo-nombre">Nombre completo</label>
-          <input id="nuevo-nombre" maxlength="120" autocomplete="off" required>
+        <button id="abrir-alta-empleado" class="boton boton--primario boton--compacto barra__final" type="button" aria-expanded="false" aria-controls="form-empleado">
+          <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
+          Agregar empleado
+        </button>
+      </div>
+
+      <form id="form-empleado" class="tarjeta-form" hidden novalidate aria-labelledby="titulo-alta">
+        <h2 id="titulo-alta" class="titulo-seccion">Agregar empleado</h2>
+        <div class="rejilla-campos">
+          <div class="campo">
+            <label for="nuevo-codigo">Código</label>
+            <input id="nuevo-codigo" maxlength="10" autocomplete="off" required>
+            <span class="silencioso">El mismo que usa en nómina.</span>
+          </div>
+          <div class="campo campo--ancho">
+            <label for="nuevo-nombre">Nombre completo</label>
+            <input id="nuevo-nombre" maxlength="120" autocomplete="off" required>
+          </div>
+          <div class="campo">
+            <label for="nuevo-cargo">Cargo <span class="opcional">(opcional)</span></label>
+            <input id="nuevo-cargo" maxlength="80" autocomplete="off">
+          </div>
+          <div class="campo">
+            <label for="nuevo-modo">Cómo marca</label>
+            <select id="nuevo-modo">
+              <option value="TABLET">Con la tablet de la entrada</option>
+              <option value="DESK">Desde su computadora</option>
+            </select>
+          </div>
+          <div id="campo-sede-empleado" class="campo" hidden>
+            <label for="nueva-sede">Sede</label>
+            <select id="nueva-sede"></select>
+          </div>
         </div>
-        <div class="campo">
-          <label for="nuevo-cargo">Cargo (opcional)</label>
-          <input id="nuevo-cargo" maxlength="80" autocomplete="off">
+        <p id="error-alta" class="aviso aviso--peligro" role="alert" hidden></p>
+        <div class="acciones-form">
+          <button class="boton boton--primario" type="submit">Dar de alta</button>
+          <button id="cancelar-alta" class="boton boton--secundario" type="button">Cancelar</button>
         </div>
-        <div class="campo">
-          <label for="nuevo-modo">Cómo marca</label>
-          <select id="nuevo-modo">
-            <option value="TABLET">Con la tablet</option>
-            <option value="DESK">Desde su PC</option>
-          </select>
-        </div>
-        <div id="campo-sede-empleado" class="campo" hidden>
-          <label for="nueva-sede">Sede</label>
-          <select id="nueva-sede"></select>
-        </div>
-        <button class="boton boton--primario" type="submit">Dar de alta</button>
       </form>
 
       <!-- PIN temporal: se muestra una sola vez -->
-      <div id="aviso-pin" class="alerta alerta--advertencia" role="alert" hidden>
-        <svg class="alerta__icono" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 3 2 21h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M12 10v5M12 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-        </svg>
+      <div id="aviso-pin" class="alerta alerta--advertencia" role="alert" tabindex="-1" hidden>
+        <svg class="alerta__icono" aria-hidden="true"><use href="#i-aviso"/></svg>
         <div class="alerta__cuerpo">
           <strong id="titulo-pin" class="alerta__titulo"></strong>
           <span class="pin-temporal" id="pin-temporal"></span>
@@ -139,9 +284,9 @@
 
       <p id="error-empleados" class="aviso aviso--peligro" role="alert" hidden></p>
       <div class="tabla-caja">
-        <table>
+        <table class="tabla-empleados">
           <thead>
-            <tr><th scope="col">Código</th><th scope="col">Empleado</th><th scope="col">Cargo</th><th scope="col">Sede</th><th scope="col">Cómo marca</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+            <tr><th scope="col">Empleado</th><th scope="col">Sede</th><th scope="col">Cómo marca</th><th scope="col">Estado</th><th scope="col"><span class="solo-lectores">Acciones</span></th></tr>
           </thead>
           <tbody id="filas-empleados"></tbody>
         </table>
@@ -149,33 +294,48 @@
       </div>
     </section>
 
-    <!-- ===== Administradoras (solo rol ADMIN) ===== -->
-    <section id="seccion-administradoras" class="seccion" role="tabpanel" aria-label="Administradoras" hidden>
-      <form id="form-administradora" class="panel__acciones" novalidate>
-        <div class="campo">
-          <label for="nueva-admin-nombre">Nombre</label>
-          <input id="nueva-admin-nombre" maxlength="120" autocomplete="off" required>
+    <!-- ===== Accesos al panel (solo rol ADMIN) ===== -->
+    <section id="seccion-administradoras" class="seccion" role="tabpanel" aria-label="Accesos al panel" hidden>
+      <div class="barra">
+        <p class="silencioso barra__texto">Quiénes pueden entrar a este panel y qué puede hacer cada uno.</p>
+        <button id="abrir-alta-administradora" class="boton boton--primario boton--compacto barra__final" type="button" aria-expanded="false" aria-controls="form-administradora">
+          <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
+          Dar acceso a alguien
+        </button>
+      </div>
+
+      <form id="form-administradora" class="tarjeta-form" hidden novalidate aria-labelledby="titulo-alta-admin">
+        <h2 id="titulo-alta-admin" class="titulo-seccion">Dar acceso al panel</h2>
+        <div class="rejilla-campos">
+          <div class="campo campo--ancho">
+            <label for="nueva-admin-nombre">Nombre</label>
+            <input id="nueva-admin-nombre" maxlength="120" autocomplete="off" required>
+          </div>
+          <div class="campo campo--ancho">
+            <label for="nueva-admin-correo">Correo</label>
+            <input id="nueva-admin-correo" type="email" maxlength="254" autocomplete="off" required>
+          </div>
+          <div class="campo campo--ancho">
+            <label for="nueva-admin-rol">Qué puede hacer</label>
+            <select id="nueva-admin-rol">
+              <option value="READER">Lectura: ve asistencia, fotos y empleados</option>
+              <option value="SUPPORT">Soporte: lectura y restablecer PIN</option>
+              <option value="ADMIN">Administración: todo</option>
+            </select>
+          </div>
         </div>
-        <div class="campo">
-          <label for="nueva-admin-correo">Correo</label>
-          <input id="nueva-admin-correo" type="email" maxlength="254" autocomplete="off" required>
+        <div class="acciones-form">
+          <button class="boton boton--primario" type="submit">Crear acceso</button>
+          <button id="cancelar-alta-administradora" class="boton boton--secundario" type="button">Cancelar</button>
         </div>
-        <div class="campo">
-          <label for="nueva-admin-rol">Rol</label>
-          <select id="nueva-admin-rol">
-            <option value="READER">Lectura: ve asistencia, fotos y empleados</option>
-            <option value="SUPPORT">Soporte: lectura y restablecer PIN</option>
-            <option value="ADMIN">Administración: todo</option>
-          </select>
-        </div>
-        <button class="boton boton--primario" type="submit">Crear</button>
       </form>
 
       <!-- Enlace de acceso: se muestra una sola vez -->
-      <div id="aviso-enlace" class="alerta alerta--advertencia" role="alert" hidden>
+      <div id="aviso-enlace" class="alerta alerta--advertencia" role="alert" tabindex="-1" hidden>
+        <svg class="alerta__icono" aria-hidden="true"><use href="#i-aviso"/></svg>
         <div class="alerta__cuerpo">
           <strong id="titulo-enlace" class="alerta__titulo"></strong>
-          <span id="enlace-acceso" class="alerta__texto" style="word-break:break-all"></span>
+          <span id="enlace-acceso" class="alerta__texto"></span>
           <span class="alerta__texto">Envíaselo por un canal de confianza: sirve una sola vez y vence en 48 horas. No se volverá a mostrar.</span>
           <button id="cerrar-enlace" class="boton boton--advertencia" type="button">Ya lo envié</button>
         </div>
@@ -185,140 +345,196 @@
       <div class="tabla-caja">
         <table>
           <thead>
-            <tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Rol</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+            <tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Qué puede hacer</th><th scope="col">Estado</th><th scope="col"><span class="solo-lectores">Acciones</span></th></tr>
           </thead>
           <tbody id="filas-administradoras"></tbody>
         </table>
       </div>
     </section>
 
-    <!-- ===== Configuración: cómo marca la empresa (solo rol ADMIN) ===== -->
+    <!-- ===== Configuración (solo rol ADMIN): una parte a la vez ===== -->
     <section id="seccion-configuracion" class="seccion" role="tabpanel" aria-label="Configuración" hidden>
-      <form id="form-modo" class="configuracion" novalidate>
-        <fieldset class="opciones-modo">
-          <legend class="panel__titulo">¿Cómo marcan tus empleados? (por defecto)</legend>
-          <p class="silencioso">Es la forma con la que se dan de alta los empleados nuevos. Cada empleado puede tener la suya: se cambia en Empleados.</p>
-          <label class="opcion-modo">
-            <input type="radio" name="modo" value="TABLET">
-            <span><strong>Tablet en la entrada</strong><br>
-              <span class="silencioso">El celular muestra su QR y la tablet lo lee. Valida que estén en la red de la empresa.</span></span>
-          </label>
-          <label class="opcion-modo">
-            <input type="radio" name="modo" value="DESK">
-            <span><strong>Desde su escritorio</strong><br>
-              <span class="silencioso">La PC de cada empleado muestra el QR y lo escanea con su celular. Valida la ubicación.</span></span>
-          </label>
-        </fieldset>
+      <nav class="subpestanas" aria-label="Partes de la configuración">
+        <button class="subpestana" type="button" data-parte="modo" aria-current="true">Cómo se marca</button>
+        <button class="subpestana" type="button" data-parte="sedes">Sedes</button>
+        <button class="subpestana" type="button" data-parte="horario">Horario</button>
+        <button class="subpestana" type="button" data-parte="reglas">Reglas</button>
+      </nav>
 
-        <p class="silencioso">En el modo escritorio, cada sede con ubicación es una zona donde se puede marcar. La sede principal necesita la suya.</p>
+      <p id="error-configuracion" class="aviso aviso--peligro" role="alert" hidden></p>
 
-        <p id="error-configuracion" class="aviso aviso--peligro" role="alert" hidden></p>
-        <p id="exito-configuracion" class="aviso aviso--exito" role="status" hidden></p>
-        <button class="boton boton--primario" type="submit">Guardar</button>
-      </form>
+      <!-- Cómo se marca: elegir la computadora despliega aquí mismo lo que ese modo necesita -->
+      <div id="parte-modo" class="parte">
+        <form id="form-modo" class="configuracion" novalidate>
+          <fieldset class="opciones-modo">
+            <legend class="titulo-seccion">¿Cómo marcan los empleados nuevos?</legend>
+            <p class="silencioso">Cada empleado puede tener la suya: se cambia en su ficha, en Empleados.</p>
+            <label class="opcion-modo">
+              <input type="radio" name="modo" value="TABLET">
+              <span><strong>Con la tablet de la entrada</strong> <span class="chip chip--neutro opcion-modo__actual" hidden>Actual</span>
+                <span class="opcion-modo__ayuda">El celular del empleado muestra un QR y la tablet lo lee. Valida que estén en la red de la empresa.</span></span>
+            </label>
+            <label class="opcion-modo">
+              <input type="radio" name="modo" value="DESK">
+              <span><strong>Desde su computadora</strong> <span class="chip chip--neutro opcion-modo__actual" hidden>Actual</span>
+                <span class="opcion-modo__ayuda">La computadora del empleado muestra el QR y él lo escanea con su celular. Valida que esté en la oficina.</span></span>
+            </label>
+          </fieldset>
+        </form>
 
-      <!-- Reglas de marcación de la empresa: cada cambio queda en el Historial -->
-      <form id="form-reglas" class="configuracion reglas" novalidate>
-        <h2 class="panel__titulo">Reglas de marcación</h2>
-        <p class="silencioso">Cada cambio queda en el Historial, con quién lo hizo y el valor anterior.</p>
-        <p id="reglas-por-defecto" class="silencioso" hidden>Hoy tu empresa usa los valores por defecto del sistema. Al guardar, quedan como los suyos.</p>
-        <div class="campo">
-          <label for="regla-intervalo">Tiempo mínimo entre dos marcaciones (segundos)</label>
-          <input id="regla-intervalo" type="number" min="10" max="1800" step="1" inputmode="numeric" required>
-          <span class="silencioso">Evita que alguien marque dos veces seguidas por error. De 10 a 1800.</span>
+        <!-- Lo que necesita «Desde su computadora»: la oficina principal ubicada en el mapa -->
+        <div id="requisito-escritorio" class="requisito" hidden>
+          <div id="resumen-oficina" class="requisito__resumen" hidden>
+            <svg class="icono icono--ok" aria-hidden="true"><use href="#i-ok"/></svg>
+            <p><strong id="titulo-oficina">Se puede marcar en:</strong> <span id="texto-oficina"></span></p>
+            <button id="cambiar-ubicacion-oficina" class="enlace" type="button">Cambiar ubicación</button>
+          </div>
+          <div id="ranura-editor-oficina"></div>
         </div>
-        <div class="campo">
-          <label for="regla-jornada">Jornada máxima (horas)</label>
-          <input id="regla-jornada" type="number" min="2" max="24" step="1" inputmode="numeric" required>
-          <span class="silencioso">Si pasa más que esto desde la entrada, la siguiente marca es una entrada nueva (se asume que olvidó marcar la salida). De 2 a 24.</span>
-        </div>
-        <div class="campo">
-          <label for="regla-fuera-de-zona">Si marca desde el celular lejos de las sedes o sin ubicación</label>
-          <select id="regla-fuera-de-zona">
-            <option value="REGISTRAR">Se registra, con la etiqueta «Fuera de zona»</option>
-            <option value="RECHAZAR">No se registra</option>
-          </select>
-          <span class="silencioso">En un día de teletrabajo no aplica: se registra como «Teletrabajo».</span>
-        </div>
-        <label class="opcion-check">
-          <input id="regla-validar-red" type="checkbox">
-          <span>La tablet verifica que el celular esté en la red de la empresa</span>
-        </label>
-        <p id="error-reglas" class="aviso aviso--peligro" role="alert" hidden></p>
-        <p id="exito-reglas" class="aviso aviso--exito" role="status" hidden></p>
-        <button class="boton boton--primario" type="submit">Guardar reglas</button>
-      </form>
 
-      <!-- Horario de la empresa por versiones: rige desde una fecha (hoy o después), nunca hacia atrás -->
-      <form id="form-horario" class="configuracion horario" novalidate>
-        <h2 class="panel__titulo">Horario de la empresa</h2>
-        <p id="horario-actual" class="silencioso"></p>
-        <ul id="horarios-programados" class="periodos"></ul>
-        <p class="silencioso">Un cambio rige desde la fecha que elijas (hoy o después): los días anteriores conservan su horario. La tolerancia es de gracia: con 5 min y entrada a las 08:00, quien marca a las 08:06 tiene 1 min de atraso. Los días que no se trabajan no generan atrasos, pero sus marcas se ven.</p>
-        <div class="campo">
-          <label for="horario-desde">Rige desde</label>
-          <input id="horario-desde" type="date" required>
+        <div id="acciones-modo" class="acciones-form">
+          <button id="guardar-modo" class="boton boton--primario" type="submit" form="form-modo">Guardar</button>
+          <span id="modo-sin-cambios" class="silencioso texto-pequeno">Sin cambios: elige otra opción para cambiarla.</span>
         </div>
-        <div class="campo">
-          <label for="horario-tolerancia">Tolerancia (minutos)</label>
-          <input id="horario-tolerancia" type="number" min="0" max="120" step="1" inputmode="numeric" required>
-        </div>
-        <div class="tabla-caja">
-          <table class="dias-horario">
-            <thead>
-              <tr><th scope="col">Día</th><th scope="col">Se trabaja</th><th scope="col">Entrada</th><th scope="col">Salida</th></tr>
-            </thead>
-            <tbody id="dias-horario"></tbody>
-          </table>
-        </div>
-        <p id="error-horario" class="aviso aviso--peligro" role="alert" hidden></p>
-        <p id="exito-horario" class="aviso aviso--exito" role="status" hidden></p>
-        <button class="boton boton--primario" type="submit">Guardar horario</button>
-      </form>
+      </div>
 
-      <div class="sedes">
-        <div class="panel__cabecera">
-          <h2 class="panel__titulo">Sedes</h2>
-          <button id="agregar-sede" class="boton boton--secundario" type="button">Agregar sede</button>
+      <!-- Sedes -->
+      <div id="parte-sedes" class="parte" hidden>
+        <div class="barra">
+          <p class="silencioso barra__texto">Cada empleado y cada tablet pertenecen a una sede. Si alguien marca en otra, se registra igual con la etiqueta «Otra sede».</p>
+          <button id="agregar-sede" class="boton boton--primario boton--compacto barra__final" type="button">
+            <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
+            Agregar sede
+          </button>
         </div>
-        <p class="silencioso">Cada empleado y cada tablet pertenecen a una sede. Marcar en otra sede se registra igual, con la etiqueta «Otra sede».</p>
         <p id="error-sedes" class="aviso aviso--peligro" role="alert" hidden></p>
         <div class="tabla-caja">
           <table>
             <thead>
-              <tr><th scope="col">Sede</th><th scope="col">Ubicación</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+              <tr><th scope="col">Sede</th><th scope="col">Zona para marcar</th><th scope="col">Estado</th><th scope="col"><span class="solo-lectores">Acciones</span></th></tr>
             </thead>
             <tbody id="filas-sedes"></tbody>
           </table>
         </div>
+        <div id="ranura-editor-sedes">
+          <form id="form-sede" class="tarjeta-form" hidden novalidate aria-labelledby="titulo-editor-sede">
+            <h2 id="titulo-editor-sede" class="titulo-seccion">Agregar sede</h2>
+            <div class="campo">
+              <label for="nombre-sede">Nombre</label>
+              <input id="nombre-sede" maxlength="80" autocomplete="off" required>
+            </div>
+            <label id="opcion-con-ubicacion" class="opcion-check">
+              <input id="sede-con-ubicacion" type="checkbox" checked>
+              <span>Tiene ubicación <span class="silencioso">(hace falta para marcar desde la computadora; una sede solo con tablets no la necesita)</span></span>
+            </label>
+            <div id="bloque-escritorio" class="bloque-escritorio" hidden>
+              <div class="barra">
+                <p class="silencioso barra__texto">Toca el mapa donde está la oficina o arrastra el marcador. El círculo es la zona donde se puede marcar.</p>
+                <button id="mi-ubicacion" class="boton boton--secundario boton--compacto barra__final" type="button">Usar mi ubicación</button>
+              </div>
+              <div id="mapa" class="mapa" role="application" aria-label="Mapa para elegir la ubicación de la sede"></div>
+              <div class="fila-mapa">
+                <div class="campo campo--coordenadas">
+                  <label for="coordenadas-pegadas">O pega las coordenadas</label>
+                  <div class="campo__fila">
+                    <input id="coordenadas-pegadas" inputmode="decimal" autocomplete="off" placeholder="-2.170998, -79.922359">
+                    <button id="usar-coordenadas" class="boton boton--secundario boton--compacto" type="button">Ubicar</button>
+                  </div>
+                  <span class="silencioso">En Google Maps: clic derecho sobre el lugar y copia los números.</span>
+                </div>
+              </div>
+              <div class="campo campo--radio">
+                <label for="radio">Radio de la zona: <output id="valor-radio" for="radio">150</output> m</label>
+                <input id="radio" type="range" min="50" max="1000" step="10" value="150">
+                <span class="silencioso">Dentro de edificios el GPS falla por decenas de metros: 100 m o más evita rechazos injustos.</span>
+              </div>
+              <p id="coordenadas" class="silencioso texto-pequeno"></p>
+            </div>
+            <p id="error-sede" class="aviso aviso--peligro" role="alert" hidden></p>
+            <div class="acciones-form">
+              <button id="guardar-sede" class="boton boton--primario" type="submit">Guardar sede</button>
+              <button id="cancelar-sede" class="boton boton--secundario" type="button">Cancelar</button>
+            </div>
+          </form>
+        </div>
+      </div>
 
-        <form id="form-sede" class="editor-sede" hidden novalidate>
-          <h3 id="titulo-editor-sede" class="panel__titulo">Agregar sede</h3>
+      <!-- Horario de la empresa por versiones: rige desde una fecha (hoy o después), nunca hacia atrás -->
+      <div id="parte-horario" class="parte" hidden>
+        <form id="form-horario" class="configuracion" novalidate>
+          <h2 class="titulo-seccion">Horario de la empresa</h2>
+          <p id="horario-actual" class="horario-actual"></p>
+          <ul id="horarios-programados" class="periodos"></ul>
+          <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
+            <div class="campo">
+              <label for="horario-desde">Rige desde</label>
+              <input id="horario-desde" type="date" required>
+              <span class="silencioso">Hoy o después. Los días anteriores conservan su horario.</span>
+            </div>
+            <div class="campo">
+              <label for="horario-tolerancia">Minutos de gracia</label>
+              <input id="horario-tolerancia" type="number" min="0" max="120" step="1" inputmode="numeric" required>
+              <span class="silencioso">0 si no quieres dar gracia.</span>
+            </div>
+          </div>
+          <details class="ayuda-desplegable">
+            <summary>¿Cómo se calcula el atraso?</summary>
+            <p>Los minutos de gracia se descuentan: con 5 de gracia y entrada a las 08:00, quien marca a las 08:06 tiene 1 minuto de atraso. Los días que no se trabajan no generan atrasos, pero sus marcas se ven en el reporte.</p>
+          </details>
+          <div class="tabla-caja">
+            <table class="dias-horario">
+              <thead>
+                <tr><th scope="col">Día</th><th scope="col">Se trabaja</th><th scope="col">Entrada</th><th scope="col">Salida</th></tr>
+              </thead>
+              <tbody id="dias-horario"></tbody>
+            </table>
+          </div>
+          <p id="error-horario" class="aviso aviso--peligro" role="alert" hidden></p>
+          <div class="acciones-form">
+            <button class="boton boton--primario" type="submit">Guardar horario</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Reglas de marcación de la empresa: cada cambio queda en el Historial -->
+      <div id="parte-reglas" class="parte" hidden>
+        <form id="form-reglas" class="configuracion" novalidate>
+          <h2 class="titulo-seccion">Reglas de marcación</h2>
+          <p class="silencioso">Cada cambio queda en el Historial, con quién lo hizo y el valor anterior.</p>
+          <p id="reglas-por-defecto" class="aviso aviso--neutro" hidden>Hoy tu empresa usa los valores por defecto. Al guardar, quedan como los suyos.</p>
           <div class="campo">
-            <label for="nombre-sede">Nombre</label>
-            <input id="nombre-sede" maxlength="80" autocomplete="off" required>
+            <label for="regla-intervalo">Espera mínima entre dos marcaciones</label>
+            <select id="regla-intervalo">
+              <option value="30">30 segundos</option>
+              <option value="60">1 minuto</option>
+              <option value="120">2 minutos</option>
+              <option value="300">5 minutos</option>
+              <option value="600">10 minutos</option>
+              <option value="900">15 minutos</option>
+              <option value="1800">30 minutos</option>
+            </select>
+            <span class="silencioso">Evita que alguien marque dos veces seguidas por error.</span>
+          </div>
+          <div class="campo">
+            <label for="regla-jornada">Horas máximas de una jornada</label>
+            <input id="regla-jornada" type="number" min="2" max="24" step="1" inputmode="numeric" required>
+            <span class="silencioso">Si pasan más horas desde la entrada, la siguiente marca cuenta como entrada nueva (por si olvidó marcar la salida). De 2 a 24.</span>
+          </div>
+          <div class="campo">
+            <label for="regla-fuera-de-zona">Si marca desde el celular lejos de las sedes o sin ubicación</label>
+            <select id="regla-fuera-de-zona">
+              <option value="REGISTRAR">Se registra, con la etiqueta «Fuera de zona»</option>
+              <option value="RECHAZAR">No se registra</option>
+            </select>
+            <span class="silencioso">En un día de teletrabajo no aplica: se registra como «Teletrabajo».</span>
           </div>
           <label class="opcion-check">
-            <input id="sede-con-ubicacion" type="checkbox" checked>
-            Tiene ubicación (necesaria para marcar desde la PC; una sede solo con tablets no la necesita)
+            <input id="regla-validar-red" type="checkbox">
+            <span>La tablet verifica que el celular esté en la red de la empresa</span>
           </label>
-          <div id="bloque-escritorio" class="bloque-escritorio" hidden>
-            <p class="silencioso">Toca el mapa donde está la sede o arrastra el marcador. El círculo es la zona donde se puede marcar.</p>
-            <div id="mapa" class="mapa" role="application" aria-label="Mapa para elegir la ubicación de la sede"></div>
-            <div class="panel__acciones">
-              <button id="mi-ubicacion" class="boton boton--secundario" type="button">Usar mi ubicación</button>
-              <div class="campo">
-                <label for="radio">Radio permitido: <output id="valor-radio" for="radio">150</output> m</label>
-                <input id="radio" type="range" min="50" max="1000" step="10" value="150">
-              </div>
-              <span id="coordenadas" class="silencioso"></span>
-            </div>
-            <p class="silencioso">Dentro de edificios el GPS del celular puede fallar por decenas de metros: 100 m o más evita rechazos injustos.</p>
-          </div>
-          <p id="error-sede" class="aviso aviso--peligro" role="alert" hidden></p>
-          <div class="panel__acciones">
-            <button class="boton boton--primario" type="submit">Guardar sede</button>
-            <button id="cancelar-sede" class="boton boton--secundario" type="button">Cancelar</button>
+          <p id="error-reglas" class="aviso aviso--peligro" role="alert" hidden></p>
+          <div class="acciones-form">
+            <button class="boton boton--primario" type="submit">Guardar reglas</button>
           </div>
         </form>
       </div>
@@ -326,10 +542,10 @@
 
     <!-- ===== Historial: la bitácora de auditoría (todos los roles la ven; nadie la edita) ===== -->
     <section id="seccion-historial" class="seccion" role="tabpanel" aria-label="Historial" hidden>
-      <div class="panel__cabecera">
-        <h2 class="panel__titulo">Historial de cambios</h2>
+      <div>
+        <h2 class="titulo-seccion">Historial de cambios</h2>
+        <p class="silencioso">Quién cambió qué y cuándo. No se puede editar ni borrar.</p>
       </div>
-      <p class="silencioso">Quién cambió qué y cuándo. No se puede editar ni borrar.</p>
       <p id="error-historial" class="aviso aviso--peligro" role="alert" hidden></p>
       <p id="historial-vacio" class="silencioso" hidden>Todavía no hay cambios.</p>
       <div class="tabla-caja">
@@ -344,33 +560,111 @@
     </section>
   </section>
 
-  <!-- Teletrabajo de un empleado: períodos con fechas (sin motivo) -->
-  <dialog id="dialogo-teletrabajo" class="dialogo" aria-labelledby="titulo-teletrabajo">
-    <h2 id="titulo-teletrabajo" class="panel__titulo"></h2>
-    <p class="silencioso">En esos días no se le exige estar en una sede. Quien marca con la tablet marca desde la app, con foto y ubicación. No se guarda el motivo.</p>
-    <ul id="periodos-teletrabajo" class="periodos"></ul>
-    <p id="sin-teletrabajo" class="silencioso" hidden>No tiene teletrabajo programado.</p>
-    <form id="form-teletrabajo" class="panel__acciones" novalidate>
-      <div class="campo">
-        <label for="teletrabajo-desde">Desde</label>
-        <input id="teletrabajo-desde" type="date" required>
+  <!-- Ficha de un empleado: todo lo que se le puede cambiar, en un solo lugar -->
+  <dialog id="ficha-empleado" class="dialogo dialogo--lateral" aria-labelledby="ficha-nombre">
+    <header class="ficha__cabecera">
+      <div>
+        <h2 id="ficha-nombre" class="titulo-seccion"></h2>
+        <p id="ficha-sub" class="silencioso"></p>
       </div>
-      <div class="campo">
-        <label for="teletrabajo-hasta">Hasta</label>
-        <input id="teletrabajo-hasta" type="date" required>
+      <button id="cerrar-ficha" class="boton-cerrar" type="button" aria-label="Cerrar la ficha">
+        <svg class="icono" aria-hidden="true"><use href="#i-cerrar"/></svg>
+      </button>
+    </header>
+    <div class="ficha__estado">
+      <div id="ficha-estado" class="ficha__chips"></div>
+      <p id="ficha-de-baja" class="ficha__texto" hidden>Está de baja: no puede ingresar ni marcar. Su historial se conserva.</p>
+      <button id="ficha-reactivar" class="boton boton--primario boton--compacto" type="button" hidden>Reactivar</button>
+    </div>
+    <p id="error-ficha" class="aviso aviso--peligro" role="alert" hidden></p>
+
+    <form id="form-ficha" class="ficha__bloque" novalidate>
+      <h3 class="ficha__titulo">Dónde y cómo marca</h3>
+      <div id="ficha-campo-sede" class="campo">
+        <label for="ficha-sede">Sede</label>
+        <select id="ficha-sede"></select>
       </div>
-      <button class="boton boton--primario" type="submit">Agregar</button>
+      <div id="ficha-campo-modo" class="campo">
+        <label for="ficha-modo">Cómo marca</label>
+        <select id="ficha-modo">
+          <option value="TABLET">Con la tablet de la entrada</option>
+          <option value="DESK">Desde su computadora</option>
+        </select>
+      </div>
+      <p id="ficha-lectura" class="ficha__texto" hidden></p>
+      <div id="ficha-acciones-form" class="acciones-form">
+        <button id="guardar-ficha" class="boton boton--primario boton--compacto" type="submit" disabled>Guardar cambios</button>
+      </div>
     </form>
-    <p id="error-teletrabajo" class="aviso aviso--peligro" role="alert" hidden></p>
-    <button id="cerrar-teletrabajo" class="boton boton--secundario" type="button">Cerrar</button>
+
+    <section id="ficha-bloque-teletrabajo" class="ficha__bloque">
+      <h3 class="ficha__titulo">Teletrabajo</h3>
+      <p class="ficha__texto">En esos días no se le exige estar en una sede. Quien marca con la tablet marca desde la app, con foto y ubicación.</p>
+      <ul id="periodos-teletrabajo" class="periodos"></ul>
+      <p id="sin-teletrabajo" class="ficha__texto" hidden>No tiene teletrabajo programado.</p>
+      <form id="form-teletrabajo" class="fila-fechas" novalidate>
+        <div class="campo">
+          <label for="teletrabajo-desde">Desde</label>
+          <input id="teletrabajo-desde" type="date" required>
+        </div>
+        <div class="campo">
+          <label for="teletrabajo-hasta">Hasta</label>
+          <input id="teletrabajo-hasta" type="date" required>
+        </div>
+        <button class="boton boton--secundario boton--compacto" type="submit">Agregar fechas</button>
+      </form>
+      <p id="error-teletrabajo" class="aviso aviso--peligro" role="alert" hidden></p>
+    </section>
+
+    <section id="ficha-bloque-horario" class="ficha__bloque">
+      <h3 class="ficha__titulo">Control de horario</h3>
+      <div class="ficha__fila">
+        <p id="ficha-horario" class="ficha__texto"></p>
+        <button id="ficha-control-horario" class="boton boton--secundario boton--compacto" type="button"></button>
+      </div>
+    </section>
+
+    <section id="ficha-bloque-acceso" class="ficha__bloque">
+      <h3 class="ficha__titulo">Acceso a la app</h3>
+      <div id="ficha-fila-pin" class="ficha__fila">
+        <p id="ficha-pin" class="ficha__texto"></p>
+        <button id="ficha-restablecer-pin" class="boton boton--secundario boton--compacto" type="button">Restablecer PIN</button>
+      </div>
+      <div id="ficha-fila-celular" class="ficha__fila">
+        <p id="ficha-celular" class="ficha__texto"></p>
+        <button id="ficha-liberar-celular" class="boton boton--secundario boton--compacto" type="button">Liberar celular</button>
+      </div>
+    </section>
+
+    <footer id="ficha-pie" class="ficha__pie">
+      <button id="ficha-baja" class="boton boton--peligro-borde boton--compacto" type="button">Dar de baja</button>
+    </footer>
   </dialog>
 
   <!-- Fotos de entrada y salida de un empleado -->
   <dialog id="dialogo-fotos" class="dialogo" aria-labelledby="titulo-fotos">
-    <h2 id="titulo-fotos" class="panel__titulo"></h2>
+    <h2 id="titulo-fotos" class="titulo-seccion"></h2>
     <div id="fotos" class="fotos"></div>
     <button id="cerrar-fotos" class="boton boton--secundario" type="button">Cerrar</button>
   </dialog>
+
+  <!-- Confirmación propia: reemplaza al confirm() del navegador -->
+  <dialog id="dialogo-confirmar" class="dialogo dialogo--confirmar" aria-labelledby="confirmar-pregunta" aria-describedby="confirmar-detalle">
+    <form method="dialog" class="confirmar">
+      <h2 id="confirmar-pregunta" class="confirmar__pregunta"></h2>
+      <p id="confirmar-detalle" class="confirmar__detalle"></p>
+      <div class="acciones-form acciones-form--fin">
+        <button class="boton boton--secundario" type="submit" value="no">Cancelar</button>
+        <button id="confirmar-si" class="boton boton--primario" type="submit" value="si"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Avisos de «Listo»: siempre a la vista, sin importar dónde se guardó -->
+  <div id="toast" class="toast" role="status" aria-live="polite" popover="manual">
+    <svg class="icono" aria-hidden="true"><use href="#i-ok"/></svg>
+    <span id="toast-texto"></span>
+  </div>
 </main>
 </body>
 </html>

@@ -21,13 +21,27 @@ function relojFalso() {
   };
 }
 
-function modelo({ llave = 'llave', latir = async () => null, validar = async () => null } = {}) {
-  return { llave, camara: 'user', configurar() {}, latir, validar };
+function modelo({
+  llave = 'llave', latir = async () => null, validar = async () => null,
+  identidad = async () => ({ empresa: 'Ferretería Los Andes', sede: 'Sede Centro' }),
+} = {}) {
+  return { llave, camara: 'user', configurar() {}, latir, validar, identidad };
 }
 
 beforeEach(() => {
   vista = vistaFalsa();
   reloj = relojFalso();
+});
+
+test('al abrir el quiosco pinta la empresa y la sede de la tablet', async () => {
+  await new ValidadorPresenter(vista, modelo(), reloj).cargarIdentidad();
+  assert.deepEqual(vista.ultima('pintarIdentidad').args, ['Ferretería Los Andes', 'Sede Centro']);
+});
+
+test('si no se puede leer la identidad, deja el encabezado genérico sin romper', async () => {
+  const falla = async () => { throw errorApi(0, 'SIN_CONEXION', 'No hay conexión con el servidor.'); };
+  await new ValidadorPresenter(vista, modelo({ identidad: falla }), reloj).cargarIdentidad();
+  assert.equal(vista.ultima('pintarIdentidad'), undefined);
 });
 
 test('reconoce solo los QR de asistencia', () => {
@@ -85,6 +99,15 @@ test('error al validar: muestra el mensaje del servidor', async () => {
   const falla = async () => { throw errorApi(422, 'TOKEN_YA_USADO', 'Este código ya se usó.'); };
   await new ValidadorPresenter(vista, modelo({ validar: falla }), reloj).procesar(TOKEN);
   assert.equal(vista.ultima('mostrarError').args[0], 'Este código ya se usó.');
+});
+
+test('código vencido: lo muestra como aviso (ámbar), no como error', async () => {
+  const presentador = new ValidadorPresenter(vista, modelo({
+    validar: async () => { throw errorApi(422, 'TOKEN_VENCIDO', 'El código venció. Muestra el nuevo.'); },
+  }), reloj);
+  await presentador.procesar(TOKEN);
+  assert.equal(vista.ultima('mostrarVencido').args[0], 'El código venció. Muestra el nuevo.');
+  assert.equal(vista.ultima('mostrarError'), undefined);
 });
 
 test('latido con llave revocada (401): vuelve a la configuración', async () => {

@@ -1,5 +1,7 @@
 package com.asistencia.mode.tablet.infrastructure.in.rest;
 
+import com.asistencia.mode.tablet.application.port.in.DescribeDeviceUseCase;
+import com.asistencia.mode.tablet.application.port.in.DescribeDeviceUseCase.DeviceIdentity;
 import com.asistencia.mode.tablet.application.port.in.RecordHeartbeatUseCase;
 import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase.PunchRequest;
 import com.asistencia.mode.tablet.application.port.in.RecordPunchUseCase.PunchResult;
@@ -8,6 +10,7 @@ import com.asistencia.shared.infrastructure.rest.ApiError;
 import com.asistencia.shared.infrastructure.rest.ClientIp;
 import com.asistencia.shared.infrastructure.rest.PhotoPayload;
 import io.vertx.core.http.HttpServerRequest;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -30,7 +33,7 @@ import java.util.UUID;
 
 /** Endpoints del equipo de la entrada, autenticados con la cabecera X-Llave-Equipo. */
 @Path("/api")
-@Tag(name = "Tablet de la entrada", description = "Latido y validación de marcaciones. Requieren la llave del equipo.")
+@Tag(name = "Tablet de la entrada", description = "Identidad, latido y validación de marcaciones. Requieren la llave del equipo.")
 @SecurityScheme(securitySchemeName = DeviceResource.ESQUEMA, type = SecuritySchemeType.APIKEY,
         in = SecuritySchemeIn.HEADER, apiKeyName = DeviceResource.CABECERA_LLAVE,
         description = "Llave secreta de la tablet. En la base solo se guarda su huella SHA-256.")
@@ -41,10 +44,13 @@ public class DeviceResource {
 
     private final RecordHeartbeatUseCase registrarLatido;
     private final RecordPunchUseCase validarMarcacion;
+    private final DescribeDeviceUseCase describirEquipo;
 
-    public DeviceResource(RecordHeartbeatUseCase registrarLatido, RecordPunchUseCase validarMarcacion) {
+    public DeviceResource(RecordHeartbeatUseCase registrarLatido, RecordPunchUseCase validarMarcacion,
+                          DescribeDeviceUseCase describirEquipo) {
         this.registrarLatido = registrarLatido;
         this.validarMarcacion = validarMarcacion;
+        this.describirEquipo = describirEquipo;
     }
 
     @Schema(name = "ValidarPeticion")
@@ -52,6 +58,19 @@ public class DeviceResource {
             @Schema(description = "El valor leído del QR", example = "dcc7b458-199c-4060-a68a-b06afa634b64") UUID token,
             @Schema(description = "Foto JPEG en base64, sin el prefijo `data:image/jpeg;base64,` (opcional, máx. 200 KB)",
                     nullable = true) String foto) {
+    }
+
+    @GET
+    @Path("/equipo")
+    @SecurityRequirement(name = ESQUEMA)
+    @Operation(summary = "De quién es la tablet",
+            description = "Nombre de la empresa y de la sede, para el encabezado del quiosco. Solo lectura: no cuenta como latido.")
+    @APIResponse(responseCode = "200", description = "Empresa y sede de la tablet",
+            content = @Content(schema = @Schema(implementation = DeviceIdentity.class)))
+    @APIResponse(responseCode = "401", description = "Llave de equipo no válida",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    public DeviceIdentity equipo(@Parameter(hidden = true) @HeaderParam(CABECERA_LLAVE) String llave) {
+        return describirEquipo.describir(llave);
     }
 
     @POST

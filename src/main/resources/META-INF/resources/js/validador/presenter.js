@@ -52,6 +52,7 @@ export class ValidadorPresenter {
   iniciarQuiosco() {
     this.vista.mostrarQuiosco();
     this.encenderCamara();
+    this.cargarIdentidad();   // también al reconfigurar: la llave nueva puede ser de otra sede
     if (this.iniciado) {
       return;
     }
@@ -70,6 +71,16 @@ export class ValidadorPresenter {
       this.vista.mostrarErrorCamara(null);
     } catch {
       this.vista.mostrarErrorCamara(ERROR_CAMARA);
+    }
+  }
+
+  /** Si falla, el encabezado se queda con el texto genérico: no impide marcar. */
+  async cargarIdentidad() {
+    try {
+      const { empresa, sede } = await this.modelo.identidad();
+      this.vista.pintarIdentidad(empresa, sede);
+    } catch {
+      // sin nombre no pasa nada; el latido ya avisa si la llave dejó de servir
     }
   }
 
@@ -118,7 +129,11 @@ export class ValidadorPresenter {
       this.vista.mostrarExito(marcacion);
       this.vista.agregarReciente(marcacion);
     } catch (error) {
-      this.vista.mostrarError(error.mensaje);
+      if (error.motivo === 'TOKEN_VENCIDO') {
+        this.vista.mostrarVencido(error.mensaje);   // no es una falla: basta con mostrar el código nuevo
+      } else {
+        this.vista.mostrarError(error.mensaje);
+      }
     }
     this.reloj.despues(() => {
       this.ocupado = false;

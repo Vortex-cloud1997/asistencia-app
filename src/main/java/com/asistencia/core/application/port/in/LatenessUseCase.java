@@ -13,9 +13,18 @@ public interface LatenessUseCase {
      * @param configured false si la empresa no tenía horario ese día (no hay atrasos: el panel lo avisa)
      * @param workingDay false si ese día no se trabaja según el horario (las marcas se ven, sin atrasos)
      * @param start      hora de entrada de ese día (null si no se trabaja o no hay horario)
+     * @param missing    quienes debían haber marcado ENTRADA y no lo hicieron (ver {@link MissingEmployee})
      */
     record LatenessReport(boolean configured, boolean workingDay, LocalTime start, Integer toleranceMinutes,
-                          List<EmployeeLateness> employees) {
+                          List<EmployeeLateness> employees, List<MissingEmployee> missing) {
+    }
+
+    /**
+     * Activo, con control de horario, que ya había empezado a marcar antes y que no marcó ENTRADA ese día, cuando
+     * ya pasaron la hora de entrada y la gracia. Quien nunca marcó no aparece: sin fecha de ingreso en los datos,
+     * no se sabe desde cuándo debe marcar.
+     */
+    record MissingEmployee(Long employeeId, String code, String name) {
     }
 
     /**

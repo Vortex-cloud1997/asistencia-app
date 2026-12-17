@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
-  describirCambio, problemaDeHorario, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
+  describirCambio, duracion, filtrarEmpleados, problemaDeHorario, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
-  csv, indicadores, lugar, metros, ordenarPorAtraso, resumir, subtitulo, urlMapa,
+  coincide, csv, csvPeriodo, filtrarFilas, horasYMinutos, iniciales, indicadores, periodoPredefinido,
+  problemaDePeriodo, lugar, metros, ordenarPorAtraso, resumir, subtitulo, urlMapa,
 } from '../../main/resources/META-INF/resources/js/panel/reporte.js';
+import { sumarDias } from '../../main/resources/META-INF/resources/js/shared/tiempo.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
 
 // Guayaquil = UTC-5: 13:00Z son las 08:00 locales
@@ -28,7 +30,7 @@ test('subtítulo: el horario del día, o por qué no hay atrasos', () => {
   assert.equal(subtitulo(null), '');
   assert.equal(subtitulo({ configured: false }), 'Configura el horario de tu empresa para ver atrasos');
   assert.match(subtitulo({ configured: true, workingDay: false }), /Día no laborable/);
-  assert.equal(subtitulo(atrasosDelDia({})), 'Horario de entrada 08:00 · tolerancia 5 min');
+  assert.equal(subtitulo(atrasosDelDia({})), 'Entrada a las 08:00, con 5 min de gracia');
 });
 
 test('estado de cada persona: el atraso viene del backend; el panel no lo calcula', () => {
@@ -65,14 +67,14 @@ test('ordenar: atrasos primero; indicadores del día', () => {
   const filas = resumir([registro(1, 'Ana', 'ENTRADA', '12:58'), registro(2, 'Beto', 'ENTRADA', '13:20'),
     registro(3, 'Caro', 'SALIDA', '22:00')], atrasosDelDia({ 1: 0, 2: 20 }));
   assert.deepEqual(ordenarPorAtraso(filas).map((f) => f.nombre), ['Beto', 'Ana', 'Caro']);
-  assert.deepEqual(indicadores(filas), { presentes: 2, aTiempo: 1, atrasos: 1, salieron: 1, otraSede: 0, teletrabajo: 0, fueraDeZona: 0 });
+  assert.deepEqual(indicadores(filas), { presentes: 2, aTiempo: 1, atrasos: 1, salieron: 1, otraSede: 0, teletrabajo: 0, fueraDeZona: 0, sinMarcar: 0 });
 });
 
 test('csv: separador «;», comillas escapadas y horas locales', () => {
   const contenido = csv(resumir([registro(1, 'Ana "la jefa"', 'ENTRADA', '13:20')], atrasosDelDia({ 1: 20 })));
   const [cabecera, fila] = contenido.split('\r\n');
   assert.ok(cabecera.startsWith('"Empleado";"Entrada";"Salida";"Atraso (min)";"Origen entrada"'));
-  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"";"No";"No";"No";"";"";"";"";"";"";"";"";""');
+  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"";"No";"No";"No";"";"";"";"";"";"";"";"";"";"No"');
 });
 
 // ---------- Presentador ----------
@@ -249,7 +251,7 @@ test('activar el modo escritorio usa la ubicación de la sede principal', async 
   await p.guardarModo({ modo: 'DESK' });
   assert.deepEqual(pedidos, [{ latitud: -2.17, longitud: -79.92, radio: 150 }]);
   assert.equal(vista.ultima('mostrarConfiguracion').args[0].punchMode, 'DESK');
-  assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /nuevos marcarán desde su PC/);
+  assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /nuevos marcarán desde su computadora/);
 });
 
 test('volver a la tablet pide confirmación', async () => {
@@ -452,14 +454,16 @@ test('la tarjeta «Fuera de zona» se muestra en el modo escritorio', async () =
   const p = new PanelPresenter(vista, modelo({ perfil: async () => escritorio }), reloj);
   await p.iniciar();
   await p.cargar();
-  assert.deepEqual(vista.ultima('pintarReporte').args[2], { fueraDeZona: true, sedes: false });
+  assert.deepEqual(vista.ultima('pintarReporte').args[2],
+    { fueraDeZona: true, sedes: false, sinMarcar: true, filtro: { texto: '', estado: null }, total: 0 });
 });
 
 test('en el modo tablet, sin marcaciones fuera de zona, no se muestra', async () => {
   const p = new PanelPresenter(vista, modelo(), reloj);
   await p.iniciar();
   await p.cargar();
-  assert.deepEqual(vista.ultima('pintarReporte').args[2], { fueraDeZona: false, sedes: false });
+  assert.deepEqual(vista.ultima('pintarReporte').args[2],
+    { fueraDeZona: false, sedes: false, sinMarcar: true, filtro: { texto: '', estado: null }, total: 0 });
 });
 
 // ---------- Sedes ----------
@@ -501,7 +505,7 @@ test('cambiar cómo marca: confirma; si no, devuelve el selector a su valor', as
   vista = vistaFalsa({ confirmar: true });
   await new PanelPresenter(vista, m, reloj).accionEmpleado('cambiar-modo', { id: 7, name: 'Ana', punchMode: 'TABLET' });
   assert.deepEqual(cambios, [[7, 'TABLET']]);
-  assert.match(vista.ultima('confirmar').args[0], /tablet\? Su sesión en la PC se cerrará/);
+  assert.match(vista.ultima('confirmar').args[0], /tablet de la entrada\? Su sesión en la computadora se cerrará/);
 });
 
 // ---------- Teletrabajo ----------
@@ -563,7 +567,7 @@ test('historial: cada cambio en palabras, en el orden del formulario; lo descono
       outOfZone: { before: 'REGISTRAR', after: 'RECHAZAR' } },
   }), {
     accion: 'Cambió las reglas de marcación',
-    detalles: ['Tiempo mínimo entre marcaciones: 60 s → 120 s', 'Fuera de zona: se registra → no se registra',
+    detalles: ['Espera mínima entre marcaciones: 1 min → 2 min', 'Fuera de zona: se registra → no se registra',
       'La tablet verifica la red: sí → no'],
   });
   assert.deepEqual(describirCambio({ action: 'ALGO_NUEVO', changes: { color: { before: null, after: '#fff' } } }),
@@ -682,4 +686,148 @@ test('horario: guardar valida antes de llamar y recarga; cancelar pide confirmac
   await p.guardarHorario({ desde: '2026-12-16', tolerancia: 5, dias: [{ dia: 'MONDAY', entrada: '08:00', salida: '17:00' }] });
   assert.equal(guardados.length, 1);
   assert.match(vista.ultima('mostrarExitoHorario').args[0], /desde hoy/);
+});
+
+// ---------- Facilidad de uso: filtros, días, ficha y ubicar-y-activar ----------
+test('buscar: sin tildes ni mayúsculas, en cualquiera de los campos', () => {
+  assert.ok(coincide('perez', 'Ana Pérez'));
+  assert.ok(coincide('', 'cualquiera'));
+  assert.ok(coincide('07', 'Ana', '007'));
+  assert.equal(coincide('beto', 'Ana Pérez'), false);
+});
+
+test('filtrar el día: por indicador y por nombre, con los mismos criterios del resumen', () => {
+  const filas = resumir([registro(1, 'Ana', 'ENTRADA', '12:58'), registro(2, 'Beto', 'ENTRADA', '13:20'),
+    registro(3, 'Caro', 'SALIDA', '22:00')], atrasosDelDia({ 1: 0, 2: 20 }));
+  assert.deepEqual(filtrarFilas(filas, { estado: 'ATRASO' }).map((f) => f.nombre), ['Beto']);
+  assert.deepEqual(filtrarFilas(filas, { estado: 'A_TIEMPO' }).map((f) => f.nombre), ['Ana']);
+  assert.deepEqual(filtrarFilas(filas, { estado: 'SALIERON' }).map((f) => f.nombre), ['Caro']);
+  assert.deepEqual(filtrarFilas(filas, { texto: 'car' }).map((f) => f.nombre), ['Caro']);
+  assert.equal(filtrarFilas(filas, {}).length, 3);
+});
+
+test('filtrar empleados por nombre, código o cargo', () => {
+  const lista = [{ name: 'Ana Pérez', code: '01', position: 'Contadora' }, { name: 'Beto', code: '02', position: null }];
+  assert.deepEqual(filtrarEmpleados(lista, 'conta').map((e) => e.name), ['Ana Pérez']);
+  assert.deepEqual(filtrarEmpleados(lista, '02').map((e) => e.name), ['Beto']);
+  assert.equal(filtrarEmpleados(lista, '').length, 2);
+});
+
+test('sumar días cruza meses y años', () => {
+  assert.equal(sumarDias('2026-12-31', 1), '2027-01-01');
+  assert.equal(sumarDias('2026-03-01', -1), '2026-02-28');
+});
+
+test('duración del intervalo en palabras', () => {
+  assert.equal(duracion(60), '1 min');
+  assert.equal(duracion(30), '30 s');
+});
+
+test('el mismo indicador otra vez quita el filtro; el texto se conserva', async () => {
+  const p = new PanelPresenter(vista, modelo(), reloj);
+  p.filtrarAsistencia({ estado: 'ATRASO' });
+  p.filtrarAsistencia({ texto: 'ana' });
+  assert.deepEqual(p.filtro, { texto: 'ana', estado: 'ATRASO' });
+  p.filtrarAsistencia({ estado: 'ATRASO' });
+  assert.deepEqual(p.filtro, { texto: 'ana', estado: null });
+});
+
+test('día anterior: mueve la fecha y vuelve a cargar', async () => {
+  vista = vistaFalsa({ fecha: '2026-12-16' });
+  const p = new PanelPresenter(vista, modelo(), reloj);
+  await p.cambiarDia(-1);
+  assert.deepEqual(vista.ultima('ponerFecha').args, ['2026-12-15']);
+  assert.ok(vista.ultima('mostrarNavegacionFecha'));
+});
+
+test('ficha: guarda solo lo que cambió; cambiar la forma de marcar se confirma', async () => {
+  const llamadas = [];
+  const m = modelo({ cambiarModo: async (id, modo) => { llamadas.push(['modo', id, modo]); },
+    cambiarSede: async (id, sede) => { llamadas.push(['sede', id, sede]); } });
+  await new PanelPresenter(vista, m, reloj).accionEmpleado('guardar-ficha',
+    { id: 7, name: 'Ana', siteId: 2, punchMode: 'DESK', cambios: { sede: true, modo: true } });
+  assert.deepEqual(llamadas, []);   // no confirmó: nada
+
+  vista = vistaFalsa({ confirmar: true });
+  await new PanelPresenter(vista, m, reloj).accionEmpleado('guardar-ficha',
+    { id: 7, name: 'Ana', siteId: 2, punchMode: 'DESK', cambios: { sede: true, modo: true } });
+  assert.deepEqual(llamadas, [['modo', 7, 'DESK'], ['sede', 7, 2]]);
+  assert.match(vista.ultima('mostrarExito').args[0], /Ana/);
+
+  llamadas.length = 0;
+  vista = vistaFalsa();
+  await new PanelPresenter(vista, m, reloj).accionEmpleado('guardar-ficha',
+    { id: 7, name: 'Ana', siteId: 3, punchMode: 'TABLET', cambios: { sede: true, modo: false } });
+  assert.deepEqual(llamadas, [['sede', 7, 3]]);   // solo la sede: sin confirmar
+  assert.equal(vista.ultima('confirmar'), undefined);
+});
+
+test('ubicar la sede principal desde «Desde su computadora» activa ese modo al guardar', async () => {
+  let sedes = [{ ...PRINCIPAL, latitude: null, longitude: null, radiusM: null }];
+  const activaciones = [];
+  const m = modelo({ sedes: async () => sedes,
+    guardarSede: async (d) => { sedes = [{ ...PRINCIPAL, latitude: d.latitud, longitude: d.longitud, radiusM: d.radio }]; },
+    activarEscritorio: async (d) => { activaciones.push(d); return { punchMode: 'DESK', latitude: d.latitud, longitude: d.longitud, radiusM: d.radio }; } });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.cargarConfiguracion();
+  await p.guardarSede({ id: PRINCIPAL.id, nombre: PRINCIPAL.name, conUbicacion: true, latitud: -2.1, longitud: -79.9,
+    radio: 150, luegoEscritorio: true });
+  assert.deepEqual(activaciones, [{ latitud: -2.1, longitud: -79.9, radio: 150 }]);
+  assert.match(vista.ultima('mostrarExitoConfiguracion').args[0], /desde su computadora/);
+});
+
+// ---------- Sin marcar y resumen por período ----------
+test('sin marcar: el backend dice quién; aparece como fila propia, se cuenta y se filtra', () => {
+  const atrasos = { ...atrasosDelDia({ 1: 0 }), missing: [{ employeeId: 9, code: '09', name: 'Zoila Vera' }] };
+  const filas = resumir([registro(1, 'Ana', 'ENTRADA', '12:58')], atrasos);
+  const zoila = filas.find((f) => f.empleadoId === 9);
+  assert.equal(zoila.estado, 'SIN_MARCAR');
+  assert.equal(zoila.iniciales, 'ZV');
+  assert.equal(indicadores(filas).sinMarcar, 1);
+  assert.equal(indicadores(filas).presentes, 1);
+  assert.deepEqual(filtrarFilas(filas, { estado: 'SIN_MARCAR' }).map((f) => f.nombre), ['Zoila Vera']);
+  assert.ok(csv(filas).split('\r\n')[2].endsWith('"Sí"'));
+  assert.equal(iniciales('  ana   maría pérez '), 'AM');
+});
+
+test('períodos de un toque: este mes, el mes pasado (también en enero) y los últimos 7 días', () => {
+  assert.deepEqual(periodoPredefinido('ESTE_MES', '2026-12-16'), { desde: '2026-12-01', hasta: '2026-12-16' });
+  assert.deepEqual(periodoPredefinido('MES_PASADO', '2026-12-16'), { desde: '2026-11-01', hasta: '2026-11-30' });
+  assert.deepEqual(periodoPredefinido('MES_PASADO', '2027-01-10'), { desde: '2026-12-01', hasta: '2026-12-31' });
+  assert.deepEqual(periodoPredefinido('ULTIMOS_7', '2026-12-16'), { desde: '2026-12-10', hasta: '2026-12-16' });
+});
+
+test('período: fechas obligatorias, en orden y de hasta 62 días', () => {
+  assert.match(problemaDePeriodo({ desde: '', hasta: '2026-12-01' }), /Elige/);
+  assert.match(problemaDePeriodo({ desde: '2026-12-02', hasta: '2026-12-01' }), /posterior/);
+  assert.equal(problemaDePeriodo({ desde: '2026-11-01', hasta: '2027-01-01' }), null);   // 62 días
+  assert.match(problemaDePeriodo({ desde: '2026-11-01', hasta: '2027-01-02' }), /62/);
+});
+
+test('resumen del período: horas como reloj en pantalla y decimales con coma en el CSV', () => {
+  assert.equal(horasYMinutos(545), '9:05');
+  assert.equal(horasYMinutos(10_000), '166:40');
+  const [cabecera, fila, confianza] = csvPeriodo([
+    { code: '01', name: 'Ana', siteId: 1, controlled: true, workingDays: 20, daysWithEntry: 19, daysWithoutPunch: 1,
+      lateCount: 2, lateMinutes: 16, incompleteWorkdays: 1, workedMinutes: 9605 },
+    { code: '02', name: 'Beto', siteId: 2, controlled: false, workingDays: null, daysWithEntry: 3, daysWithoutPunch: null,
+      lateCount: 0, lateMinutes: 0, incompleteWorkdays: 0, workedMinutes: 90 },
+  ], [{ id: 1, name: 'Matriz' }]).split('\r\n');
+  assert.ok(cabecera.startsWith('"Código";"Empleado";"Sede"'));
+  assert.equal(fila, '"01";"Ana";"Matriz";"Sí";"20";"19";"1";"2";"16";"1";"160,08"');
+  assert.equal(confianza, '"02";"Beto";"";"No (confianza)";"";"3";"";"0";"0";"0";"1,50"');
+});
+
+test('cambiar a la vista por período: empieza con este mes y pide el resumen', async () => {
+  const pedidos = [];
+  const m = modelo({ resumenPeriodo: async (d, h) => { pedidos.push([d, h]); return { from: d, to: h, configured: true, employees: [] }; } });
+  const p = new PanelPresenter(vista, m, reloj);
+  await p.cambiarVistaAsistencia('PERIODO');
+  assert.equal(pedidos.length, 1);
+  assert.match(pedidos[0][0], /-01$/);
+  assert.ok(vista.ultima('pintarPeriodo'));
+
+  await p.elegirPeriodo({ desde: '2026-12-10', hasta: '2026-12-01' });   // al revés: no pide
+  assert.equal(pedidos.length, 1);
+  assert.match(vista.ultima('mostrarErrorPeriodo').args[0], /posterior/);
 });

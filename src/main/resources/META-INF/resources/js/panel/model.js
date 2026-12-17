@@ -1,4 +1,5 @@
 import { api } from '../shared/api.js';
+import { coincide } from './reporte.js';
 
 /** Llamadas del panel a la API. La empresa sale siempre de la sesión del servidor, nunca del enlace. */
 export class PanelModel {
@@ -15,6 +16,10 @@ export class PanelModel {
   reporte(fecha) { return this.llamar(`api/admin/daily-report?date=${fecha}`, { metodo: 'GET' }); }
   /** Calculados en el backend con el horario que regía ese día. */
   atrasos(fecha) { return this.llamar(`api/admin/lateness?date=${fecha}`, { metodo: 'GET' }); }
+  /** Por empleado, en un período (hasta 62 días): para la nómina. */
+  resumenPeriodo(desde, hasta) {
+    return this.llamar(`api/admin/attendance-summary?from=${desde}&to=${hasta}`, { metodo: 'GET' });
+  }
 
   // Empleados
   empleados() { return this.llamar('api/admin/employees', { metodo: 'GET' }); }
@@ -170,6 +175,9 @@ const ACCIONES = {
   EMPLOYEE_ATTENDANCE_CONTROL_CHANGED: 'Cambió el control de horario de un empleado',
 };
 
+/** 30 → «30 s»; 60 → «1 min»; 90 → «90 s». */
+export const duracion = (segundos) => (segundos % 60 === 0 ? `${segundos / 60} min` : `${segundos} s`);
+
 const conGuion = (formato) => (v) => (v == null ? '—' : formato(v));
 
 /** «2027-01-05» → «05/01/2027» (es una fecha, no un instante: sin zona horaria). */
@@ -177,7 +185,7 @@ const fechaDia = (iso) => iso.split('-').reverse().join('/');
 
 const CAMPOS = {
   employee: ['Empleado', conGuion(String)],
-  minIntervalSeconds: ['Tiempo mínimo entre marcaciones', (v) => `${v} s`],
+  minIntervalSeconds: ['Espera mínima entre marcaciones', (v) => duracion(v)],
   maxWorkdayHours: ['Jornada máxima', (v) => `${v} h`],
   outOfZone: ['Fuera de zona', (v) => (v === 'RECHAZAR' ? 'no se registra' : 'se registra')],
   validateNetwork: ['La tablet verifica la red', (v) => (v ? 'sí' : 'no')],
@@ -205,6 +213,11 @@ export function describirCambio({ action, changes = {} }) {
 function orden(campo) {
   const i = Object.keys(CAMPOS).indexOf(campo);
   return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+}
+
+/** Empleados cuyo nombre, código o cargo contiene lo que se busca. */
+export function filtrarEmpleados(empleados, busqueda) {
+  return empleados.filter((e) => coincide(busqueda, e.name, e.code, e.position));
 }
 
 /** Lo que muestra el panel de cada rol. */

@@ -78,6 +78,10 @@ public enum CoreError implements ErrorCode {
     HORARIO_YA_EMPEZO(CONFLICT, "Ese horario ya empezó a regir: no se puede cancelar. Programa otro desde hoy."),
     HORARIO_NO_ENCONTRADO(NOT_FOUND, "Horario no encontrado."),
 
+    // Resumen de asistencia por período
+    PERIODO_NO_VALIDO(INVALID_INPUT, "Elige un período de hasta 62 días, con la fecha final igual o posterior "
+            + "a la inicial."),
+
     // Panel de administración
     ACCESO_INVALIDO(UNAUTHENTICATED, "Correo o contraseña incorrectos."),
     ENLACE_NO_VALIDO(INVALID_INPUT, "El enlace no es válido o ya venció. Pide uno nuevo."),

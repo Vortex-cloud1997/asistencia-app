@@ -1,8 +1,15 @@
 import { aviso, crear, mostrarSolo, porId } from '../shared/dom.js';
-import { fechaCorta, hora } from '../shared/tiempo.js';
-import { DIAS, ROLES, urlFoto } from './model.js';
+import { fechaCorta, fechaLarga, hora } from '../shared/tiempo.js';
+import { DIAS, duracion, urlFoto } from './model.js';
+import { horasYMinutos } from './reporte.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
+const PARTES = ['modo', 'sedes', 'horario', 'reglas'];
+const TOAST_MS = 4500;
+
+const MODOS = { TABLET: 'Tablet de la entrada', DESK: 'Su computadora' };
+const NOMBRE_FILTRO = { SIN_MARCAR: 'sin marcar', ATRASO: 'atrasos', A_TIEMPO: 'a tiempo', PRESENTES: 'marcaron entrada', SALIERON: 'ya salieron',
+  FUERA: 'fuera de zona' };
 
 /** Vista del panel: DOM, diálogos y descargas. No decide nada ni llama a la API. */
 export class PanelView {
@@ -13,26 +20,106 @@ export class PanelView {
   manejadorAccionSede = () => {};
   manejadorQuitarTeletrabajo = () => {};
   manejadorCancelarHorario = () => {};
-  /** La sede que se está editando (null = sede nueva). */
+  /** La sede que se está editando (null = sede nueva) y si el editor está bajo «Desde su computadora». */
   sedeEditada = null;
+  editorEnOficina = false;
+  /** Sedes que pintó el presentador (para saber si la principal ya está ubicada). */
+  sedes = [];
+  /** Lo que el rol permite con los empleados y el empleado abierto en la ficha. */
+  permitidas = {};
+  empleadoFicha = null;
   /** Mapa de Leaflet (se crea la primera vez que se muestra) y la ubicación elegida en él. */
   mapa = null;
   marcador = null;
   circulo = null;
   punto = null;   // { lat, lng } o null mientras no elija
+  temporizadorToast = null;
+  manejadorDescartarConfiguracion = () => {};
 
   constructor() {
     // Interacciones solo visuales: no pasan por el presentador
     porId('cerrar-pin').addEventListener('click', () => this.ocultarPin());
     porId('cerrar-enlace').addEventListener('click', () => this.ocultarEnlace());
-    // Mostrar el mapa, mover el radio y «usar mi ubicación» solo cambian la pantalla: no pasan por el presentador
     porId('sede-con-ubicacion').addEventListener('change',
       () => this.#mostrarBloqueEscritorio(porId('sede-con-ubicacion').checked));
     porId('cancelar-sede').addEventListener('click', () => this.cerrarEditorSede());
-    porId('radio').addEventListener('input', () => this.#actualizarRadio());
+    porId('radio').addEventListener('input', () => this.#pintarPunto());
     porId('mi-ubicacion').addEventListener('click', () => this.#usarMiUbicacion());
+    porId('usar-coordenadas').addEventListener('click', () => this.#usarCoordenadas());
+    porId('coordenadas-pegadas').addEventListener('keydown', (evento) => {
+      if (evento.key === 'Enter') {
+        evento.preventDefault();
+        this.#usarCoordenadas();
+      }
+    });
     porId('cerrar-fotos').addEventListener('click', () => porId('dialogo-fotos').close());
-    porId('cerrar-teletrabajo').addEventListener('click', () => porId('dialogo-teletrabajo').close());
+    // Teletrabajo: «Hasta» parte de «Desde» (lo común es un solo día o pocos seguidos)
+    porId('teletrabajo-desde').addEventListener('change', () => {
+      const desde = porId('teletrabajo-desde').value;
+      const hasta = porId('teletrabajo-hasta');
+      if (desde && (!hasta.value || hasta.value < desde)) hasta.value = desde;
+      hasta.min = desde || hasta.min;
+    });
+
+    // Formularios de alta: se abren con su botón, la lista va primero
+    this.#desplegable('abrir-alta-empleado', 'form-empleado', 'cancelar-alta', 'nuevo-codigo');
+    this.#desplegable('abrir-alta-administradora', 'form-administradora', 'cancelar-alta-administradora',
+      'nueva-admin-nombre');
+
+    // Configuración: una parte a la vez
+    for (const boton of document.querySelectorAll('.subpestana')) {
+      boton.addEventListener('click', async () => {
+        if (await this.#puedeDejarCambios()) this.#mostrarParte(boton.dataset.parte);
+      });
+    }
+    // Elegir «Desde su computadora» despliega aquí mismo la ubicación de la oficina principal
+    for (const opcion of document.querySelectorAll('input[name="modo"]')) {
+      opcion.addEventListener('change', () => {
+        this.#actualizarRequisito({ abrir: true });
+        this.#actualizarGuardarModo();
+      });
+    }
+    // Reglas y horario recuerdan si tienen cambios sin guardar
+    for (const id of ['form-reglas', 'form-horario']) {
+      const form = porId(id);
+      const ensuciar = () => { form.dataset.sucio = '1'; };
+      form.addEventListener('input', ensuciar);
+      form.addEventListener('change', ensuciar);
+    }
+    window.addEventListener('beforeunload', (evento) => {
+      if (this.#formularioSucio() || this.#hayCambiosFicha()) evento.preventDefault();
+    });
+    porId('cambiar-ubicacion-oficina').addEventListener('click', () => this.#abrirEditorOficina());
+
+    // Ficha del empleado
+    porId('cerrar-ficha').addEventListener('click', () => this.#cerrarFicha());
+    porId('ficha-empleado').addEventListener('cancel', (evento) => {   // Esc
+      evento.preventDefault();
+      this.#cerrarFicha();
+    });
+    porId('ficha-empleado').addEventListener('close', () => { this.empleadoFicha = null; });
+    for (const id of ['ficha-sede', 'ficha-modo']) {
+      porId(id).addEventListener('change', () => this.#revisarCambiosFicha());
+    }
+    const enFicha = (id, accion) => porId(id).addEventListener('click',
+      () => this.empleadoFicha && this.manejadorAccion(accion, this.empleadoFicha));
+    enFicha('ficha-control-horario', 'control-horario');
+    enFicha('ficha-restablecer-pin', 'restablecer-pin');
+    enFicha('ficha-liberar-celular', 'liberar-celular');
+    enFicha('ficha-baja', 'dar-de-baja');
+    enFicha('ficha-reactivar', 'reactivar');
+    porId('form-ficha').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      const e = this.empleadoFicha;
+      if (!e) return;
+      const siteId = Number(porId('ficha-sede').value);
+      const punchMode = porId('ficha-modo').value;
+      this.manejadorAccion('guardar-ficha', { ...e, siteId: porId('ficha-campo-sede').hidden ? e.siteId : siteId,
+        punchMode: porId('ficha-campo-modo').hidden ? e.punchMode : punchMode, cambios: this.#cambiosFicha() });
+    });
+
+    // Pestañas con flechas del teclado (patrón de pestañas WAI-ARIA)
+    porId('vista-panel').querySelector('.pestanas').addEventListener('keydown', (evento) => this.#moverPestana(evento));
   }
 
   // ---------- Eventos ----------
@@ -49,7 +136,10 @@ export class PanelView {
 
   alCambiarSeccion(manejador) {
     for (const pestana of document.querySelectorAll('.pestana')) {
-      pestana.addEventListener('click', () => manejador(pestana.dataset.seccion));
+      pestana.addEventListener('click', async () => {
+        if (pestana.getAttribute('aria-selected') === 'true') return;
+        if (await this.#puedeDejarCambios()) manejador(pestana.dataset.seccion);
+      });
     }
   }
 
@@ -57,8 +147,60 @@ export class PanelView {
     porId('fecha').addEventListener('change', () => manejador());
   }
 
+  /** dias: -1 o +1. */
+  alCambiarDia(manejador) {
+    porId('dia-anterior').addEventListener('click', () => manejador(-1));
+    porId('dia-siguiente').addEventListener('click', () => manejador(1));
+  }
+
+  alIrAHoy(manejador) {
+    porId('ir-a-hoy').addEventListener('click', () => manejador());
+  }
+
+  /** cambio: { estado } al tocar un indicador o { texto } al buscar. */
+  alFiltrarAsistencia(manejador) {
+    for (const indicador of document.querySelectorAll('.indicador[data-filtro]')) {
+      indicador.addEventListener('click', () => manejador({ estado: indicador.dataset.filtro }));
+    }
+    porId('buscar-asistencia').addEventListener('input', () => manejador({ texto: porId('buscar-asistencia').value }));
+    const verTodos = () => {
+      porId('buscar-asistencia').value = '';
+      manejador({ texto: '', estado: null });
+    };
+    porId('quitar-filtro').addEventListener('click', verTodos);
+    porId('vacio-quitar-filtros').addEventListener('click', verTodos);
+  }
+
+  alBuscarEmpleado(manejador) {
+    porId('buscar-empleado').addEventListener('input', () => manejador(porId('buscar-empleado').value));
+  }
+
   alExportar(manejador) {
     porId('exportar').addEventListener('click', () => manejador());
+  }
+
+  /** vista: 'DIA' | 'PERIODO'. */
+  alCambiarVistaAsistencia(manejador) {
+    for (const boton of document.querySelectorAll('.segmento[data-vista]')) {
+      boton.addEventListener('click', () => {
+        if (boton.getAttribute('aria-pressed') !== 'true') manejador(boton.dataset.vista);
+      });
+    }
+  }
+
+  /** { predefinido } con un atajo, o { desde, hasta } al cambiar una fecha. */
+  alElegirPeriodo(manejador) {
+    for (const atajo of document.querySelectorAll('[data-predefinido]')) {
+      atajo.addEventListener('click', () => manejador({ predefinido: atajo.dataset.predefinido }));
+    }
+    for (const id of ['periodo-desde', 'periodo-hasta']) {
+      porId(id).addEventListener('change', () =>
+        manejador({ desde: porId('periodo-desde').value, hasta: porId('periodo-hasta').value }));
+    }
+  }
+
+  alExportarPeriodo(manejador) {
+    porId('exportar-periodo').addEventListener('click', () => manejador());
   }
 
   alDarDeAlta(manejador) {
@@ -74,7 +216,7 @@ export class PanelView {
     });
   }
 
-  /** accion: 'restablecer-pin' | 'dar-de-baja' | 'reactivar' */
+  /** accion: 'restablecer-pin' | 'dar-de-baja' | 'reactivar' | 'teletrabajo' | 'guardar-ficha' | … */
   alAccionEmpleado(manejador) {
     this.manejadorAccion = manejador;
   }
@@ -159,7 +301,10 @@ export class PanelView {
     this.manejadorAccionSede = manejador;
   }
 
-  /** Al guardar la sede: el nombre, si tiene ubicación, el punto del mapa y el radio. */
+  /**
+   * Al guardar la sede: el nombre, si tiene ubicación, el punto del mapa y el radio.
+   * luegoEscritorio: se está ubicando la sede principal desde «Desde su computadora».
+   */
   alGuardarSede(manejador) {
     porId('form-sede').addEventListener('submit', (evento) => {
       evento.preventDefault();
@@ -170,22 +315,62 @@ export class PanelView {
         latitud: this.punto?.lat ?? null,
         longitud: this.punto?.lng ?? null,
         radio: Number(porId('radio').value),
+        luegoEscritorio: this.editorEnOficina && this.modoGuardado !== 'DESK',
       });
     });
   }
 
-  confirmar(mensaje) {
-    return confirm(mensaje);
+  /**
+   * Confirmación propia (no el confirm() del navegador). Devuelve una promesa con true o false.
+   * mensaje: «¿Pregunta? Detalle.»; accion: el verbo del botón; peligro: botón rojo para lo que no se deshace fácil.
+   */
+  confirmar(mensaje, accion = 'Confirmar', peligro = false) {
+    const corte = mensaje.indexOf('?');
+    porId('confirmar-pregunta').textContent = corte === -1 ? mensaje : mensaje.slice(0, corte + 1);
+    const detalle = corte === -1 ? '' : mensaje.slice(corte + 1).trim();
+    porId('confirmar-detalle').textContent = detalle;
+    porId('confirmar-detalle').hidden = !detalle;
+    const si = porId('confirmar-si');
+    si.textContent = accion;
+    si.className = `boton ${peligro ? 'boton--peligro' : 'boton--primario'}`;
+    const dialogo = porId('dialogo-confirmar');
+    dialogo.returnValue = '';
+    return new Promise((resolver) => {
+      dialogo.addEventListener('close', () => resolver(dialogo.returnValue === 'si'), { once: true });
+      dialogo.showModal();
+    });
+  }
+
+  /** «Listo: …» flotante y siempre a la vista; se va solo. */
+  mostrarExito(mensaje) {
+    if (!mensaje) return;
+    porId('toast-texto').textContent = mensaje;
+    const toast = porId('toast');
+    const conPopover = typeof toast.showPopover === 'function';
+    // Se vuelve a abrir para que quede encima del último diálogo (la capa superior apila en orden)
+    if (conPopover) {
+      if (toast.matches(':popover-open')) toast.hidePopover();
+      toast.showPopover();
+    } else {
+      toast.classList.add('toast--visible');
+    }
+    clearTimeout(this.temporizadorToast);
+    this.temporizadorToast = setTimeout(() => {
+      if (conPopover && toast.matches(':popover-open')) toast.hidePopover();
+      toast.classList.remove('toast--visible');
+    }, TOAST_MS);
   }
 
   // ---------- Sesión ----------
   mostrarSubtitulo(texto) {
     porId('subtitulo').textContent = texto;
+    porId('subtitulo').hidden = !texto;
   }
 
   mostrarIngreso(mensaje) {
     aviso(porId('error-ingreso'), mensaje);
     mostrarSolo(VISTAS, 'ingreso');
+    document.title = 'Panel de asistencia · MarcaQR';
     porId('correo').focus();
   }
 
@@ -197,17 +382,21 @@ export class PanelView {
     porId('contrasena').value = '';
   }
 
-  mostrarPanel({ empresa, administradora, fecha }) {
+  mostrarPanel({ empresa, administradora, rol = '', fecha }) {
     porId('empresa').textContent = empresa;
     porId('marca').textContent = empresa.charAt(0).toUpperCase();
     porId('administradora').textContent = administradora;
+    porId('rol-actual').textContent = rol;
+    porId('rol-actual').hidden = !rol;
     porId('fecha').value = fecha;
+    document.title = `${empresa} · Asistencia · MarcaQR`;
     mostrarSolo(VISTAS, 'panel');
   }
 
   /** Oculta lo que el rol no permite. Es comodidad: el servidor valida cada acción de todas formas. */
   aplicarPermisos({ altaEmpleados, administradoras, configuracion, historial }) {
-    porId('form-empleado').hidden = !altaEmpleados;
+    porId('abrir-alta-empleado').hidden = !altaEmpleados;
+    if (!altaEmpleados) porId('form-empleado').hidden = true;
     porId('pestana-administradoras').hidden = !administradoras;
     porId('pestana-configuracion').hidden = !configuracion;
     porId('pestana-historial').hidden = !historial;
@@ -217,6 +406,7 @@ export class PanelView {
     for (const pestana of document.querySelectorAll('.pestana')) {
       const activa = pestana.dataset.seccion === seccion;
       pestana.setAttribute('aria-selected', String(activa));
+      pestana.tabIndex = activa ? 0 : -1;
       porId(`seccion-${pestana.dataset.seccion}`).hidden = !activa;
     }
   }
@@ -226,27 +416,120 @@ export class PanelView {
     return porId('fecha').value;
   }
 
+  ponerFecha(fecha) {
+    porId('fecha').value = fecha;
+  }
+
+  /** esHoy: «Volver a hoy» sobra; puedeAvanzar: no hay días futuros que ver. */
+  mostrarNavegacionFecha({ esHoy, puedeAvanzar }) {
+    porId('ir-a-hoy').hidden = esHoy;
+    porId('dia-siguiente').disabled = !puedeAvanzar;
+    const fecha = this.fecha();
+    // Mediodía en Ecuador: el día de la semana sale bien sin importar la zona del equipo
+    porId('dia-escrito').textContent = fecha ? `${esHoy ? 'Hoy, ' : ''}${fechaLarga(`${fecha}T12:00:00-05:00`)}` : '';
+  }
+
+  /** enVivo: es el día de hoy y se vuelve a pedir solo; hora: cuándo llegaron los datos. */
+  mostrarActualizado({ enVivo, hora: cuando }) {
+    porId('actualizado').hidden = !enVivo;
+    porId('actualizado').textContent = enVivo ? `Se actualiza sola · ${cuando}` : '';
+  }
+
   vaciarReporte() {
     porId('filas').replaceChildren();
   }
 
   /**
-   * mostrar.fueraDeZona: la tarjeta «Fuera de zona» (modo escritorio, o si hay alguna).
-   * mostrar.sedes: con varias sedes, debajo de cada hora va también la sede donde se marcó.
+   * filas: ya filtradas. El resumen es del día completo.
+   * mostrar: { fueraDeZona, sedes, filtro: { texto, estado }, total } (total: personas del día sin filtrar).
    */
-  pintarReporte(filas, { presentes, aTiempo, atrasos, salieron, fueraDeZona }, mostrar = {}) {
+  pintarReporte(filas, { presentes, aTiempo, atrasos, salieron, fueraDeZona, sinMarcar = 0 }, mostrar = {}) {
     porId('filas').replaceChildren(...filas.map((f) => this.#filaReporte(f, Boolean(mostrar.sedes))));
-    porId('vacio').hidden = filas.length > 0;
+    etiquetarCeldas(porId('filas'));
     porId('k-presentes').textContent = presentes;
     porId('k-a-tiempo').textContent = aTiempo;
     porId('k-atrasos').textContent = atrasos;
     porId('k-salieron').textContent = salieron;
     porId('caja-fuera').hidden = !mostrar.fueraDeZona;
     porId('k-fuera').textContent = fueraDeZona;
+    porId('caja-sin-marcar').hidden = !mostrar.sinMarcar;
+    porId('k-sin-marcar').textContent = sinMarcar;
+
+    const { texto = '', estado = null } = mostrar.filtro ?? {};
+    const total = mostrar.total ?? filas.length;
+    for (const indicador of document.querySelectorAll('.indicador[data-filtro]')) {
+      indicador.setAttribute('aria-pressed', String(indicador.dataset.filtro === estado));
+    }
+    const filtrando = Boolean(estado) || texto.trim() !== '';
+    porId('filtro-activo').hidden = !filtrando;
+    porId('filtro-activo-texto').textContent = filtrando
+      ? `${filas.length} de ${total}${estado ? ` · ${NOMBRE_FILTRO[estado]}` : ''}${texto.trim() ? ` · «${texto.trim()}»` : ''}`
+      : '';
+    porId('vacio').hidden = filas.length > 0;
+    porId('vacio-texto').textContent = total === 0
+      ? 'Todavía no hay marcaciones este día.'
+      : 'Nadie coincide con lo que elegiste.';
+    porId('vacio-quitar-filtros').hidden = total === 0;
   }
 
   mostrarErrorReporte(mensaje) {
     aviso(porId('error'), mensaje);
+  }
+
+  // ---------- Resumen por período ----------
+  mostrarVistaAsistencia(vista) {
+    for (const boton of document.querySelectorAll('.segmento[data-vista]')) {
+      boton.setAttribute('aria-pressed', String(boton.dataset.vista === vista));
+    }
+    porId('vista-dia').hidden = vista !== 'DIA';
+    porId('vista-periodo').hidden = vista !== 'PERIODO';
+  }
+
+  mostrarPeriodo({ desde, hasta }) {
+    porId('periodo-desde').value = desde;
+    porId('periodo-hasta').value = hasta;
+    porId('periodo-hasta').min = desde;
+  }
+
+  /** resumen: lo que respondió el backend; sedes: para el nombre de la sede de cada persona. */
+  pintarPeriodo({ from, to, configured, employees }, { sedes = [], variasSedes = false } = {}) {
+    const nombreSede = new Map(sedes.map((s) => [s.id, s.name]));
+    const dia = (iso) => fechaLarga(`${iso}T12:00:00-05:00`);
+    porId('periodo-texto').textContent = `Del ${dia(from)} al ${dia(to)} · ${employees.length} `
+      + `${employees.length === 1 ? 'persona' : 'personas'}`;
+    porId('periodo-sin-horario').hidden = configured;
+    porId('filas-periodo').replaceChildren(...employees.map((e) => {
+      const tr = document.createElement('tr');
+      const persona = celda();
+      persona.firstChild.className = 'persona-celda';
+      persona.firstChild.append(crear('span', 'persona-celda__nombre', e.name), crear('span', 'persona-celda__detalle',
+        [`Código ${e.code}`, variasSedes ? nombreSede.get(e.siteId) : null, e.controlled ? null : 'Cargo de confianza']
+          .filter(Boolean).join(' · ')));
+      const numero = (valor, { alerta = false } = {}) => {
+        const td = crear('td', 'num');
+        if (valor == null) {
+          td.textContent = '—';
+          td.classList.add('sin-dato');
+          td.title = 'Cargo de confianza: no se controla';
+        } else if (alerta && valor > 0) {
+          td.append(crear('span', 'chip chip--ambar', String(valor)));
+        } else {
+          td.textContent = valor;
+        }
+        return td;
+      };
+      tr.append(persona, numero(e.workingDays), numero(e.daysWithEntry),
+        numero(e.daysWithoutPunch, { alerta: true }), numero(e.lateCount, { alerta: true }),
+        numero(e.controlled ? e.lateMinutes : null), numero(e.incompleteWorkdays, { alerta: true }),
+        numero(horasYMinutos(e.workedMinutes)));
+      return tr;
+    }));
+    etiquetarCeldas(porId('filas-periodo'));
+    porId('vacio-periodo').hidden = employees.length > 0;
+  }
+
+  mostrarErrorPeriodo(mensaje) {
+    aviso(porId('error-periodo'), mensaje);
   }
 
   /** El BOM al inicio hace que Excel lea bien las tildes. */
@@ -285,10 +568,11 @@ export class PanelView {
       boton = crear('button', 'miniatura');
       boton.type = 'button';
       boton.title = 'Ver fotos';
+      boton.setAttribute('aria-label', `Ver fotos de ${nombre}`);
       const img = crear('img');
       img.src = urlFoto(marcacionId);
       img.loading = 'lazy';
-      img.alt = `Foto de ${nombre}`;
+      img.alt = '';
       boton.append(img);
       this.miniaturas.set(marcacionId, boton);
     }
@@ -321,25 +605,44 @@ export class PanelView {
   }
 
   // ---------- Empleados ----------
-  /** permitidas: { restablecerPin, bajaYReactivar } según el rol. */
-  pintarEmpleados(empleados, permitidas) {
-    porId('filas-empleados').replaceChildren(...empleados.map((e) => this.#filaEmpleado(e, permitidas)));
+  /**
+   * permitidas: { restablecerPin, bajaYReactivar, escritorio, liberarCelular, sedes, cambiarSede, cambiarModo,
+   * teletrabajo, controlHorario } según el rol. buscando: la lista está filtrada por una búsqueda.
+   */
+  pintarEmpleados(empleados, permitidas, { buscando = false } = {}) {
+    this.permitidas = permitidas;
+    porId('filas-empleados').replaceChildren(...empleados.map((e) => this.#filaEmpleado(e)));
+    etiquetarCeldas(porId('filas-empleados'));
     porId('vacio-empleados').hidden = empleados.length > 0;
+    porId('vacio-empleados').textContent = buscando ? 'Nadie coincide con la búsqueda.' : 'Todavía no hay empleados.';
+    // Si la ficha está abierta, se actualiza con lo que acaba de llegar del servidor
+    const abierto = this.empleadoFicha && empleados.find((e) => e.id === this.empleadoFicha.id);
+    if (abierto) this.#pintarFicha(abierto);
   }
 
+  /** Con la ficha abierta, el error se ve dentro de ella; con el alta abierta, junto al formulario. */
   mostrarErrorEmpleados(mensaje) {
-    aviso(porId('error-empleados'), mensaje);
+    const enFicha = porId('ficha-empleado').open;
+    const enAlta = !porId('form-empleado').hidden;
+    aviso(porId('error-ficha'), enFicha ? mensaje : null);
+    aviso(porId('error-alta'), !enFicha && enAlta ? mensaje : null);
+    aviso(porId('error-empleados'), !enFicha && !enAlta ? mensaje : null);
   }
 
+  /** Después de un alta: el formulario se limpia y se cierra (el PIN aparece debajo). */
   reiniciarFormEmpleado() {
     porId('form-empleado').reset();
+    this.#cerrarDesplegable('abrir-alta-empleado', 'form-empleado');
   }
 
   mostrarPin(titulo, pin) {
+    if (porId('ficha-empleado').open) porId('ficha-empleado').close();
     porId('titulo-pin').textContent = titulo;
     porId('pin-temporal').textContent = pin;
     porId('aviso-pin').hidden = false;
     porId('error-empleados').hidden = true;
+    porId('aviso-pin').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    porId('aviso-pin').focus({ preventScroll: true });
   }
 
   ocultarPin() {
@@ -358,19 +661,161 @@ export class PanelView {
     porId('nueva-sede').replaceChildren(...sedes.map((s) => opcion(s.id, s.name)));
   }
 
+  #filaEmpleado(empleado) {
+    const { code, name, position, active } = empleado;
+    const tr = document.createElement('tr');
+    if (!active) tr.className = 'fila--apagada';
+
+    const persona = celda();
+    persona.firstChild.className = 'persona-celda';
+    persona.firstChild.append(crear('span', 'persona-celda__nombre', name),
+      crear('span', 'persona-celda__detalle', [`Código ${code}`, position].filter(Boolean).join(' · ')));
+
+    const estado = celda();
+    estado.firstChild.append(...this.#chipsEmpleado(empleado));
+
+    const acciones = celda();
+    acciones.firstChild.className = 'celda-acciones';
+    const gestionar = crear('button', 'boton boton--secundario boton--compacto', 'Ver ficha');
+    gestionar.type = 'button';
+    gestionar.setAttribute('aria-label', `Ver la ficha de ${name}`);
+    gestionar.addEventListener('click', () => this.#abrirFicha(empleado));
+    acciones.firstChild.append(gestionar);
+
+    tr.append(persona, texto(empleado.sede ?? '—'), texto(MODOS[this.#modoDe(empleado)]), estado, acciones);
+    return tr;
+  }
+
+  #modoDe(empleado) {
+    return empleado.punchMode ?? (this.permitidas.escritorio ? 'DESK' : 'TABLET');
+  }
+
+  /** Los chips dicen solo lo que pide atención; «Activo» va solo si no hay nada más que decir. */
+  #chipsEmpleado(empleado) {
+    const { active, pinPending, celularDesde } = empleado;
+    if (!active) return [crear('span', 'chip chip--neutro', 'De baja')];
+    const chips = [];
+    if (pinPending) chips.push(crear('span', 'chip chip--ambar', 'PIN por definir'));
+    if (this.#modoDe(empleado) === 'DESK' && !celularDesde) chips.push(crear('span', 'chip chip--ambar', 'Sin celular'));
+    if (empleado.remoteWorkUntil) {
+      chips.push(crear('span', 'chip chip--neutro', `Teletrabajo hasta ${fechaDia(empleado.remoteWorkUntil)}`));
+    }
+    if (empleado.attendanceControlled === false) chips.push(crear('span', 'chip chip--neutro', 'Sin control de horario'));
+    return chips.length ? chips : [crear('span', 'estado-tranquilo', 'Activo')];
+  }
+
+  // ---------- Ficha del empleado ----------
+  #abrirFicha(empleado) {
+    porId('periodos-teletrabajo').replaceChildren();
+    porId('sin-teletrabajo').hidden = true;
+    porId('form-teletrabajo').hidden = true;
+    porId('form-teletrabajo').reset();
+    this.mostrarErrorTeletrabajo(null);
+    this.#pintarFicha(empleado);
+    aviso(porId('error-ficha'), null);
+    const ficha = porId('ficha-empleado');
+    if (!ficha.open) ficha.showModal();
+    if (empleado.active && this.permitidas.teletrabajo) this.manejadorAccion('teletrabajo', empleado);
+  }
+
+  #pintarFicha(empleado) {
+    this.empleadoFicha = empleado;
+    const p = this.permitidas;
+    const { code, name, position, active, pinPending, celularDesde } = empleado;
+    const modo = this.#modoDe(empleado);
+    const controlado = empleado.attendanceControlled !== false;
+
+    porId('ficha-nombre').textContent = name;
+    porId('ficha-sub').textContent = [`Código ${code}`, position].filter(Boolean).join(' · ');
+    const chips = this.#chipsEmpleado(empleado).filter((c) => c.classList.contains('chip'));
+    porId('ficha-estado').replaceChildren(...chips);
+    porId('ficha-estado').hidden = !chips.length;
+    porId('ficha-de-baja').hidden = active;
+    porId('ficha-reactivar').hidden = !(!active && p.bajaYReactivar);
+
+    // Dónde y cómo marca: editable solo con permiso y si está activo; se guarda con un botón, nunca al instante
+    const sedes = p.sedes ?? [];
+    const editaSede = Boolean(p.cambiarSede && active);
+    const editaModo = Boolean(p.cambiarModo && active);
+    porId('ficha-campo-sede').hidden = !editaSede;
+    porId('ficha-sede').replaceChildren(...sedes.map((s) => opcion(s.id, s.name)));
+    porId('ficha-sede').value = String(empleado.siteId);
+    porId('ficha-campo-modo').hidden = !editaModo;
+    porId('ficha-modo').value = modo;
+    const lectura = [editaSede ? null : `Sede: ${empleado.sede ?? '—'}`, editaModo ? null : `Marca: ${MODOS[modo]}`]
+      .filter(Boolean).join(' · ');
+    porId('ficha-lectura').textContent = lectura;
+    porId('ficha-lectura').hidden = !lectura;
+    this.#revisarCambiosFicha();
+
+    porId('ficha-bloque-teletrabajo').hidden = !(active && p.teletrabajo);
+
+    porId('ficha-bloque-horario').hidden = !(active && p.controlHorario);
+    porId('ficha-horario').textContent = controlado
+      ? 'Tiene horario: sus atrasos se calculan.'
+      : 'Cargo de confianza: marca, pero nunca tiene atraso.';
+    porId('ficha-control-horario').textContent = controlado ? 'Quitar control de horario' : 'Volver a controlar';
+
+    const muestraPin = Boolean(active && p.restablecerPin);
+    const muestraCelular = Boolean(active && modo === 'DESK');
+    porId('ficha-fila-pin').hidden = !muestraPin;
+    porId('ficha-pin').textContent = pinPending ? 'Todavía no define su PIN.' : 'Ya definió su PIN.';
+    porId('ficha-fila-celular').hidden = !muestraCelular;
+    porId('ficha-celular').textContent = celularDesde
+      ? `Celular registrado desde el ${fechaCorta(celularDesde)}.`
+      : 'Todavía no registra su celular: se registra la primera vez que ingresa.';
+    porId('ficha-liberar-celular').hidden = !(p.liberarCelular && celularDesde);
+    porId('ficha-bloque-acceso').hidden = !muestraPin && !muestraCelular;
+
+    porId('ficha-baja').hidden = !(active && p.bajaYReactivar);
+    porId('ficha-pie').hidden = !(active && p.bajaYReactivar);
+    // Quien está de baja no tiene formulario: solo los datos en texto
+    porId('form-ficha').querySelector('.ficha__titulo').hidden = !active;
+  }
+
+  #cambiosFicha() {
+    const e = this.empleadoFicha;
+    if (!e) return { sede: false, modo: false };
+    return {
+      sede: !porId('ficha-campo-sede').hidden && Number(porId('ficha-sede').value) !== e.siteId,
+      modo: !porId('ficha-campo-modo').hidden && porId('ficha-modo').value !== this.#modoDe(e),
+    };
+  }
+
+  /** «Guardar cambios» aparece solo cuando hay algo que guardar. */
+  #revisarCambiosFicha() {
+    const hay = this.#hayCambiosFicha();
+    porId('guardar-ficha').disabled = !hay;
+    porId('ficha-acciones-form').hidden = !hay;
+  }
+
+  #hayCambiosFicha() {
+    const { sede, modo } = this.#cambiosFicha();
+    return porId('ficha-empleado').open && (sede || modo);
+  }
+
+  async #cerrarFicha() {
+    const ficha = porId('ficha-empleado');
+    if (this.#hayCambiosFicha() && !(await this.confirmar(
+      `¿Descartar los cambios de ${this.empleadoFicha?.name ?? 'este empleado'}? No se guardaron.`, 'Descartar', true))) {
+      return;
+    }
+    ficha.close();
+  }
+
   // ---------- Teletrabajo ----------
   /** puedeCambiar: la ADMIN agrega y quita; los demás solo ven. */
   mostrarTeletrabajo(empleado, periodos, puedeCambiar, hoy) {
-    porId('titulo-teletrabajo').textContent = `Teletrabajo de ${empleado.name}`;
+    if (this.empleadoFicha?.id !== empleado.id) return;   // la ficha ya se cerró o es de otra persona
     porId('periodos-teletrabajo').replaceChildren(...periodos.map((p) => {
       const li = crear('li', 'periodos__fila');
       li.append(crear('span', null, p.from === p.to ? fechaDia(p.from) : `Del ${fechaDia(p.from)} al ${fechaDia(p.to)}`));
-      if (p.from <= hoy && hoy <= p.to) li.append(' ', crear('span', 'chip chip--exito', 'En curso'));
+      if (p.from <= hoy && hoy <= p.to) li.append(crear('span', 'chip chip--exito', 'En curso'));
       if (puedeCambiar) {
-        const quitar = crear('button', 'boton boton--secundario', 'Quitar');
+        const quitar = crear('button', 'boton boton--secundario boton--compacto', 'Quitar');
         quitar.type = 'button';
         quitar.addEventListener('click', () => this.manejadorQuitarTeletrabajo(p));
-        li.append(' ', quitar);
+        li.append(quitar);
       }
       return li;
     }));
@@ -378,12 +823,6 @@ export class PanelView {
     porId('form-teletrabajo').hidden = !puedeCambiar;
     porId('teletrabajo-desde').min = hoy;
     porId('teletrabajo-hasta').min = hoy;
-    const dialogo = porId('dialogo-teletrabajo');
-    if (!dialogo.open) {
-      porId('form-teletrabajo').reset();
-      this.mostrarErrorTeletrabajo(null);
-      dialogo.showModal();
-    }
   }
 
   mostrarErrorTeletrabajo(mensaje) {
@@ -394,89 +833,12 @@ export class PanelView {
     porId('form-teletrabajo').reset();
   }
 
-  #filaEmpleado(empleado, { restablecerPin, bajaYReactivar, escritorio, liberarCelular, sedes = [], cambiarSede,
-    cambiarModo, teletrabajo, controlHorario }) {
-    const { code, name, position, active, pinPending, celularDesde } = empleado;
-    const tr = document.createElement('tr');
-    const estado = celda();
-    estado.firstChild.append(crear('span', active ? 'chip chip--exito' : 'chip chip--neutro', active ? 'Activo' : 'De baja'));
-    if (active && pinPending) {
-      estado.firstChild.append(' ', crear('span', 'chip chip--ambar', 'PIN por definir'));
-    }
-    const desdeSuPc = (empleado.punchMode ?? (escritorio ? 'DESK' : 'TABLET')) === 'DESK';
-    if (desdeSuPc && active) {
-      estado.firstChild.append(' ', celularDesde
-        ? crear('span', 'chip chip--neutro', `Celular desde ${fechaCorta(celularDesde)}`)
-        : crear('span', 'chip chip--ambar', 'Sin celular'));
-    }
-    if (active && empleado.remoteWorkUntil) {
-      estado.firstChild.append(' ', crear('span', 'chip chip--neutro', `Teletrabajo hasta ${fechaDia(empleado.remoteWorkUntil)}`));
-    }
-    const controlado = empleado.attendanceControlled !== false;   // un servidor anterior no lo enviaba
-    if (active && !controlado) {
-      estado.firstChild.append(' ', crear('span', 'chip chip--neutro', 'Sin control de horario'));
-    }
-    const acciones = celda();
-    const botones = [];
-    if (active && teletrabajo) botones.push(this.#accion('Teletrabajo', 'teletrabajo', empleado));
-    if (active && controlHorario) {
-      botones.push(this.#accion(controlado ? 'Quitar control de horario' : 'Con control de horario', 'control-horario',
-        empleado));
-    }
-    if (active && restablecerPin) botones.push(this.#accion('Restablecer PIN', 'restablecer-pin', empleado));
-    if (active && liberarCelular && desdeSuPc && celularDesde) botones.push(this.#accion('Liberar celular', 'liberar-celular', empleado));
-    if (active && bajaYReactivar) botones.push(this.#accion('Dar de baja', 'dar-de-baja', empleado));
-    if (!active && bajaYReactivar) botones.push(this.#accion('Reactivar', 'reactivar', empleado));
-    botones.forEach((boton, i) => acciones.firstChild.append(...(i ? [' ', boton] : [boton])));
-    if (!botones.length) acciones.firstChild.append('—');
-    tr.append(texto(code), texto(name), texto(position ?? '—'), this.#celdaSede(empleado, sedes, cambiarSede && active),
-      this.#celdaModo(empleado, desdeSuPc, cambiarModo && active), estado, acciones);
-    return tr;
-  }
-
-  /** Cómo marca; quien puede cambiarlo ve un selector. */
-  #celdaModo(empleado, desdeSuPc, editable) {
-    if (!editable) {
-      return texto(desdeSuPc ? 'Desde su PC' : 'Con la tablet');
-    }
-    const td = celda();
-    const selector = crear('select', 'selector-sede');
-    selector.setAttribute('aria-label', `Cómo marca ${empleado.name}`);
-    selector.append(opcion('TABLET', 'Con la tablet'), opcion('DESK', 'Desde su PC'));
-    selector.value = desdeSuPc ? 'DESK' : 'TABLET';
-    selector.addEventListener('change', () => this.manejadorAccion('cambiar-modo', { ...empleado, punchMode: selector.value }));
-    td.firstChild.append(selector);
-    return td;
-  }
-
-  /** Su sede; quien puede cambiarla ve un selector con las sedes activas. */
-  #celdaSede(empleado, sedes, editable) {
-    if (!editable) {
-      return texto(empleado.sede ?? '—');
-    }
-    const td = celda();
-    const selector = crear('select', 'selector-sede');
-    selector.setAttribute('aria-label', `Sede de ${empleado.name}`);
-    selector.append(...sedes.map((s) => opcion(s.id, s.name)));
-    selector.value = String(empleado.siteId);
-    selector.addEventListener('change', () =>
-      this.manejadorAccion('cambiar-sede', { ...empleado, siteId: Number(selector.value) }));
-    td.firstChild.append(selector);
-    return td;
-  }
-
-  #accion(etiqueta, accion, empleado) {
-    const boton = crear('button', 'boton boton--secundario', etiqueta);
-    boton.type = 'button';
-    boton.addEventListener('click', () => this.manejadorAccion(accion, empleado));
-    return boton;
-  }
-
-  // ---------- Administradoras ----------
-  /** Su propia fila no tiene acciones: nadie cambia su rol ni se da de baja. */
+  // ---------- Accesos al panel ----------
+  /** Su propia fila no tiene acciones: nadie cambia su rol ni se quita el acceso. */
   pintarAdministradoras(administradoras, miCorreo) {
     porId('filas-administradoras').replaceChildren(
       ...administradoras.map((a) => this.#filaAdministradora(a, a.email === miCorreo)));
+    etiquetarCeldas(porId('filas-administradoras'));
   }
 
   mostrarErrorAdministradoras(mensaje) {
@@ -485,6 +847,7 @@ export class PanelView {
 
   reiniciarFormAdministradora() {
     porId('form-administradora').reset();
+    this.#cerrarDesplegable('abrir-alta-administradora', 'form-administradora');
   }
 
   mostrarEnlace(titulo, enlace) {
@@ -492,6 +855,8 @@ export class PanelView {
     porId('enlace-acceso').textContent = enlace;
     porId('aviso-enlace').hidden = false;
     porId('error-administradoras').hidden = true;
+    porId('aviso-enlace').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    porId('aviso-enlace').focus({ preventScroll: true });
   }
 
   ocultarEnlace() {
@@ -502,51 +867,62 @@ export class PanelView {
   #filaAdministradora(administradora, esElla) {
     const { name, email, role, active, activated } = administradora;
     const tr = document.createElement('tr');
+    if (!active) tr.className = 'fila--apagada';
 
     const rol = celda();
     if (esElla || !active) {
-      rol.firstChild.append(crear('span', null, ROLES[role] ?? role));
+      rol.firstChild.append(crear('span', null, ROLES_CORTOS[role] ?? role));
     } else {
-      const selector = crear('select');
-      selector.setAttribute('aria-label', `Rol de ${name}`);
-      for (const [valor, etiqueta] of Object.entries(ROLES)) {
-        const opcion = crear('option', null, etiqueta);
-        opcion.value = valor;
-        opcion.selected = valor === role;
-        selector.append(opcion);
+      const selector = crear('select', 'selector-tabla');
+      selector.setAttribute('aria-label', `Qué puede hacer ${name}`);
+      for (const [valor, etiqueta] of Object.entries(ROLES_CORTOS)) {
+        const o = opcion(valor, etiqueta);
+        o.selected = valor === role;
+        selector.append(o);
       }
-      selector.addEventListener('change', () => this.manejadorAccionAdministradora('rol', administradora, selector.value));
-      rol.firstChild.append(selector);
+      const guardar = crear('button', 'boton boton--primario boton--compacto', 'Guardar');
+      guardar.type = 'button';
+      guardar.hidden = true;
+      const cancelar = crear('button', 'boton boton--secundario boton--compacto', 'Cancelar');
+      cancelar.type = 'button';
+      cancelar.hidden = true;
+      const mostrarBotones = () => {
+        const cambio = selector.value !== role;
+        guardar.hidden = !cambio;
+        cancelar.hidden = !cambio;
+      };
+      selector.addEventListener('change', mostrarBotones);
+      cancelar.addEventListener('click', () => { selector.value = role; mostrarBotones(); selector.focus(); });
+      guardar.addEventListener('click', () => this.manejadorAccionAdministradora('rol', administradora, selector.value));
+      rol.firstChild.append(selector, guardar, cancelar);
     }
 
     const estado = celda();
     if (!active) {
-      estado.firstChild.append(crear('span', 'chip chip--neutro', 'De baja'));
+      estado.firstChild.append(crear('span', 'chip chip--neutro', 'Sin acceso'));
     } else if (!activated) {
       estado.firstChild.append(crear('span', 'chip chip--ambar', 'Sin activar'));
     } else {
-      estado.firstChild.append(crear('span', 'chip chip--exito', 'Activa'));
+      estado.firstChild.append(crear('span', 'chip chip--exito', 'Activo'));
     }
     if (esElla) {
-      estado.firstChild.append(' ', crear('span', 'chip chip--neutro', 'Tú'));
+      estado.firstChild.append(crear('span', 'chip chip--neutro', 'Tú'));
     }
 
     const acciones = celda();
+    acciones.firstChild.className = 'celda-acciones';
     if (!esElla && active) {
       acciones.firstChild.append(
-        this.#botonAdministradora(activated ? 'Restablecer contraseña' : 'Reenviar enlace', 'enlace', administradora),
-        ' ',
-        this.#botonAdministradora('Dar de baja', 'baja', administradora));
-    } else {
-      acciones.firstChild.append('—');
+        this.#botonAdministradora(activated ? 'Nueva contraseña' : 'Reenviar enlace', 'enlace', administradora),
+        this.#botonAdministradora('Quitar acceso', 'baja', administradora, 'boton--peligro-texto'));
     }
 
     tr.append(texto(name), texto(email), rol, estado, acciones);
     return tr;
   }
 
-  #botonAdministradora(etiqueta, accion, administradora) {
-    const boton = crear('button', 'boton boton--secundario', etiqueta);
+  #botonAdministradora(etiqueta, accion, administradora, extra = 'boton--secundario') {
+    const boton = crear('button', `boton ${extra} boton--compacto`, etiqueta);
     boton.type = 'button';
     boton.addEventListener('click', () => this.manejadorAccionAdministradora(accion, administradora));
     return boton;
@@ -554,11 +930,20 @@ export class PanelView {
 
   // ---------- Reglas de marcación ----------
   mostrarReglas({ minIntervalSeconds, maxWorkdayHours, outOfZone, validateNetwork, byDefault }) {
-    porId('regla-intervalo').value = minIntervalSeconds;
+    const intervalo = porId('regla-intervalo');
+    // Un valor guardado que no está en la lista (p. ej. 45 s) se muestra tal cual, para no cambiarlo sin querer
+    intervalo.querySelector('[data-propio]')?.remove();
+    if (![...intervalo.options].some((o) => Number(o.value) === minIntervalSeconds)) {
+      const propio = opcion(minIntervalSeconds, `${duracion(minIntervalSeconds)} (el actual)`);
+      propio.dataset.propio = '';
+      intervalo.prepend(propio);
+    }
+    intervalo.value = String(minIntervalSeconds);
     porId('regla-jornada').value = maxWorkdayHours;
     porId('regla-fuera-de-zona').value = outOfZone;
     porId('regla-validar-red').checked = validateNetwork;
     porId('reglas-por-defecto').hidden = !byDefault;
+    delete porId('form-reglas').dataset.sucio;
   }
 
   mostrarErrorReglas(mensaje) {
@@ -566,7 +951,7 @@ export class PanelView {
   }
 
   mostrarExitoReglas(mensaje) {
-    aviso(porId('exito-reglas'), mensaje);
+    this.mostrarExito(mensaje);
   }
 
   // ---------- Horario de la empresa ----------
@@ -575,15 +960,23 @@ export class PanelView {
    * actual; si no hay ninguno, de lunes a viernes 08:00–17:00 (una sugerencia: no rige hasta que se guarde).
    */
   mostrarHorario({ current, upcoming, today }) {
-    porId('horario-actual').textContent = current
-      ? `Rige desde el ${fechaDia(current.from)}: ${resumenHorario(current)}.`
-      : 'Tu empresa aún no tiene horario: el reporte no muestra atrasos hasta que lo guardes.';
+    const actual = porId('horario-actual');
+    actual.replaceChildren();
+    if (current) {
+      actual.append(crear('strong', null, 'Rige hoy: '), `${resumenHorario(current)}`,
+        crear('span', 'silencioso', ` (desde el ${fechaDia(current.from)})`));
+      actual.className = 'horario-actual';
+    } else {
+      actual.textContent = 'Tu empresa aún no tiene horario: el reporte no muestra atrasos hasta que lo guardes.';
+      actual.className = 'aviso aviso--naranja';
+    }
     porId('horarios-programados').replaceChildren(...upcoming.map((h) => {
       const li = crear('li', 'periodos__fila');
-      li.append(crear('span', null, `Desde el ${fechaDia(h.from)}: ${resumenHorario(h)}`), ' ',
-        crear('span', 'chip chip--neutro', 'Programado'), ' ');
-      const cancelar = crear('button', 'boton boton--secundario', 'Cancelar');
+      li.append(crear('span', null, `Desde el ${fechaDia(h.from)}: ${resumenHorario(h)}`),
+        crear('span', 'chip chip--neutro', 'Programado'));
+      const cancelar = crear('button', 'boton boton--secundario boton--compacto', 'Cancelar');
       cancelar.type = 'button';
+      cancelar.setAttribute('aria-label', `Cancelar el horario que rige desde el ${fechaDia(h.from)}`);
       cancelar.addEventListener('click', () => this.manejadorCancelarHorario(h));
       li.append(cancelar);
       return li;
@@ -603,13 +996,19 @@ export class PanelView {
       trabaja.setAttribute('aria-label', `${nombre}: se trabaja`);
       const entrada = campoHora(`entrada-${dia}`, `${nombre}: entrada`, horas.get(dia)?.start ?? '08:00');
       const salida = campoHora(`salida-${dia}`, `${nombre}: salida`, horas.get(dia)?.end ?? '17:00');
-      const activar = () => { entrada.disabled = !trabaja.checked; salida.disabled = !trabaja.checked; };
+      const activar = () => {
+        entrada.disabled = !trabaja.checked;
+        salida.disabled = !trabaja.checked;
+        tr.classList.toggle('fila--apagada', !trabaja.checked);
+      };
       trabaja.addEventListener('change', activar);   // solo visual
       activar();
       const conInput = (input) => { const td = celda(); td.firstChild.append(input); return td; };
       tr.append(texto(nombre), conInput(trabaja), conInput(entrada), conInput(salida));
       return tr;
     }));
+    etiquetarCeldas(porId('dias-horario'));
+    delete porId('form-horario').dataset.sucio;
   }
 
   mostrarErrorHorario(mensaje) {
@@ -617,7 +1016,7 @@ export class PanelView {
   }
 
   mostrarExitoHorario(mensaje) {
-    aviso(porId('exito-horario'), mensaje);
+    this.mostrarExito(mensaje);
   }
 
   // ---------- Historial de cambios ----------
@@ -640,6 +1039,7 @@ export class PanelView {
     } else {
       porId('filas-historial').replaceChildren(...filas);
     }
+    etiquetarCeldas(porId('filas-historial'));
     porId('historial-vacio').hidden = agregar || entradas.length > 0;
     porId('ver-mas-historial').hidden = !hayMas;
   }
@@ -648,15 +1048,30 @@ export class PanelView {
     aviso(porId('error-historial'), mensaje);
   }
 
-  // ---------- Configuración: modo de marcación y sedes ----------
+  // ---------- Configuración: cómo se marca y sedes ----------
   mostrarConfiguracion({ punchMode }) {
-    for (const opcion of document.querySelectorAll('input[name="modo"]')) {
-      opcion.checked = opcion.value === punchMode;
+    this.modoGuardado = punchMode;
+    for (const o of document.querySelectorAll('input[name="modo"]')) {
+      o.checked = o.value === punchMode;
+      o.closest('.opcion-modo').querySelector('.opcion-modo__actual').hidden = o.value !== punchMode;
     }
+    this.#actualizarRequisito();
+    this.#actualizarGuardarModo();
+  }
+
+  /** Guardar solo tiene sentido si la opción elegida no es la que ya rige. */
+  #actualizarGuardarModo() {
+    const elegido = document.querySelector('input[name="modo"]:checked')?.value;
+    const sinCambios = !elegido || elegido === this.modoGuardado;
+    porId('guardar-modo').disabled = sinCambios;
+    porId('modo-sin-cambios').hidden = !sinCambios;
   }
 
   pintarSedes(sedes) {
-    porId('filas-sedes').replaceChildren(...sedes.map((sede) => this.#filaSede(sede)));
+    this.sedes = sedes ?? [];
+    porId('filas-sedes').replaceChildren(...this.sedes.map((sede) => this.#filaSede(sede)));
+    etiquetarCeldas(porId('filas-sedes'));
+    this.#actualizarRequisito();
   }
 
   mostrarErrorSedes(mensaje) {
@@ -667,57 +1082,136 @@ export class PanelView {
     aviso(porId('error-sede'), mensaje);
   }
 
-  /** sede null = agregar una nueva. */
-  abrirEditorSede(sede) {
+  /** Se intentó guardar «Desde su computadora» sin la oficina ubicada: el mapa aparece ahí mismo. */
+  pedirUbicacionPrincipal() {
+    this.#mostrarParte('modo');
+    const escritorio = document.querySelector('input[name="modo"][value="DESK"]');
+    escritorio.checked = true;
+    this.#actualizarRequisito({ abrir: true });
+    this.#actualizarGuardarModo();
+  }
+
+  /**
+   * sede null = agregar una nueva. enOficina: el editor se abre debajo de «Desde su computadora», solo para ubicar
+   * la sede principal (sin nombre ni la opción «tiene ubicación»).
+   */
+  abrirEditorSede(sede, { enOficina = false } = {}) {
     this.sedeEditada = sede;
-    porId('titulo-editor-sede').textContent = sede ? `Editar «${sede.name}»` : 'Agregar sede';
+    this.editorEnOficina = enOficina;
+    const form = porId('form-sede');
+    porId(enOficina ? 'ranura-editor-oficina' : 'ranura-editor-sedes').append(form);
+    if (!enOficina) this.#mostrarParte('sedes');
+    porId('titulo-editor-sede').textContent = enOficina
+      ? '¿Dónde está tu oficina principal?'
+      : (sede ? `Editar «${sede.name}»` : 'Agregar sede');
     porId('nombre-sede').value = sede?.name ?? '';
-    const conUbicacion = !sede || sede.latitude != null;
+    porId('nombre-sede').closest('.campo').hidden = enOficina;
+    porId('opcion-con-ubicacion').hidden = enOficina;
+    const conUbicacion = enOficina || !sede || sede.latitude != null;
     porId('sede-con-ubicacion').checked = conUbicacion;
     porId('radio').value = sede?.radiusM ?? 150;
+    porId('coordenadas-pegadas').value = '';
+    porId('guardar-sede').textContent = enOficina && this.modoGuardado !== 'DESK'
+      ? 'Guardar ubicación y activar'
+      : (enOficina ? 'Guardar ubicación' : 'Guardar sede');
     this.punto = sede?.latitude != null ? { lat: sede.latitude, lng: sede.longitude } : null;
     this.mostrarErrorSede(null);
-    porId('form-sede').hidden = false;
+    form.hidden = false;
     this.#mostrarBloqueEscritorio(conUbicacion);
-    porId('form-sede').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    porId('nombre-sede').focus({ preventScroll: true });
+    this.#actualizarRequisito();
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    (enOficina ? porId('mi-ubicacion') : porId('nombre-sede')).focus({ preventScroll: true });
   }
 
   cerrarEditorSede() {
     this.sedeEditada = null;
-    porId('form-sede').hidden = true;
+    const estabaEnOficina = this.editorEnOficina;
+    this.editorEnOficina = false;
+    const form = porId('form-sede');
+    form.hidden = true;
+    porId('ranura-editor-sedes').append(form);
+    if (estabaEnOficina) this.#actualizarRequisito();
   }
 
   #filaSede(sede) {
     const { name, main, active, latitude, radiusM } = sede;
     const tr = document.createElement('tr');
+    if (!active) tr.className = 'fila--apagada';
     const nombre = celda();
-    nombre.firstChild.append(name);
-    if (main) nombre.firstChild.append(' ', crear('span', 'chip chip--neutro', 'Principal'));
+    nombre.firstChild.append(crear('span', 'persona-celda__nombre', name));
+    if (main) nombre.firstChild.append(crear('span', 'chip chip--neutro', 'Principal'));
     const estado = celda();
     estado.firstChild.append(crear('span', active ? 'chip chip--exito' : 'chip chip--neutro', active ? 'Activa' : 'Desactivada'));
     const acciones = celda();
-    const botones = [this.#botonSede('Editar', 'editar', sede)];
-    if (active && !main) botones.push(this.#botonSede('Desactivar', 'desactivar', sede));
-    if (!active) botones.push(this.#botonSede('Reactivar', 'reactivar', sede));
-    botones.forEach((boton, i) => acciones.firstChild.append(...(i ? [' ', boton] : [boton])));
-    tr.append(nombre, texto(latitude != null ? `Radio ${radiusM} m` : 'Sin ubicación (solo tablets)'), estado, acciones);
+    acciones.firstChild.className = 'celda-acciones';
+    acciones.firstChild.append(this.#botonSede('Editar', 'editar', sede));
+    if (active && !main) acciones.firstChild.append(this.#botonSede('Desactivar', 'desactivar', sede, 'boton--peligro-texto'));
+    if (!active) acciones.firstChild.append(this.#botonSede('Reactivar', 'reactivar', sede));
+    tr.append(nombre, texto(latitude != null ? `Radio de ${radiusM} m` : 'Sin ubicación (solo tablets)'), estado, acciones);
     return tr;
   }
 
-  #botonSede(etiqueta, accion, sede) {
-    const boton = crear('button', 'boton boton--secundario', etiqueta);
+  #botonSede(etiqueta, accion, sede, extra = 'boton--secundario') {
+    const boton = crear('button', `boton ${extra} boton--compacto`, etiqueta);
     boton.type = 'button';
+    boton.setAttribute('aria-label', `${etiqueta} ${sede.name}`);
     boton.addEventListener('click', () => this.manejadorAccionSede(accion, sede));
     return boton;
   }
 
   mostrarErrorConfiguracion(mensaje) {
     aviso(porId('error-configuracion'), mensaje);
+    if (mensaje) porId('error-configuracion').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   mostrarExitoConfiguracion(mensaje) {
-    aviso(porId('exito-configuracion'), mensaje);
+    this.mostrarExito(mensaje);
+  }
+
+  #mostrarParte(parte) {
+    for (const p of PARTES) {
+      porId(`parte-${p}`).hidden = p !== parte;
+    }
+    for (const boton of document.querySelectorAll('.subpestana')) {
+      if (boton.dataset.parte === parte) boton.setAttribute('aria-current', 'true');
+      else boton.removeAttribute('aria-current');
+    }
+  }
+
+  /**
+   * «Desde su computadora» necesita la sede principal ubicada. Si lo está, se ve un resumen; si no, el mapa se abre
+   * debajo de la opción (abrir: solo cuando la administradora la acaba de elegir).
+   */
+  #actualizarRequisito({ abrir = false } = {}) {
+    const escritorio = document.querySelector('input[name="modo"]:checked')?.value === 'DESK';
+    const principal = this.sedes.find((s) => s.main);
+    const ubicada = principal?.latitude != null;
+    porId('requisito-escritorio').hidden = !escritorio;
+    if (!escritorio && this.editorEnOficina) {
+      this.cerrarEditorSede();
+      return;
+    }
+    if (escritorio && abrir && !ubicada && !this.editorEnOficina && principal) {
+      this.abrirEditorSede(principal, { enOficina: true });
+      return;
+    }
+    const resumen = porId('resumen-oficina');
+    resumen.hidden = !escritorio || this.editorEnOficina;
+    resumen.classList.toggle('requisito__resumen--falta', !ubicada);
+    resumen.querySelector('use').setAttribute('href', ubicada ? '#i-ok' : '#i-aviso');
+    const guardado = this.modoGuardado === 'DESK';
+    porId('titulo-oficina').textContent = !ubicada ? 'Falta un paso:'
+      : (guardado ? 'Se puede marcar en:' : 'Al guardar, se podrá marcar en:');
+    porId('texto-oficina').textContent = ubicada
+      ? `${principal.name}, en un radio de ${principal.radiusM} m.`
+      : 'ubicar la oficina principal en el mapa.';
+    porId('cambiar-ubicacion-oficina').textContent = ubicada ? 'Cambiar ubicación' : 'Ubicarla ahora';
+    porId('acciones-modo').hidden = this.editorEnOficina;
+  }
+
+  #abrirEditorOficina() {
+    const principal = this.sedes.find((s) => s.main);
+    if (principal) this.abrirEditorSede(principal, { enOficina: true });
   }
 
   #mostrarBloqueEscritorio(visible) {
@@ -726,7 +1220,7 @@ export class PanelView {
       return;
     }
     this.#prepararMapa();
-    this.mapa.invalidateSize();   // Leaflet mide el contenedor: hay que avisarle después de mostrarlo
+    this.mapa.invalidateSize();   // Leaflet mide el contenedor: hay que avisarle después de mostrarlo o moverlo
     if (this.punto) {
       this.mapa.setView([this.punto.lat, this.punto.lng], 17);
     }
@@ -755,7 +1249,7 @@ export class PanelView {
     const radio = Number(porId('radio').value);
     porId('valor-radio').textContent = radio;
     if (!this.punto) {
-      porId('coordenadas').textContent = 'Todavía no eligió la ubicación.';
+      porId('coordenadas').textContent = 'Todavía no se eligió la ubicación.';
       this.marcador?.remove();   // el de la sede anterior no se queda en el mapa
       this.circulo?.remove();
       this.marcador = null;
@@ -770,32 +1264,110 @@ export class PanelView {
     }
     this.marcador.setLatLng(posicion);
     this.circulo.setLatLng(posicion).setRadius(radio);
-    porId('coordenadas').textContent = `${this.punto.lat}, ${this.punto.lng}`;
-  }
-
-  #actualizarRadio() {
-    this.#pintarPunto();
+    porId('coordenadas').textContent = `Ubicación elegida: ${this.punto.lat}, ${this.punto.lng}`;
   }
 
   #usarMiUbicacion() {
     if (!navigator.geolocation) {
-      this.mostrarErrorConfiguracion('Este navegador no puede dar tu ubicación. Toca el mapa para elegirla.');
+      this.mostrarErrorSede('Este navegador no puede dar tu ubicación. Toca el mapa o pega las coordenadas.');
       return;
     }
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        this.mostrarErrorConfiguracion(null);
+        this.mostrarErrorSede(null);
         this.#elegir({ lat: coords.latitude, lng: coords.longitude });
         this.mapa.setView([this.punto.lat, this.punto.lng], 17);
       },
-      (error) => this.mostrarErrorConfiguracion(`${MOTIVOS_UBICACION[error.code] ?? 'No se pudo obtener tu ubicación.'} `
-        + 'También puedes tocar el mapa para elegirla.'),
+      (error) => this.mostrarErrorSede(`${MOTIVOS_UBICACION[error.code] ?? 'No se pudo obtener tu ubicación.'} `
+        + 'También puedes tocar el mapa o pegar las coordenadas.'),
       { enableHighAccuracy: true, timeout: 10_000 },
     );
   }
+
+  /** «-2.170998, -79.922359» (como lo copia Google Maps) o con punto y coma. */
+  #usarCoordenadas() {
+    const numeros = porId('coordenadas-pegadas').value.match(/-?\d+(?:[.,]\d+)?/g)?.map((n) => Number(n.replace(',', '.')));
+    const [lat, lng] = numeros ?? [];
+    if (numeros?.length !== 2 || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      this.mostrarErrorSede('Escribe la latitud y la longitud separadas por una coma, por ejemplo: -2.170998, -79.922359');
+      return;
+    }
+    this.mostrarErrorSede(null);
+    this.#elegir({ lat, lng });
+    this.mapa.setView([this.punto.lat, this.punto.lng], 17);
+  }
+
+  // ---------- Cambios sin guardar ----------
+  #formularioSucio() {
+    return ['form-reglas', 'form-horario'].some((id) => {
+      const form = porId(id);
+      return form.dataset.sucio && !form.closest('.parte').hidden && !porId('seccion-configuracion').hidden;
+    });
+  }
+
+  /** true si se puede salir: no hay cambios, o la administradora acepta descartarlos. */
+  async #puedeDejarCambios() {
+    if (!this.#formularioSucio()) return true;
+    const descartar = await this.confirmar('¿Descartar los cambios? Todavía no se guardaron.', 'Descartar', true);
+    if (descartar) {
+      for (const id of ['form-reglas', 'form-horario']) delete porId(id).dataset.sucio;
+      this.manejadorDescartarConfiguracion();   // vuelve a pintar lo que está guardado
+    }
+    return descartar;
+  }
+
+  /** Al descartar cambios de Configuración, el presentador vuelve a pintar lo guardado. */
+  alDescartarConfiguracion(manejador) {
+    this.manejadorDescartarConfiguracion = manejador;
+  }
+
+  // ---------- Utilidades de pantalla ----------
+  /** Un formulario que se abre con su botón y se cierra con «Cancelar». */
+  #desplegable(idBoton, idForm, idCancelar, idPrimerCampo) {
+    porId(idBoton).addEventListener('click', () => {
+      const abierto = !porId(idForm).hidden;
+      if (abierto) {
+        this.#cerrarDesplegable(idBoton, idForm);
+        return;
+      }
+      porId(idForm).hidden = false;
+      porId(idBoton).setAttribute('aria-expanded', 'true');
+      porId(idPrimerCampo).focus();
+    });
+    porId(idCancelar).addEventListener('click', () => {
+      porId(idForm).reset();
+      this.#cerrarDesplegable(idBoton, idForm);
+      porId(idBoton).focus();
+    });
+  }
+
+  #cerrarDesplegable(idBoton, idForm) {
+    porId(idForm).hidden = true;
+    porId(idBoton).setAttribute('aria-expanded', 'false');
+    for (const error of porId(idForm).querySelectorAll('.aviso--peligro')) error.hidden = true;
+  }
+
+  #moverPestana(evento) {
+    const visibles = [...document.querySelectorAll('.pestana')].filter((p) => !p.hidden);
+    const actual = visibles.indexOf(document.activeElement);
+    if (actual === -1) return;
+    const destino = { ArrowRight: actual + 1, ArrowLeft: actual - 1, Home: 0, End: visibles.length - 1 }[evento.key];
+    if (destino === undefined) return;
+    evento.preventDefault();
+    const pestana = visibles[(destino + visibles.length) % visibles.length];
+    pestana.focus();
+    pestana.click();
+  }
 }
 
-/** «L–V 08:00–17:00 · S 08:00–12:00 · tolerancia 5 min» (días seguidos con las mismas horas se agrupan). */
+/** Roles con el nombre que se entiende sin explicación. */
+const ROLES_CORTOS = {
+  READER: 'Solo ver',
+  SUPPORT: 'Ver y restablecer PIN',
+  ADMIN: 'Todo',
+};
+
+/** «L–V 08:00–17:00 · S 08:00–12:00 · gracia 5 min» (días seguidos con las mismas horas se agrupan). */
 function resumenHorario({ days, toleranceMinutes }) {
   const porDia = new Map(days.map((d) => [d.day, `${d.start.slice(0, 5)}–${d.end.slice(0, 5)}`]));
   const grupos = [];
@@ -809,12 +1381,12 @@ function resumenHorario({ days, toleranceMinutes }) {
       grupos.push({ inicio: nombre, fin: null, horas, hasta: DIAS.findIndex(([d]) => d === dia) });
     }
   });
-  const texto = grupos.map((g) => `${g.fin ? `${g.inicio.slice(0, 3)}–${g.fin.slice(0, 3)}` : g.inicio.slice(0, 3)} ${g.horas}`);
-  return `${texto.join(' · ')} · tolerancia ${toleranceMinutes} min`;
+  const partes = grupos.map((g) => `${g.fin ? `${g.inicio.slice(0, 3)}–${g.fin.slice(0, 3)}` : g.inicio.slice(0, 3)} ${g.horas}`);
+  return `${partes.join(' · ')} · ${toleranceMinutes} min de gracia`;
 }
 
 function campoHora(id, etiqueta, valor) {
-  const input = crear('input');
+  const input = crear('input', 'campo-tabla');
   input.type = 'time';
   input.id = id;
   input.value = valor.slice(0, 5);
@@ -829,6 +1401,7 @@ const ESTADOS = {
   SIN_HORARIO: ['chip--neutro', 'Sin horario'],
   NO_LABORABLE: ['chip--neutro', 'Día no laborable'],
   A_TIEMPO: ['chip--exito', 'A tiempo'],
+  SIN_MARCAR: ['chip--ambar', 'Sin marcar'],
   ATRASO: ['chip--ambar', ''],
 };
 
@@ -839,6 +1412,16 @@ function celda() {
 }
 
 const texto = (valor) => crear('td', null, valor);
+
+/** En el celular cada fila es una tarjeta: cada celda lleva el nombre de su columna. */
+function etiquetarCeldas(tbody) {
+  const encabezados = [...(tbody.closest('table')?.tHead?.rows[0]?.cells ?? [])].map((th) => th.textContent.trim());
+  for (const fila of tbody.rows) {
+    [...fila.cells].forEach((td, i) => {
+      if (encabezados[i]) td.dataset.etiqueta = encabezados[i];
+    });
+  }
+}
 
 /** «2026-12-21» → «21/12/2026» (es una fecha, no un instante: sin zona horaria). */
 function fechaDia(iso) {
@@ -858,7 +1441,9 @@ function opcion(valor, etiqueta) {
  */
 function marcacion(instante, lugar, conSede) {
   if (!instante) {
-    return texto('—');
+    const td = texto('—');
+    td.className = 'sin-dato';
+    return td;
   }
   const td = celda();
   const caja = td.firstChild;
@@ -866,7 +1451,7 @@ function marcacion(instante, lugar, conSede) {
   caja.append(crear('span', 'marcacion__hora', hora(instante)));
   if (lugar) {
     const donde = conSede && lugar.sede && !lugar.otraSede ? `${lugar.origen} · ${lugar.sede}` : lugar.origen;
-    const detalle = crear('span', 'marcacion__detalle silencioso',
+    const detalle = crear('span', 'marcacion__detalle',
       lugar.distancia ? `${donde} · a ${lugar.distancia}` : donde);
     if (lugar.precision) {
       detalle.title = `Precisión del GPS: ${lugar.precision}`;
@@ -882,14 +1467,14 @@ function marcacion(instante, lugar, conSede) {
       detalle.append(' · ', enlace);
     }
     caja.append(detalle);
-    if (lugar.fueraDeZona) {
-      caja.append(crear('span', 'chip chip--ambar', 'Fuera de zona'));
-    }
-    if (lugar.otraSede) {
-      caja.append(crear('span', 'chip chip--ambar', `Otra sede: ${lugar.sede}`));
-    }
-    if (lugar.teletrabajo) {
-      caja.append(crear('span', 'chip chip--neutro', 'Teletrabajo'));
+    const chips = [];
+    if (lugar.fueraDeZona) chips.push(crear('span', 'chip chip--ambar', 'Fuera de zona'));
+    if (lugar.otraSede) chips.push(crear('span', 'chip chip--ambar', `Otra sede: ${lugar.sede}`));
+    if (lugar.teletrabajo) chips.push(crear('span', 'chip chip--neutro', 'Teletrabajo'));
+    if (chips.length) {
+      const fila = crear('span', 'marcacion__chips');
+      fila.append(...chips);
+      caja.append(fila);
     }
   }
   return td;

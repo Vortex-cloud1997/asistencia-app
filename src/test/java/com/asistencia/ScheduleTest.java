@@ -217,4 +217,48 @@ class ScheduleTest {
                 .post("/api/admin/employees/" + idDe(admin, "A1") + "/attendance-control").then().statusCode(403);
         atrasos(lectura).then().statusCode(200);
     }
+
+    private static final String RESUMEN = "/api/admin/attendance-summary";
+
+    @Test
+    void quienYaMarcabaYHoyNoMarcoApareceSinMarcarYElResumenLoCuenta() {
+        String admin = empresaEnEscritorio("hr-faltan");
+        DeskPunchTest.Empleado ana = empleado("hr-faltan", admin, "A1");
+        empleado("hr-faltan", admin, "B1");   // nunca marcó: no se sabe desde cuándo debe marcar
+        LocalDate ayer = hoy();
+        programar(admin, ayer, 5, ahora().minusMinutes(30), DayOfWeek.values()).then().statusCode(200);
+        marcar(ana, qrDeLaPc(ana), LAT, LNG).then().statusCode(200);   // 25 minutos tarde, sin salida
+        atrasos(admin).then().statusCode(200).body("missing", hasSize(0));
+
+        // Al día siguiente, a la misma hora: Ana ya marcaba y hoy no marcó; B1 sigue sin aparecer
+        reloj.adelantar(Duration.ofDays(1));
+        String sesion = login("admin@hr-faltan.test", CONTRASENA).getCookie("admin_session");
+        atrasos(sesion).then().statusCode(200)
+                .body("missing", hasSize(1)).body("missing[0].code", is("A1")).body("employees", hasSize(0));
+
+        panel(sesion).queryParam("from", ayer.toString()).queryParam("to", hoy().toString()).get(RESUMEN)
+                .then().statusCode(200)
+                .body("configured", is(true))
+                .body("employees", hasSize(2))
+                .body("employees.find { it.code == 'A1' }.workingDays", is(2))
+                .body("employees.find { it.code == 'A1' }.daysWithEntry", is(1))
+                .body("employees.find { it.code == 'A1' }.daysWithoutPunch", is(1))
+                .body("employees.find { it.code == 'A1' }.lateCount", is(1))
+                .body("employees.find { it.code == 'A1' }.lateMinutes", is(25))
+                .body("employees.find { it.code == 'A1' }.incompleteWorkdays", is(1))
+                .body("employees.find { it.code == 'A1' }.workedMinutes", is(0))
+                .body("employees.find { it.code == 'B1' }.workingDays", is(0));
+    }
+
+    @Test
+    void elResumenRechazaPeriodosNoValidosYPorDefectoEsElMesActual() {
+        String admin = empresaEnEscritorio("hr-periodo");
+        panel(admin).queryParam("from", hoy().toString()).queryParam("to", hoy().minusDays(1).toString()).get(RESUMEN)
+                .then().statusCode(400).body("motivo", is("PERIODO_NO_VALIDO"));
+        panel(admin).queryParam("from", hoy().minusDays(62).toString()).queryParam("to", hoy().toString()).get(RESUMEN)
+                .then().statusCode(400);
+        panel(admin).get(RESUMEN).then().statusCode(200)
+                .body("from", is(hoy().withDayOfMonth(1).toString())).body("to", is(hoy().toString()))
+                .body("configured", is(false));
+    }
 }

@@ -1,4 +1,4 @@
-import { hora } from '../shared/tiempo.js';
+import { hora, sumarDias } from '../shared/tiempo.js';
 
 /**
  * Debajo del título: el horario del día, o por qué no hay atrasos. atrasos: lo que respondió
@@ -14,7 +14,7 @@ export function subtitulo(atrasos) {
   if (!atrasos.workingDay) {
     return 'Día no laborable según el horario: las marcas se ven, sin atrasos';
   }
-  return `Horario de entrada ${atrasos.start.slice(0, 5)} · tolerancia ${atrasos.toleranceMinutes} min`;
+  return `Entrada a las ${atrasos.start.slice(0, 5)}, con ${atrasos.toleranceMinutes} min de gracia`;
 }
 
 /**
@@ -52,10 +52,21 @@ export function resumir(registros, atrasos = null) {
     porPersona.set(r.empleadoId, fila);
   }
   const porEmpleado = new Map((atrasos?.employees ?? []).map((a) => [a.employeeId, a]));
-  return [...porPersona.values()].map((fila) => {
+  const conMarcas = [...porPersona.values()].map((fila) => {
     const delEmpleado = porEmpleado.get(fila.empleadoId);
     return { ...fila, atraso: delEmpleado?.minutesLate ?? null, estado: estado(fila, atrasos, delEmpleado) };
   });
+  // Quienes ya debían haber marcado y no lo hicieron (lo decide el backend): una fila sin horas
+  const sinMarcar = (atrasos?.missing ?? [])
+    .filter((m) => !porPersona.has(m.employeeId))
+    .map((m) => ({ empleadoId: m.employeeId, nombre: m.name, iniciales: iniciales(m.name), entrada: null, salida: null,
+      fotoEntrada: null, fotoSalida: null, lugarEntrada: null, lugarSalida: null, atraso: null, estado: 'SIN_MARCAR' }));
+  return [...conMarcas, ...sinMarcar];
+}
+
+/** «Ana Pérez» → «AP». */
+export function iniciales(nombre) {
+  return String(nombre ?? '').trim().split(/\s+/).slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('');
 }
 
 /**
@@ -99,6 +110,31 @@ export function ordenarPorAtraso(filas) {
   return [...filas].sort((a, b) => (b.atraso ?? -1) - (a.atraso ?? -1) || a.nombre.localeCompare(b.nombre));
 }
 
+/** Sin tildes y en minúsculas: «Pérez» se encuentra escribiendo «perez». */
+export const normalizar = (texto) => String(texto ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+
+/** ¿Alguno de los campos contiene lo que se busca? Sin búsqueda, todo coincide. */
+export function coincide(busqueda, ...campos) {
+  const buscado = normalizar(busqueda);
+  return !buscado || campos.some((campo) => normalizar(campo).includes(buscado));
+}
+
+/** Qué personas entran en cada indicador (los mismos criterios con que se cuentan). */
+const EN_INDICADOR = {
+  ATRASO: (f) => f.entrada && f.estado === 'ATRASO',
+  A_TIEMPO: (f) => f.entrada && f.estado === 'A_TIEMPO',
+  PRESENTES: (f) => Boolean(f.entrada),
+  SALIERON: (f) => Boolean(f.salida),
+  SIN_MARCAR: (f) => f.estado === 'SIN_MARCAR',
+  FUERA: (f) => Boolean(f.lugarEntrada?.fueraDeZona || f.lugarSalida?.fueraDeZona),
+};
+
+/** filtro: { texto, estado } donde estado es una clave de EN_INDICADOR o null (todos). */
+export function filtrarFilas(filas, { texto = '', estado = null } = {}) {
+  const enIndicador = EN_INDICADOR[estado] ?? (() => true);
+  return filas.filter((f) => enIndicador(f) && coincide(texto, f.nombre));
+}
+
 export function indicadores(filas) {
   const presentes = filas.filter((f) => f.entrada);
   return {
@@ -109,6 +145,7 @@ export function indicadores(filas) {
     otraSede: filas.filter((f) => f.lugarEntrada?.otraSede || f.lugarSalida?.otraSede).length,
     teletrabajo: filas.filter((f) => f.lugarEntrada?.teletrabajo || f.lugarSalida?.teletrabajo).length,
     fueraDeZona: filas.filter((f) => f.lugarEntrada?.fueraDeZona || f.lugarSalida?.fueraDeZona).length,
+    sinMarcar: filas.filter((f) => f.estado === 'SIN_MARCAR').length,
   };
 }
 
@@ -118,14 +155,68 @@ export function csv(filas) {
     'Origen entrada', 'Sede entrada', 'Otra sede entrada', 'Teletrabajo entrada', 'Fuera de zona entrada',
     'Distancia entrada', 'Mapa entrada',
     'Origen salida', 'Sede salida', 'Otra sede salida', 'Teletrabajo salida', 'Fuera de zona salida',
-    'Distancia salida', 'Mapa salida']];
+    'Distancia salida', 'Mapa salida', 'Sin marcar']];
   const columnas = (l) => (l
     ? [l.origen, l.sede ?? '', l.otraSede ? 'Sí' : 'No', l.teletrabajo ? 'Sí' : 'No', l.fueraDeZona ? 'Sí' : 'No',
       l.distancia ?? '', l.mapa ?? '']
     : ['', '', '', '', '', '', '']);
   for (const f of filas) {
     lineas.push([f.nombre, f.entrada ? hora(f.entrada) : '', f.salida ? hora(f.salida) : '', f.atraso ?? '',
-      ...columnas(f.lugarEntrada), ...columnas(f.lugarSalida)]);
+      ...columnas(f.lugarEntrada), ...columnas(f.lugarSalida), f.estado === 'SIN_MARCAR' ? 'Sí' : 'No']);
   }
+  return aCsv(lineas);
+}
+
+/** Filas a CSV que Excel abre bien: todo entre comillas, separador «;». */
+function aCsv(lineas) {
   return lineas.map((l) => l.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(';')).join('\r\n');
+}
+
+// ---------- Resumen por período (para la nómina) ----------
+/** Como mucho estos días por consulta: lo mismo que acepta el backend. */
+export const DIAS_MAXIMOS_PERIODO = 62;
+
+/** Períodos de un toque. hoy: «AAAA-MM-DD». */
+export function periodoPredefinido(nombre, hoy) {
+  const [anio, mes] = hoy.split('-').map(Number);
+  const primeroDe = (a, m) => `${a}-${String(m).padStart(2, '0')}-01`;
+  switch (nombre) {
+    case 'ESTE_MES': return { desde: primeroDe(anio, mes), hasta: hoy };
+    case 'MES_PASADO': {
+      const [a, m] = mes === 1 ? [anio - 1, 12] : [anio, mes - 1];
+      return { desde: primeroDe(a, m), hasta: sumarDias(primeroDe(anio, mes), -1) };
+    }
+    case 'ULTIMOS_7': return { desde: sumarDias(hoy, -6), hasta: hoy };
+    default: return null;
+  }
+}
+
+/** El problema del período elegido, o null si está bien. */
+export function problemaDePeriodo({ desde, hasta }) {
+  if (!desde || !hasta) return 'Elige la fecha inicial y la final.';
+  if (hasta < desde) return 'La fecha final debe ser igual o posterior a la inicial.';
+  const dias = Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000) + 1;
+  if (dias > DIAS_MAXIMOS_PERIODO) return `Elige como mucho ${DIAS_MAXIMOS_PERIODO} días.`;
+  return null;
+}
+
+/** 545 → «9:05» (horas y minutos, como en un reloj; las horas pueden pasar de 24). */
+export function horasYMinutos(minutos) {
+  return `${Math.floor(minutos / 60)}:${String(minutos % 60).padStart(2, '0')}`;
+}
+
+/** 545 → «9,08» horas: así lo suma Excel. */
+const horasDecimales = (minutos) => (minutos / 60).toFixed(2).replace('.', ',');
+
+/** El resumen para la nómina; sedes: [{ id, name }] para poner el nombre de la sede. */
+export function csvPeriodo(filas, sedes = []) {
+  const nombreSede = new Map(sedes.map((s) => [s.id, s.name]));
+  const lineas = [['Código', 'Empleado', 'Sede', 'Control de horario', 'Días que debía marcar', 'Días que marcó',
+    'Días sin marcar', 'Atrasos (veces)', 'Atraso (min)', 'Jornadas sin salida', 'Horas trabajadas']];
+  for (const f of filas) {
+    lineas.push([f.code, f.name, nombreSede.get(f.siteId) ?? '', f.controlled ? 'Sí' : 'No (confianza)',
+      f.workingDays ?? '', f.daysWithEntry, f.daysWithoutPunch ?? '', f.lateCount, f.lateMinutes,
+      f.incompleteWorkdays, horasDecimales(f.workedMinutes)]);
+  }
+  return aCsv(lineas);
 }

@@ -13,6 +13,13 @@ const formatoIso = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA });   // en
 export const hora = (instante) => formatoHora.format(new Date(instante));
 export const horaConSegundos = (instante) => formatoHoraSeg.format(new Date(instante));
 export const hoyIso = () => formatoIso.format(new Date());
+/** «2026-12-16» + 1 → «2026-12-17». Es una fecha de calendario: se calcula en UTC para no tropezar con la zona. */
+export function sumarDias(iso, dias) {
+  const fecha = new Date(`${iso}T00:00:00Z`);
+  fecha.setUTCDate(fecha.getUTCDate() + dias);
+  return fecha.toISOString().slice(0, 10);
+}
+
 /** "13/12/2026" */
 export const fechaCorta = (instante) => formatoCorto.format(new Date(instante));
 

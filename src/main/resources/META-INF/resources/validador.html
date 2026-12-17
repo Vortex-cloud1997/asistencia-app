@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b0f19">
+  <meta name="theme-color" content="#0c1e26">
   <title>Validador de la entrada · Asistencia</title>
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/estilos.css">
@@ -15,7 +15,7 @@
   <!-- ===== Configuración (una sola vez por tablet) ===== -->
   <section id="vista-config" class="config" hidden aria-labelledby="titulo-config">
     <h1 id="titulo-config" class="login__titulo">Configurar esta tablet</h1>
-    <p class="silencioso" style="color:#94a3b8">La llave la entrega el administrador. Se guarda solo en este equipo.</p>
+    <p class="silencioso">La llave la entrega el administrador. Se guarda solo en este equipo.</p>
     <form id="form-config" class="login__form">
       <div class="campo">
         <label for="llave">Llave del equipo</label>
@@ -34,12 +34,12 @@
   </section>
 
   <!-- ===== Quiosco ===== -->
-  <section id="vista-quiosco" hidden style="display:contents">
+  <section id="vista-quiosco" class="quiosco__vista" hidden>
     <header class="encabezado">
       <div class="encabezado__marca">
-        <div class="marca" aria-hidden="true">E</div>
+        <img class="marca-logo" src="img/pwa/icon-192.png" alt="">
         <div>
-          <div class="encabezado__empresa">[EMPRESA] · Entrada principal</div>
+          <div id="empresa-equipo" class="encabezado__empresa">Registro de entrada y salida</div>
           <div id="fecha" class="encabezado__fecha"></div>
         </div>
       </div>
@@ -60,7 +60,7 @@
           <span class="resultado__mensaje">La marcación se registra sola y toma una foto como respaldo.</span>
         </div>
         <div class="recientes">
-          <h2 class="recientes__titulo">ÚLTIMAS MARCACIONES</h2>
+          <h2 class="recientes__titulo">Últimas marcaciones</h2>
           <ul id="recientes"></ul>
         </div>
       </div>
@@ -69,7 +69,7 @@
     <footer class="estado-equipo">
       <span><i id="punto-red" class="punto" aria-hidden="true"></i><span id="texto-red">Conectando…</span></span>
       <span id="texto-latido"></span>
-      <button id="reconfigurar" class="enlace" type="button" style="margin-left:auto;color:#a5b4fc">Configurar equipo</button>
+      <button id="reconfigurar" class="enlace" type="button">Configurar equipo</button>
     </footer>
   </section>
 

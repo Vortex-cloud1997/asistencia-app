@@ -35,6 +35,11 @@ public class ServiceWorkerResource {
             "index.html",
             "manifest.json",
             "css/estilos.css",
+            "vendor/fuentes/atkinson-hyperlegible-next-latin-400-normal.woff2",   // las pide estilos.css
+            "vendor/fuentes/atkinson-hyperlegible-next-latin-600-normal.woff2",
+            "vendor/fuentes/atkinson-hyperlegible-next-latin-700-normal.woff2",
+            "vendor/fuentes/barlow-semi-condensed-latin-500-normal.woff2",
+            "vendor/fuentes/barlow-semi-condensed-latin-600-normal.woff2",
             "js/empleado/main.js",
             "js/empleado/model.js",
             "js/empleado/presenter.js",

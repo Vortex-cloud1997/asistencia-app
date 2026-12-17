@@ -24,6 +24,11 @@ export class ValidadorModel {
     guardar(CAMARA, camara);
   }
 
+  /** Empresa y sede de esta tablet, para el encabezado. */
+  identidad() {
+    return this.llamar('api/equipo', { metodo: 'GET', cabeceras: this.#cabeceras() });
+  }
+
   latir() {
     return this.llamar('api/latido', { cabeceras: this.#cabeceras() });
   }

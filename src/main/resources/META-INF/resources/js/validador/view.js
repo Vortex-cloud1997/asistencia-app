@@ -48,6 +48,13 @@ export class ValidadorView {
     relojEn(porId('reloj'));
   }
 
+  pintarIdentidad(empresa, sede) {
+    const partes = [empresa, sede].filter(Boolean);
+    if (partes.length) {
+      porId('empresa-equipo').textContent = partes.join(' · ');
+    }
+  }
+
   // ---------- Estado del equipo ----------
   pintarRed(ok, texto) {
     porId('punto-red').className = `punto ${ok ? 'punto--ok' : 'punto--mal'}`;
@@ -74,6 +81,15 @@ export class ValidadorView {
     resultado.className = 'resultado resultado--error';
     resultado.replaceChildren(
       crear('span', 'resultado__titulo', 'No se pudo marcar'),
+      crear('span', 'resultado__mensaje', mensaje),
+    );
+  }
+
+  mostrarVencido(mensaje) {
+    const resultado = porId('resultado');
+    resultado.className = 'resultado resultado--vencido';
+    resultado.replaceChildren(
+      crear('span', 'resultado__titulo', 'Código vencido'),
       crear('span', 'resultado__mensaje', mensaje),
     );
   }

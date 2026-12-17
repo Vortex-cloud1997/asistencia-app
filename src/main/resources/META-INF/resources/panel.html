@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1f3f2">
   <title>Panel · Asistencia</title>
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
@@ -37,7 +38,7 @@
       <p id="error-ingreso" class="aviso aviso--peligro" role="alert" hidden></p>
       <button class="boton boton--primario" type="submit">Ingresar</button>
     </form>
-    <p class="silencioso" style="font-size:13px">¿Olvidaste tu contraseña? Pide a soporte un enlace nuevo.</p>
+    <p class="silencioso texto-pequeno">¿Olvidaste tu contraseña? Pide a soporte un enlace nuevo.</p>
   </section>
 
   <!-- ===== Panel: solo con sesión ===== -->
@@ -76,10 +77,10 @@
 
       <section class="indicadores" aria-label="Resumen">
         <div class="indicador"><div class="indicador__nombre">Presentes</div><div id="k-presentes" class="indicador__valor">–</div></div>
-        <div class="indicador"><div class="indicador__nombre">A tiempo</div><div id="k-a-tiempo" class="indicador__valor" style="color:var(--exito)">–</div></div>
-        <div class="indicador"><div class="indicador__nombre">Atrasos</div><div id="k-atrasos" class="indicador__valor" style="color:var(--ambar-texto)">–</div></div>
+        <div class="indicador"><div class="indicador__nombre">A tiempo</div><div id="k-a-tiempo" class="indicador__valor valor--exito">–</div></div>
+        <div class="indicador"><div class="indicador__nombre">Atrasos</div><div id="k-atrasos" class="indicador__valor valor--ambar">–</div></div>
         <div class="indicador"><div class="indicador__nombre">Ya salieron</div><div id="k-salieron" class="indicador__valor">–</div></div>
-        <div id="caja-fuera" class="indicador" hidden><div class="indicador__nombre">Fuera de zona</div><div id="k-fuera" class="indicador__valor" style="color:var(--aviso)">–</div></div>
+        <div id="caja-fuera" class="indicador" hidden><div class="indicador__nombre">Fuera de zona</div><div id="k-fuera" class="indicador__valor valor--aviso">–</div></div>
       </section>
 
       <div class="tabla-caja">
@@ -175,7 +176,7 @@
       <div id="aviso-enlace" class="alerta alerta--advertencia" role="alert" hidden>
         <div class="alerta__cuerpo">
           <strong id="titulo-enlace" class="alerta__titulo"></strong>
-          <span id="enlace-acceso" class="alerta__texto" style="word-break:break-all"></span>
+          <span id="enlace-acceso" class="alerta__texto"></span>
           <span class="alerta__texto">Envíaselo por un canal de confianza: sirve una sola vez y vence en 48 horas. No se volverá a mostrar.</span>
           <button id="cerrar-enlace" class="boton boton--advertencia" type="button">Ya lo envié</button>
         </div>

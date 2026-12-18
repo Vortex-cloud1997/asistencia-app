@@ -266,7 +266,7 @@ export class PanelPresenter {
   exportarPeriodo() {
     if (!this.resumenPeriodo) return;
     const { from, to, employees } = this.resumenPeriodo;
-    this.vista.descargarCsv(csvPeriodo(employees, this.sedes ?? []), `resumen-asistencia-${from}-a-${to}.csv`);
+    this.vista.descargarCsv(csvPeriodo(employees, this.sedes ?? []), `novedades-nomina-${from}-a-${to}.csv`);
   }
 
   // ---------- Empleados ----------

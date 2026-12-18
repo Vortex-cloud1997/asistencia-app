@@ -84,7 +84,7 @@
     <section id="seccion-asistencia" class="seccion" role="tabpanel" aria-label="Asistencia">
       <div class="segmentos" role="group" aria-label="Cómo ver la asistencia">
         <button class="segmento" type="button" data-vista="DIA" aria-pressed="true">Por día</button>
-        <button class="segmento" type="button" data-vista="PERIODO" aria-pressed="false">Por período (nómina)</button>
+        <button class="segmento" type="button" data-vista="PERIODO" aria-pressed="false">Novedades de nómina</button>
       </div>
 
       <div id="vista-dia" class="seccion">
@@ -185,7 +185,7 @@
           </div>
           <button id="exportar-periodo" class="boton boton--secundario boton--compacto barra__final" type="button">
             <svg class="icono" aria-hidden="true"><use href="#i-descargar"/></svg>
-            Exportar CSV para nómina
+            Exportar novedades (CSV)
           </button>
         </div>
         <p id="periodo-texto" class="subtitulo-dia"></p>
@@ -196,27 +196,34 @@
             <thead>
               <tr>
                 <th scope="col">Empleado</th>
-                <th scope="col" class="num">Debía marcar</th>
-                <th scope="col" class="num">Marcó</th>
-                <th scope="col" class="num">Sin marcar</th>
+                <th scope="col" class="num">Días laborables</th>
+                <th scope="col" class="num">Asistió</th>
+                <th scope="col" class="num">Justificados</th>
+                <th scope="col" class="num">Ausencias</th>
+                <th scope="col" class="num">Pendiente</th>
                 <th scope="col" class="num">Atrasos</th>
                 <th scope="col" class="num">Min. de atraso</th>
                 <th scope="col" class="num">Sin salida</th>
+                <th scope="col" class="num">Descanso trabajado</th>
                 <th scope="col" class="num">Horas trabajadas</th>
               </tr>
             </thead>
             <tbody id="filas-periodo"></tbody>
           </table>
-          <p id="vacio-periodo" class="vacio" hidden>No hay empleados activos.</p>
+          <p id="vacio-periodo" class="vacio" hidden>Nadie trabajó en la empresa en este período.</p>
         </div>
         <details class="ayuda-desplegable">
           <summary>¿Cómo se cuenta cada columna?</summary>
           <ul class="lista-ayuda">
-            <li><strong>Debía marcar:</strong> días que se trabajan según el horario, desde la primera marcación de cada persona (así quien entró a mitad de mes no tiene faltas falsas). Hoy cuenta pasada la entrada y la gracia.</li>
-            <li><strong>Sin marcar:</strong> días que debía marcar y no marcó entrada. Son faltas por justificar: permisos y vacaciones no se registran aquí.</li>
+            <li><strong>Días laborables</strong> = Asistió + Justificados + Ausencias + Pendiente. Son los días que se trabajan según el horario, mientras la persona trabajaba en la empresa (desde su fecha de ingreso y hasta su baja), sin contar feriados.</li>
+            <li><strong>Asistió:</strong> días laborables con al menos una marcación (en la oficina, en otra sede o en teletrabajo).</li>
+            <li><strong>Justificados:</strong> días cubiertos por un permiso (vacaciones, permiso médico…), registrado en su ficha.</li>
+            <li><strong>Ausencias:</strong> días laborables sin ninguna marcación ni permiso.</li>
+            <li><strong>Pendiente:</strong> hoy, si todavía no marca y no ha llegado su hora de salida: aún puede llegar.</li>
             <li><strong>Sin salida:</strong> jornadas con entrada y sin salida. Sus horas no se suman: nunca se inventa la hora de salida.</li>
-            <li><strong>Cargos de confianza:</strong> no tienen atrasos ni días sin marcar (se ve «—»).</li>
-            <li>Las horas extra (suplementarias y extraordinarias) irán en su propio módulo.</li>
+            <li><strong>Descanso trabajado:</strong> fines de semana o feriados en que marcó. No es asistencia: sirve para las horas extras.</li>
+            <li><strong>Cargos de confianza:</strong> no tienen atrasos ni ausencias (se ve «—»).</li>
+            <li>Aparece también quien ya está de baja, si trabajó algún día del período.</li>
           </ul>
         </details>
       </div>

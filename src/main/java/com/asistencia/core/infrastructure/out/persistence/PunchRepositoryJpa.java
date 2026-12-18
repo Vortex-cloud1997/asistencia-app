@@ -16,9 +16,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<PunchEntity> {
@@ -80,16 +78,6 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
                 .getResultStream()
                 .map(PunchRepositoryJpa::aRegistro)
                 .toList();
-    }
-
-    @Override
-    public Map<Long, Instant> primerasMarcaciones(Long companyId) {
-        return getEntityManager().createQuery(
-                        "select m.empleadoId, min(m.fechaHora) from PunchEntity m "
-                                + "where m.companyId = :companyId group by m.empleadoId", Object[].class)
-                .setParameter("companyId", companyId)
-                .getResultStream()
-                .collect(Collectors.toMap(f -> (Long) f[0], f -> (Instant) f[1]));
     }
 
     private static DailyRecord aRegistro(Object[] f) {

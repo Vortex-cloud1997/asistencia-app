@@ -76,7 +76,7 @@ test('csv: separador «;», comillas escapadas y horas locales', () => {
   const contenido = csv(resumir([registro(1, 'Ana "la jefa"', 'ENTRADA', '13:20')], atrasosDelDia({ 1: 20 })));
   const [cabecera, fila] = contenido.split('\r\n');
   assert.ok(cabecera.startsWith('"Empleado";"Entrada";"Salida";"Atraso (min)";"Origen entrada"'));
-  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"";"No";"No";"No";"";"";"";"";"";"";"";"";"";"No"');
+  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"";"No";"No";"No";"";"";"";"";"";"";"";"";"";""');
 });
 
 // ---------- Presentador ----------
@@ -1005,17 +1005,34 @@ test('ubicar la sede principal desde «Desde su computadora» activa ese modo al
 });
 
 // ---------- Sin marcar y resumen por período ----------
-test('sin marcar: el backend dice quién; aparece como fila propia, se cuenta y se filtra', () => {
-  const atrasos = { ...atrasosDelDia({ 1: 0 }), missing: [{ employeeId: 9, code: '09', name: 'Zoila Vera' }] };
+test('sin marcar: el backend dice quién; pendiente o ausente es una fila propia, se cuenta y se filtra', () => {
+  const atrasos = { ...atrasosDelDia({ 1: 0 }), missing: [
+    { employeeId: 9, code: '09', name: 'Zoila Vera', absent: false },
+    { employeeId: 8, code: '08', name: 'Beto Ruiz', absent: true }] };
   const filas = resumir([registro(1, 'Ana', 'ENTRADA', '12:58')], atrasos);
   const zoila = filas.find((f) => f.empleadoId === 9);
   assert.equal(zoila.estado, 'SIN_MARCAR');
   assert.equal(zoila.iniciales, 'ZV');
-  assert.equal(indicadores(filas).sinMarcar, 1);
+  assert.equal(filas.find((f) => f.empleadoId === 8).estado, 'AUSENTE');
+  assert.equal(indicadores(filas).sinMarcar, 2);
   assert.equal(indicadores(filas).presentes, 1);
-  assert.deepEqual(filtrarFilas(filas, { estado: 'SIN_MARCAR' }).map((f) => f.nombre), ['Zoila Vera']);
-  assert.ok(csv(filas).split('\r\n')[2].endsWith('"Sí"'));
+  assert.deepEqual(filtrarFilas(filas, { estado: 'SIN_MARCAR' }).map((f) => f.nombre), ['Zoila Vera', 'Beto Ruiz']);
+  const lineas = csv(filas).split('\r\n');
+  assert.ok(lineas[2].endsWith('"No ha marcado"'));
+  assert.ok(lineas[3].endsWith('"Ausente"'));
   assert.equal(iniciales('  ana   maría pérez '), 'AM');
+});
+
+test('feriado y permisos: el subtítulo lo dice, nadie tiene atraso y el justificado sin marcas tiene su fila', () => {
+  const atrasos = { ...atrasosDelDia({ 1: null }), holiday: 'Carnaval',
+    justified: [{ employeeId: 5, code: '05', name: 'Caro Paz', leaveType: 'VACACIONES' }] };
+  assert.match(subtitulo(atrasos), /Feriado: Carnaval/);
+  const filas = resumir([registro(1, 'Ana', 'ENTRADA', '13:30')], atrasos);
+  assert.equal(filas.find((f) => f.empleadoId === 1).estado, 'FERIADO');
+  const caro = filas.find((f) => f.empleadoId === 5);
+  assert.equal(caro.estado, 'JUSTIFICADO');
+  assert.equal(caro.permiso, 'VACACIONES');
+  assert.equal(indicadores(filas).sinMarcar, 0);   // un permiso no es «sin marcar»
 });
 
 test('períodos de un toque: este mes, el mes pasado (también en enero) y los últimos 7 días', () => {
@@ -1036,14 +1053,16 @@ test('resumen del período: horas como reloj en pantalla y decimales con coma en
   assert.equal(horasYMinutos(545), '9:05');
   assert.equal(horasYMinutos(10_000), '166:40');
   const [cabecera, fila, confianza] = csvPeriodo([
-    { code: '01', name: 'Ana', siteId: 1, controlled: true, workingDays: 20, daysWithEntry: 19, daysWithoutPunch: 1,
-      lateCount: 2, lateMinutes: 16, incompleteWorkdays: 1, workedMinutes: 9605 },
-    { code: '02', name: 'Beto', siteId: 2, controlled: false, workingDays: null, daysWithEntry: 3, daysWithoutPunch: null,
-      lateCount: 0, lateMinutes: 0, incompleteWorkdays: 0, workedMinutes: 90 },
+    { code: '01', name: 'Ana', siteId: 1, controlled: true, active: true, leftOn: null, workingDays: 20,
+      attendedDays: 17, justifiedDays: 2, absentDays: 1, pendingDays: 0, restDaysWorked: 1, lateCount: 2,
+      lateMinutes: 16, incompleteWorkdays: 1, workedMinutes: 9605 },
+    { code: '02', name: 'Beto', siteId: 2, controlled: false, active: false, leftOn: '2026-12-10', workingDays: null,
+      attendedDays: null, justifiedDays: null, absentDays: null, pendingDays: null, restDaysWorked: 0, lateCount: 0,
+      lateMinutes: 0, incompleteWorkdays: 0, workedMinutes: 90 },
   ], [{ id: 1, name: 'Matriz' }]).split('\r\n');
-  assert.ok(cabecera.startsWith('"Código";"Empleado";"Sede"'));
-  assert.equal(fila, '"01";"Ana";"Matriz";"Sí";"20";"19";"1";"2";"16";"1";"160,08"');
-  assert.equal(confianza, '"02";"Beto";"";"No (confianza)";"";"3";"";"0";"0";"0";"1,50"');
+  assert.ok(cabecera.startsWith('"Código";"Empleado";"Sede";"Estado"'));
+  assert.equal(fila, '"01";"Ana";"Matriz";"Activo";"Sí";"20";"17";"2";"1";"0";"2";"16";"1";"1";"160,08"');
+  assert.equal(confianza, '"02";"Beto";"";"De baja desde el 10/12/2026";"No (confianza)";"";"";"";"";"";"0";"0";"0";"0";"1,50"');
 });
 
 test('cambiar a la vista por período: empieza con este mes y pide el resumen', async () => {

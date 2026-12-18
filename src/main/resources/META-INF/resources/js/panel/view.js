@@ -564,9 +564,10 @@ export class PanelView {
       const tr = document.createElement('tr');
       const persona = celda();
       persona.firstChild.className = 'persona-celda';
+      const baja = e.active ? null : `De baja${e.leftOn ? ` desde el ${fechaDia(e.leftOn)}` : ''}`;
       persona.firstChild.append(crear('span', 'persona-celda__nombre', e.name), crear('span', 'persona-celda__detalle',
-        [`Código ${e.code}`, variasSedes ? nombreSede.get(e.siteId) : null, e.controlled ? null : 'Cargo de confianza']
-          .filter(Boolean).join(' · ')));
+        [`Código ${e.code}`, variasSedes ? nombreSede.get(e.siteId) : null, e.controlled ? null : 'Cargo de confianza',
+          baja].filter(Boolean).join(' · ')));
       const numero = (valor, { alerta = false } = {}) => {
         const td = crear('td', 'num');
         if (valor == null) {
@@ -580,10 +581,10 @@ export class PanelView {
         }
         return td;
       };
-      tr.append(persona, numero(e.workingDays), numero(e.daysWithEntry),
-        numero(e.daysWithoutPunch, { alerta: true }), numero(e.lateCount, { alerta: true }),
+      tr.append(persona, numero(e.workingDays), numero(e.attendedDays), numero(e.justifiedDays),
+        numero(e.absentDays, { alerta: true }), numero(e.pendingDays), numero(e.lateCount, { alerta: true }),
         numero(e.controlled ? e.lateMinutes : null), numero(e.incompleteWorkdays, { alerta: true }),
-        numero(horasYMinutos(e.workedMinutes)));
+        numero(e.restDaysWorked), numero(horasYMinutos(e.workedMinutes)));
       return tr;
     }));
     etiquetarCeldas(porId('filas-periodo'));
@@ -603,8 +604,8 @@ export class PanelView {
     URL.revokeObjectURL(enlace.href);
   }
 
-  #filaReporte({ nombre, iniciales, entrada, salida, atraso, estado, fotoEntrada, fotoSalida, lugarEntrada, lugarSalida },
-    conSede) {
+  #filaReporte({ nombre, iniciales, entrada, salida, atraso, estado, permiso, fotoEntrada, fotoSalida, lugarEntrada,
+    lugarSalida }, conSede) {
     const tr = document.createElement('tr');
     const persona = celda();
     persona.firstChild.className = 'persona';
@@ -617,7 +618,9 @@ export class PanelView {
 
     const celdaEstado = celda();
     const [clase, etiqueta] = ESTADOS[estado] ?? ['chip--neutro', '—'];
-    celdaEstado.firstChild.append(crear('span', `chip ${clase}`, estado === 'ATRASO' ? `Atraso ${atraso} min` : etiqueta));
+    const texto = estado === 'ATRASO' ? `Atraso ${atraso} min`
+      : estado === 'JUSTIFICADO' ? (TIPOS_PERMISO[permiso] ?? etiqueta) : etiqueta;
+    celdaEstado.firstChild.append(crear('span', `chip ${clase}`, texto));
 
     tr.append(persona, marcacion(entrada, lugarEntrada, conSede), marcacion(salida, lugarSalida, conSede), celdaEstado);
     return tr;
@@ -1583,8 +1586,11 @@ const ESTADOS = {
   SIN_CONTROL: ['chip--neutro', 'Sin control de horario'],
   SIN_HORARIO: ['chip--neutro', 'Sin horario'],
   NO_LABORABLE: ['chip--neutro', 'Día no laborable'],
+  FERIADO: ['chip--neutro', 'Feriado'],
+  JUSTIFICADO: ['chip--neutro', 'Justificado'],
   A_TIEMPO: ['chip--exito', 'A tiempo'],
-  SIN_MARCAR: ['chip--ambar', 'Sin marcar'],
+  SIN_MARCAR: ['chip--ambar', 'No ha marcado'],
+  AUSENTE: ['chip--ambar', 'Ausente'],
   ATRASO: ['chip--ambar', ''],
 };
 

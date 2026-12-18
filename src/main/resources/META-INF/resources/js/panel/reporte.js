@@ -11,6 +11,9 @@ export function subtitulo(atrasos) {
   if (!atrasos.configured) {
     return 'Configura el horario de tu empresa para ver atrasos';
   }
+  if (atrasos.holiday) {
+    return `Feriado: ${atrasos.holiday}. Nadie queda ausente; las marcas se ven, sin atrasos`;
+  }
   if (!atrasos.workingDay) {
     return 'Día no laborable según el horario: las marcas se ven, sin atrasos';
   }
@@ -19,13 +22,16 @@ export function subtitulo(atrasos) {
 
 /**
  * Cómo está cada persona según los atrasos que calculó el backend (el panel no calcula atrasos):
- * SOLO_SALIDA · SIN_CONTROL (cargo de confianza) · SIN_HORARIO · NO_LABORABLE · A_TIEMPO · ATRASO.
+ * SOLO_SALIDA · SIN_CONTROL (cargo de confianza) · SIN_HORARIO · NO_LABORABLE · FERIADO · JUSTIFICADO ·
+ * A_TIEMPO · ATRASO.
  */
-function estado(fila, atrasos, delEmpleado) {
+function estado(fila, atrasos, delEmpleado, permiso) {
   if (!fila.entrada) return 'SOLO_SALIDA';
   if (delEmpleado?.exempt) return 'SIN_CONTROL';
   if (!atrasos?.configured) return 'SIN_HORARIO';
   if (!atrasos.workingDay) return 'NO_LABORABLE';
+  if (atrasos.holiday) return 'FERIADO';
+  if (permiso) return 'JUSTIFICADO';
   return delEmpleado?.minutesLate > 0 ? 'ATRASO' : 'A_TIEMPO';
 }
 
@@ -52,17 +58,28 @@ export function resumir(registros, atrasos = null) {
     porPersona.set(r.empleadoId, fila);
   }
   const porEmpleado = new Map((atrasos?.employees ?? []).map((a) => [a.employeeId, a]));
+  const permisoDe = new Map((atrasos?.justified ?? []).map((j) => [j.employeeId, j.leaveType]));
   const conMarcas = [...porPersona.values()].map((fila) => {
     const delEmpleado = porEmpleado.get(fila.empleadoId);
-    return { ...fila, atraso: delEmpleado?.minutesLate ?? null, estado: estado(fila, atrasos, delEmpleado) };
+    const permiso = permisoDe.get(fila.empleadoId) ?? null;
+    return { ...fila, atraso: delEmpleado?.minutesLate ?? null, permiso,
+      estado: estado(fila, atrasos, delEmpleado, permiso) };
   });
-  // Quienes ya debían haber marcado y no lo hicieron (lo decide el backend): una fila sin horas
+  // Sin marcas (lo decide el backend): quien no ha marcado (o ya es ausencia) y quien tiene permiso ese día
+  const sinFila = (m, estadoSinMarcas, permiso = null) => ({ empleadoId: m.employeeId, nombre: m.name,
+    iniciales: iniciales(m.name), entrada: null, salida: null, fotoEntrada: null, fotoSalida: null, lugarEntrada: null,
+    lugarSalida: null, atraso: null, permiso, estado: estadoSinMarcas });
   const sinMarcar = (atrasos?.missing ?? [])
     .filter((m) => !porPersona.has(m.employeeId))
-    .map((m) => ({ empleadoId: m.employeeId, nombre: m.name, iniciales: iniciales(m.name), entrada: null, salida: null,
-      fotoEntrada: null, fotoSalida: null, lugarEntrada: null, lugarSalida: null, atraso: null, estado: 'SIN_MARCAR' }));
-  return [...conMarcas, ...sinMarcar];
+    .map((m) => sinFila(m, m.absent ? 'AUSENTE' : 'SIN_MARCAR'));
+  const justificados = (atrasos?.justified ?? [])
+    .filter((j) => !porPersona.has(j.employeeId))
+    .map((j) => sinFila(j, 'JUSTIFICADO', j.leaveType));
+  return [...conMarcas, ...sinMarcar, ...justificados];
 }
+
+/** Ausente o «no ha marcado»: los dos cuentan en el indicador «Sin marcar». */
+const sinMarca = (f) => f.estado === 'SIN_MARCAR' || f.estado === 'AUSENTE';
 
 /** «Ana Pérez» → «AP». */
 export function iniciales(nombre) {
@@ -125,7 +142,7 @@ const EN_INDICADOR = {
   A_TIEMPO: (f) => f.entrada && f.estado === 'A_TIEMPO',
   PRESENTES: (f) => Boolean(f.entrada),
   SALIERON: (f) => Boolean(f.salida),
-  SIN_MARCAR: (f) => f.estado === 'SIN_MARCAR',
+  SIN_MARCAR: sinMarca,
   FUERA: (f) => Boolean(f.lugarEntrada?.fueraDeZona || f.lugarSalida?.fueraDeZona),
 };
 
@@ -145,9 +162,12 @@ export function indicadores(filas) {
     otraSede: filas.filter((f) => f.lugarEntrada?.otraSede || f.lugarSalida?.otraSede).length,
     teletrabajo: filas.filter((f) => f.lugarEntrada?.teletrabajo || f.lugarSalida?.teletrabajo).length,
     fueraDeZona: filas.filter((f) => f.lugarEntrada?.fueraDeZona || f.lugarSalida?.fueraDeZona).length,
-    sinMarcar: filas.filter((f) => f.estado === 'SIN_MARCAR').length,
+    sinMarcar: filas.filter(sinMarca).length,
   };
 }
+
+/** La columna «Novedad» del CSV del día (el tipo de permiso va en código: el panel no lo traduce aquí). */
+const NOVEDAD_CSV = { AUSENTE: 'Ausente', SIN_MARCAR: 'No ha marcado', JUSTIFICADO: 'Justificado', FERIADO: 'Feriado' };
 
 /** CSV que Excel abre bien: separador ";" (el BOM para las tildes lo agrega la descarga). */
 export function csv(filas) {
@@ -155,14 +175,14 @@ export function csv(filas) {
     'Origen entrada', 'Sede entrada', 'Otra sede entrada', 'Teletrabajo entrada', 'Fuera de zona entrada',
     'Distancia entrada', 'Mapa entrada',
     'Origen salida', 'Sede salida', 'Otra sede salida', 'Teletrabajo salida', 'Fuera de zona salida',
-    'Distancia salida', 'Mapa salida', 'Sin marcar']];
+    'Distancia salida', 'Mapa salida', 'Novedad']];
   const columnas = (l) => (l
     ? [l.origen, l.sede ?? '', l.otraSede ? 'Sí' : 'No', l.teletrabajo ? 'Sí' : 'No', l.fueraDeZona ? 'Sí' : 'No',
       l.distancia ?? '', l.mapa ?? '']
     : ['', '', '', '', '', '', '']);
   for (const f of filas) {
     lineas.push([f.nombre, f.entrada ? hora(f.entrada) : '', f.salida ? hora(f.salida) : '', f.atraso ?? '',
-      ...columnas(f.lugarEntrada), ...columnas(f.lugarSalida), f.estado === 'SIN_MARCAR' ? 'Sí' : 'No']);
+      ...columnas(f.lugarEntrada), ...columnas(f.lugarSalida), NOVEDAD_CSV[f.estado] ?? '']);
   }
   return aCsv(lineas);
 }
@@ -211,12 +231,16 @@ const horasDecimales = (minutos) => (minutos / 60).toFixed(2).replace('.', ',');
 /** El resumen para la nómina; sedes: [{ id, name }] para poner el nombre de la sede. */
 export function csvPeriodo(filas, sedes = []) {
   const nombreSede = new Map(sedes.map((s) => [s.id, s.name]));
-  const lineas = [['Código', 'Empleado', 'Sede', 'Control de horario', 'Días que debía marcar', 'Días que marcó',
-    'Días sin marcar', 'Atrasos (veces)', 'Atraso (min)', 'Jornadas sin salida', 'Horas trabajadas']];
+  const lineas = [['Código', 'Empleado', 'Sede', 'Estado', 'Control de horario', 'Días laborables', 'Asistió',
+    'Justificados', 'Ausencias', 'Pendiente', 'Atrasos (veces)', 'Atraso (min)', 'Jornadas sin salida',
+    'Días de descanso trabajados', 'Horas trabajadas']];
+  const fecha = (iso) => iso.split('-').reverse().join('/');
   for (const f of filas) {
-    lineas.push([f.code, f.name, nombreSede.get(f.siteId) ?? '', f.controlled ? 'Sí' : 'No (confianza)',
-      f.workingDays ?? '', f.daysWithEntry, f.daysWithoutPunch ?? '', f.lateCount, f.lateMinutes,
-      f.incompleteWorkdays, horasDecimales(f.workedMinutes)]);
+    lineas.push([f.code, f.name, nombreSede.get(f.siteId) ?? '',
+      f.active ? 'Activo' : `De baja${f.leftOn ? ` desde el ${fecha(f.leftOn)}` : ''}`,
+      f.controlled ? 'Sí' : 'No (confianza)', f.workingDays ?? '', f.attendedDays ?? '', f.justifiedDays ?? '',
+      f.absentDays ?? '', f.pendingDays ?? '', f.lateCount, f.lateMinutes, f.incompleteWorkdays, f.restDaysWorked,
+      horasDecimales(f.workedMinutes)]);
   }
   return aCsv(lineas);
 }

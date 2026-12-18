@@ -41,11 +41,14 @@ public class AttendanceSummaryResource {
 
     @GET
     @RequiresPermission(Permission.REPORT_READ)
-    @Operation(summary = "Resumen de asistencia de un período",
-            description = "Por cada empleado activo: días en que debía marcar, días con entrada, días sin marcar, "
-                    + "atrasos (veces y minutos), jornadas sin salida y minutos trabajados. Se le exige marcar desde "
-                    + "su primera marcación; hoy cuenta pasada la entrada y la gracia. Los cargos de confianza "
-                    + "(`controlled` false) no tienen atrasos ni días sin marcar. Hasta 62 días.")
+    @Operation(summary = "Novedades de nómina de un período",
+            description = "Por cada persona que trabajó en la empresa algún día del período (también quien ya está de "
+                    + "baja): `workingDays` = `attendedDays` + `justifiedDays` + `absentDays` + `pendingDays`. Un día "
+                    + "laborable es uno que se trabaja según el horario, dentro de su período laboral y que no es "
+                    + "feriado; un permiso aprobado lo justifica; sin marcas ni permiso es ausencia (hoy, recién al "
+                    + "pasar su hora de salida). Aparte: atrasos, jornadas sin salida, días de descanso en que marcó "
+                    + "(`restDaysWorked`) y minutos trabajados. Los cargos de confianza (`controlled` false) no tienen "
+                    + "atrasos ni ausencias. Hasta 62 días.")
     @APIResponse(responseCode = "200", description = "Resumen del período",
             content = @Content(schema = @Schema(implementation = PeriodSummary.class)))
     @APIResponse(responseCode = "400", description = "Período no válido (PERIODO_NO_VALIDO)",

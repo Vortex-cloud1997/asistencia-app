@@ -35,6 +35,11 @@ public enum CoreError implements ErrorCode {
     // Empleados y PIN
     EMPLEADO_INACTIVO(FORBIDDEN, "Tu usuario está desactivado. Consulta con Recursos Humanos."),
     EMPLEADO_NO_ENCONTRADO(NOT_FOUND, "Empleado no encontrado."),
+    EMPLEADO_YA_DE_BAJA(CONFLICT, "Ese empleado ya está de baja."),
+    EMPLEADO_YA_ACTIVO(CONFLICT, "Ese empleado ya está activo."),
+    FECHA_DE_INGRESO_NO_VALIDA(INVALID_INPUT, "La fecha de ingreso puede ser de hasta un año atrás o hasta 60 días "
+            + "adelante, y un reingreso no puede ser anterior a su ingreso anterior."),
+    FECHA_DE_BAJA_NO_VALIDA(INVALID_INPUT, "La fecha de baja no puede ser futura ni anterior a su ingreso."),
     CODIGO_YA_REGISTRADO(CONFLICT, "Ya existe un empleado con ese código en la empresa."),
     PIN_TEMPORAL(FORBIDDEN, "Define tu PIN antes de mostrar tu código."),
     PIN_NO_VALIDO(INVALID_INPUT,

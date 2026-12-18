@@ -25,10 +25,14 @@ export class PanelModel {
 
   // Empleados
   empleados() { return this.llamar('api/admin/employees', { metodo: 'GET' }); }
-  crearEmpleado({ codigo, nombre, cargo, sede = null, modo = null }) {
-    return this.llamar('api/admin/employees',
-      { cuerpo: { code: codigo, name: nombre, position: cargo, siteId: sede, punchMode: modo } });
+  /** ingreso: su primer día (AAAA-MM-DD); sin él, el servidor usa hoy. */
+  crearEmpleado({ codigo, nombre, cargo, sede = null, modo = null, ingreso = null }) {
+    return this.llamar('api/admin/employees', {
+      cuerpo: { code: codigo, name: nombre, position: cargo, siteId: sede, punchMode: modo, startDate: ingreso || null },
+    });
   }
+  /** Sus períodos en la empresa: [{ from, to }], to null si sigue trabajando. */
+  historialLaboral(id) { return this.llamar(`api/admin/employees/${id}/employment-periods`, { metodo: 'GET' }); }
   // Teletrabajo (verlo: quien ve empleados; registrarlo y quitarlo: rol ADMIN)
   teletrabajo(empleadoId) { return this.llamar(`api/admin/remote-work?employeeId=${empleadoId}`, { metodo: 'GET' }); }
   agregarTeletrabajo(empleadoId, { desde, hasta }) {
@@ -38,8 +42,10 @@ export class PanelModel {
   cambiarModo(id, modo) { return this.llamar(`api/admin/employees/${id}/punch-mode`, { cuerpo: { punchMode: modo } }); }
   cambiarSede(id, sede) { return this.llamar(`api/admin/employees/${id}/site`, { cuerpo: { siteId: sede } }); }
   restablecerPin(id) { return this.llamar(`api/admin/employees/${id}/reset-pin`); }
-  darDeBaja(id) { return this.llamar(`api/admin/employees/${id}/deactivate`); }
-  reactivar(id) { return this.llamar(`api/admin/employees/${id}/reactivate`); }
+  /** fecha: su último día de trabajo. */
+  darDeBaja(id, fecha) { return this.llamar(`api/admin/employees/${id}/deactivate${conFecha(fecha)}`); }
+  /** fecha: su primer día de vuelta. */
+  reactivar(id, fecha) { return this.llamar(`api/admin/employees/${id}/reactivate${conFecha(fecha)}`); }
 
   // Celulares registrados (modo escritorio)
   celulares() { return this.llamar('api/admin/mobile-devices', { metodo: 'GET' }); }
@@ -169,6 +175,15 @@ export function problemaDeHorario({ desde, tolerancia, dias }, hoy) {
   }
   return null;
 }
+
+/** El mismo rango que el servidor para la fecha de ingreso. */
+export const DIAS_ATRAS_INGRESO = 366;
+export const DIAS_ADELANTE_INGRESO = 60;
+
+const conFecha = (fecha) => (fecha ? `?date=${encodeURIComponent(fecha)}` : '');
+
+/** Un período laboral en palabras: «05/01/2027 – hoy» o «05/01/2027 – 20/03/2027». */
+export const periodoLaboral = ({ from, to }) => `${fechaDia(from)} – ${to ? fechaDia(to) : 'hoy'}`;
 
 /** Cada página del historial trae como mucho esto (si trae menos, no hay más). */
 export const TAMANO_HISTORIAL = 50;

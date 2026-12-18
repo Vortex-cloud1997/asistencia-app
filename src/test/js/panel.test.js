@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
-  consultaHistorial, describirCambio, duracion, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario,
+  consultaHistorial, describirCambio, duracion, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
+  problemaDeHorario,
   problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
@@ -573,6 +574,56 @@ test('historial: cada cambio en palabras, en el orden del formulario; lo descono
   });
   assert.deepEqual(describirCambio({ action: 'ALGO_NUEVO', changes: { color: { before: null, after: '#fff' } } }),
     { accion: 'ALGO_NUEVO', detalles: ['color: — → #fff'] });
+});
+
+test('baja: pide su último día (hasta hoy, desde su ingreso) y lo envía; cancelar no hace nada', async () => {
+  const bajas = [];
+  const m = modelo({ darDeBaja: async (id, fecha) => { bajas.push([id, fecha]); } });
+  const v = vistaFalsa({ confirmarConFecha: null });
+  const p = new PanelPresenter(v, m, reloj);
+  await p.iniciar();
+  await p.accionEmpleado('dar-de-baja', { id: 7, name: 'Ana', employedSince: '2026-01-05' });
+  assert.equal(bajas.length, 0);   // canceló
+  const [, , peligro, fecha] = v.ultima('confirmarConFecha').args;
+  assert.equal(peligro, true);
+  assert.equal(fecha.min, '2026-01-05');
+  assert.equal(fecha.max, fecha.valor);   // no puede ser futura: el máximo es hoy
+
+  const v2 = vistaFalsa({ confirmarConFecha: Promise.resolve('2026-12-10') });
+  const p2 = new PanelPresenter(v2, m, reloj);
+  await p2.iniciar();
+  await p2.accionEmpleado('dar-de-baja', { id: 7, name: 'Ana', employedSince: '2026-01-05' });
+  assert.deepEqual(bajas, [[7, '2026-12-10']]);
+  assert.match(v2.ultima('mostrarExito').args[0], /Ana quedó de baja/);
+});
+
+test('reingreso: pide su primer día de vuelta (desde su baja) y lo envía', async () => {
+  const reingresos = [];
+  const m = modelo({ reactivar: async (id, fecha) => { reingresos.push([id, fecha]); } });
+  const v = vistaFalsa({ confirmarConFecha: Promise.resolve('2027-02-01') });
+  const p = new PanelPresenter(v, m, reloj);
+  await p.iniciar();
+  await p.accionEmpleado('reactivar', { id: 7, name: 'Ana', leftOn: '2026-12-31' });
+  assert.equal(v.ultima('confirmarConFecha').args[3].min, '2026-12-31');
+  assert.deepEqual(reingresos, [[7, '2027-02-01']]);
+});
+
+test('ficha: el historial laboral se pide al abrirla; si falla, la ficha sigue', async () => {
+  const m = modelo({ historialLaboral: async () => [{ from: '2026-01-05', to: '2026-03-20' }, { from: '2026-06-01', to: null }] });
+  const v = vistaFalsa();
+  const p = new PanelPresenter(v, m, reloj);
+  await p.iniciar();
+  await p.accionEmpleado('historial-laboral', { id: 7 });
+  assert.equal(v.ultima('mostrarHistorialLaboral').args[0].length, 2);
+  const p2 = new PanelPresenter(v, modelo({ historialLaboral: async () => { throw errorApi(500, 'X', 'falló'); } }), reloj);
+  await p2.iniciar();
+  await p2.accionEmpleado('historial-laboral', { id: 7 });
+  assert.deepEqual(v.ultima('mostrarHistorialLaboral').args[0], []);
+});
+
+test('periodo laboral en palabras', () => {
+  assert.equal(periodoLaboral({ from: '2026-01-05', to: null }), '05/01/2026 – hoy');
+  assert.equal(periodoLaboral({ from: '2026-01-05', to: '2026-03-20' }), '05/01/2026 – 20/03/2026');
 });
 
 test('historial: un alta muestra sus datos sin flecha; un cambio, antes → después; nunca el PIN', () => {

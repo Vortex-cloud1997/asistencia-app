@@ -1,6 +1,6 @@
 import { hora, hoyIso, sumarDias } from '../shared/tiempo.js';
 import {
-  ACCIONES, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
+  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
   problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
 } from './model.js';
 import {
@@ -266,6 +266,9 @@ export class PanelPresenter {
       const celulares = escritorio ? await this.modelo.celulares() : [];
       this.vista.prepararAltaSedes(activas);
       this.vista.prepararAltaModo(this.modo);
+      const hoy = hoyIso();
+      this.vista.prepararAltaIngreso({ hoy, min: sumarDias(hoy, -DIAS_ATRAS_INGRESO),
+        max: sumarDias(hoy, DIAS_ADELANTE_INGRESO) });
       this.empleados = conSede(conCelular(empleados, celulares), this.sedes);
       this.permitidasEmpleados = {
         restablecerPin: this.puede('PIN_RESET'),
@@ -310,8 +313,9 @@ export class PanelPresenter {
     const { id, name, siteId, punchMode } = empleado;
     switch (accion) {
       case 'restablecer-pin': return this.restablecerPin(id, name);
-      case 'dar-de-baja': return this.darDeBaja(id, name);
-      case 'reactivar': return this.accionSimple(() => this.modelo.reactivar(id));
+      case 'dar-de-baja': return this.darDeBaja(empleado);
+      case 'reactivar': return this.reactivar(empleado);
+      case 'historial-laboral': return this.mostrarHistorialLaboral(id);
       case 'liberar-celular': return this.liberarCelular(id, name);
       case 'cambiar-sede': return this.accionSimple(() => this.modelo.cambiarSede(id, siteId));
       case 'cambiar-modo': return this.cambiarModo(id, name, punchMode);
@@ -334,10 +338,33 @@ export class PanelPresenter {
     }
   }
 
-  async darDeBaja(id, nombre) {
-    if (!(await this.vista.confirmar(`¿Dar de baja a ${nombre}? No podrá ingresar ni marcar; su historial se conserva.`,
-      'Dar de baja', true))) return;
-    await this.accionSimple(() => this.modelo.darDeBaja(id), `Listo: ${nombre} quedó de baja.`);
+  /** Pide su último día: desde el siguiente ya no cuenta como ausente. */
+  async darDeBaja({ id, name, employedSince }) {
+    const hoy = hoyIso();
+    const fecha = await this.vista.confirmarConFecha(
+      `¿Dar de baja a ${name}? No podrá ingresar ni marcar; su historial se conserva.`, 'Dar de baja', true,
+      { etiqueta: 'Último día de trabajo', valor: hoy, min: employedSince ?? '', max: hoy });
+    if (!fecha) return;
+    await this.accionSimple(() => this.modelo.darDeBaja(id, fecha), `Listo: ${name} quedó de baja.`);
+  }
+
+  /** Pide su primer día de vuelta: el tiempo que estuvo fuera no cuenta como ausencia. */
+  async reactivar({ id, name, leftOn }) {
+    const hoy = hoyIso();
+    const fecha = await this.vista.confirmarConFecha(
+      `¿Reactivar a ${name}? Vuelve a ingresar con su PIN de siempre. Si regresa al día siguiente de su baja, `
+        + 'se toma como si nunca se hubiera ido.', 'Reactivar', false,
+      { etiqueta: 'Primer día de vuelta', valor: hoy, min: leftOn ?? '', max: sumarDias(hoy, DIAS_ADELANTE_INGRESO) });
+    if (!fecha) return;
+    await this.accionSimple(() => this.modelo.reactivar(id, fecha), `Listo: ${name} está activo de nuevo.`);
+  }
+
+  async mostrarHistorialLaboral(id) {
+    try {
+      this.vista.mostrarHistorialLaboral(await this.modelo.historialLaboral(id));
+    } catch {
+      this.vista.mostrarHistorialLaboral([]);   // la ficha igual muestra desde cuándo trabaja
+    }
   }
 
   async liberarCelular(id, nombre) {

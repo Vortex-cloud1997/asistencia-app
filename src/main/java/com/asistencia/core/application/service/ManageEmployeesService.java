@@ -6,6 +6,7 @@ import com.asistencia.core.application.port.out.AuditLog;
 import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
+import com.asistencia.core.application.port.out.EmploymentPeriodRepository;
 import com.asistencia.core.application.port.out.OfficeSiteRepository;
 import com.asistencia.core.application.port.out.RemoteWorkRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
@@ -17,6 +18,8 @@ import com.asistencia.core.domain.model.CoreAuditAction;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
+import com.asistencia.core.domain.model.EmploymentHistory;
+import com.asistencia.core.domain.model.EmploymentPeriod;
 import com.asistencia.core.domain.model.OfficeSite;
 import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.shared.domain.error.DomainException;
@@ -28,6 +31,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @ApplicationScoped
 public class ManageEmployeesService implements ManageEmployeesUseCase {
@@ -39,13 +43,15 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
     private final AttendanceRules reglas;
     private final EmployeeSessionRepository sesiones;
     private final SecretProtector secretos;
+    private final EmploymentPeriodRepository periodos;
     private final AuditLog auditoria;
     private final Clock reloj;
 
     public ManageEmployeesService(EmployeeRepository empleados, EmployeeSessionRepository sesiones,
                                   SecretProtector secretos, OfficeSiteRepository sedes, CompanyRepository companies,
-                                  RemoteWorkRepository teletrabajo, AttendanceRules reglas, AuditLog auditoria,
-                                  Clock reloj) {
+                                  RemoteWorkRepository teletrabajo, EmploymentPeriodRepository periodos,
+                                  AttendanceRules reglas, AuditLog auditoria, Clock reloj) {
+        this.periodos = periodos;
         this.auditoria = auditoria;
         this.teletrabajo = teletrabajo;
         this.reglas = reglas;
@@ -59,17 +65,32 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
 
     @Override
     public List<EmployeeSummary> listar(Long companyId) {
-        Map<Long, LocalDate> enTeletrabajo = teletrabajo.enTeletrabajoHoy(companyId, reglas.diaDe(reloj.instant()));
+        Map<Long, LocalDate> enTeletrabajo = teletrabajo.enTeletrabajoHoy(companyId, hoy());
+        Map<Long, EmploymentHistory> historias = periodos.historiasDeEmpresa(companyId);
         return empleados.deEmpresa(companyId).stream()
-                .map(e -> new EmployeeSummary(e.id(), e.codigo(), e.nombre(), e.cargo(), e.activo(), e.pinTemporal(),
-                        e.siteId(), e.modo(), enTeletrabajo.get(e.id()), e.controlHorario()))
+                .map(e -> {
+                    Optional<EmploymentPeriod> ultimo = Optional.ofNullable(historias.get(e.id()))
+                            .flatMap(EmploymentHistory::ultimo);
+                    return new EmployeeSummary(e.id(), e.codigo(), e.nombre(), e.cargo(), e.activo(), e.pinTemporal(),
+                            e.siteId(), e.modo(), enTeletrabajo.get(e.id()), e.controlHorario(),
+                            ultimo.map(EmploymentPeriod::desde).orElse(null),
+                            ultimo.map(EmploymentPeriod::hasta).orElse(null));
+                })
+                .toList();
+    }
+
+    @Override
+    public List<EmploymentPeriodView> historialLaboral(Long companyId, Long employeeId) {
+        Employee empleado = deLaEmpresaParaLeer(companyId, employeeId);
+        return periodos.historiaDe(empleado.id()).periodos().stream()
+                .map(p -> new EmploymentPeriodView(p.desde(), p.hasta()))
                 .toList();
     }
 
     @Override
     @Transactional
     public CreatedEmployee crear(Long companyId, Long siteId, PunchMode modo, String codigo, String nombre,
-                                 String cargo, Actor quien, String ip) {
+                                 String cargo, LocalDate fechaIngreso, Actor quien, String ip) {
         String pin = secretos.nuevoPinTemporal();
         OfficeSite sede = (siteId == null ? sedes.principalDe(companyId) : sedes.deLaEmpresa(companyId, siteId))
                 .orElseThrow(() -> new DomainException(CoreError.SEDE_NO_ENCONTRADA));
@@ -83,8 +104,13 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
         if (empleados.porCodigo(companyId, nuevo.codigo()).isPresent()) {
             throw new DomainException(CoreError.CODIGO_YA_REGISTRADO);
         }
+        LocalDate hoy = hoy();
+        LocalDate ingreso = fechaIngreso == null ? hoy : fechaIngreso;
         Employee creado = empleados.guardar(nuevo);
+        // Una fecha fuera de rango lanza aquí y la transacción deshace también el alta
+        periodos.guardar(EmploymentHistory.ingreso(companyId, creado.id(), ingreso, hoy), reloj.instant());
         Map<String, Change> cambios = new LinkedHashMap<>();
+        cambios.put("startDate", Change.nuevo(ingreso.toString()));
         if (creado.cargo() != null) {
             cambios.put("position", Change.nuevo(creado.cargo()));
         }
@@ -108,21 +134,34 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
 
     @Override
     @Transactional
-    public void desactivar(Long companyId, Long employeeId, Actor quien, String ip) {
-        Employee empleado = deLaEmpresa(companyId, employeeId);
+    public void desactivar(Long companyId, Long employeeId, LocalDate fechaBaja, Actor quien, String ip) {
+        Employee empleado = deLaEmpresa(companyId, employeeId);   // bloquea la fila: una baja a la vez
+        LocalDate hoy = hoy();
+        LocalDate fin = fechaBaja == null ? hoy : fechaBaja;
+        EmploymentPeriod cerrado = periodos.historiaDe(empleado.id()).baja(fin, hoy);
+        periodos.guardar(cerrado, reloj.instant());
         empleados.guardar(empleado.desactivado());
         sesiones.revokeActive(empleado.id(), reloj.instant(), RevokeReason.ADMIN);
-        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_DEACTIVATED, empleado,
-                Map.of("active", new Change(empleado.activo(), false)));
+        Map<String, Change> cambios = new LinkedHashMap<>();
+        cambios.put("active", new Change(empleado.activo(), false));
+        cambios.put("endDate", Change.nuevo(fin.toString()));
+        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_DEACTIVATED, empleado, cambios);
     }
 
     @Override
     @Transactional
-    public void reactivar(Long companyId, Long employeeId, Actor quien, String ip) {
-        Employee empleado = deLaEmpresa(companyId, employeeId);
+    public void reactivar(Long companyId, Long employeeId, LocalDate fechaReingreso, Actor quien, String ip) {
+        Employee empleado = deLaEmpresa(companyId, employeeId);   // bloquea la fila: no se cruzan períodos
+        LocalDate hoy = hoy();
+        LocalDate desde = fechaReingreso == null ? hoy : fechaReingreso;
+        EmploymentPeriod abierto = periodos.historiaDe(empleado.id()).reingreso(companyId, empleado.id(), desde, hoy);
+        periodos.guardar(abierto, reloj.instant());
         empleados.guardar(empleado.reactivado());
-        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_REACTIVATED, empleado,
-                Map.of("active", new Change(empleado.activo(), true)));
+        Map<String, Change> cambios = new LinkedHashMap<>();
+        cambios.put("active", new Change(empleado.activo(), true));
+        // Si reabrió su período (sin hueco), rige desde su ingreso de antes; si no, desde la fecha nueva
+        cambios.put("startDate", Change.nuevo(abierto.desde().toString()));
+        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_REACTIVATED, empleado, cambios);
     }
 
     /** Bloquea la fila: un cambio de PIN no se cruza con una marcación en curso del mismo empleado. */
@@ -197,6 +236,18 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
         }
     }
 
+    private LocalDate hoy() {
+        return reglas.diaDe(reloj.instant());
+    }
+
+    /** Solo lectura: sin bloqueo (un bloqueo exige transacción, y leer no la necesita). */
+    private Employee deLaEmpresaParaLeer(Long companyId, Long employeeId) {
+        return empleados.porId(employeeId)
+                .filter(e -> e.companyId().equals(companyId))
+                .orElseThrow(() -> new DomainException(CoreError.EMPLEADO_NO_ENCONTRADO));
+    }
+
+    /** Bloquea la fila: los cambios de un mismo empleado van en fila. Solo dentro de una transacción. */
     private Employee deLaEmpresa(Long companyId, Long employeeId) {
         return empleados.porIdParaMarcar(employeeId)
                 .filter(e -> e.companyId().equals(companyId))

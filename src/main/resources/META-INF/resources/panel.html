@@ -259,6 +259,11 @@
               <option value="DESK">Desde su computadora</option>
             </select>
           </div>
+          <div class="campo">
+            <label for="nuevo-ingreso">Fecha de ingreso</label>
+            <input id="nuevo-ingreso" type="date" required>
+            <span class="silencioso">Su primer día de trabajo: desde ahí cuentan sus ausencias.</span>
+          </div>
           <div id="campo-sede-empleado" class="campo" hidden>
             <label for="nueva-sede">Sede</label>
             <select id="nueva-sede"></select>
@@ -598,6 +603,12 @@
       <p id="ficha-de-baja" class="ficha__texto" hidden>Está de baja: no puede ingresar ni marcar. Su historial se conserva.</p>
       <button id="ficha-reactivar" class="boton boton--primario boton--compacto" type="button" hidden>Reactivar</button>
     </div>
+
+    <section id="ficha-bloque-laboral" class="ficha__bloque">
+      <h3 class="ficha__titulo">Historial laboral</h3>
+      <p id="ficha-laboral" class="ficha__texto"></p>
+      <ul id="ficha-periodos" class="periodos" hidden></ul>
+    </section>
     <p id="error-ficha" class="aviso aviso--peligro" role="alert" hidden></p>
 
     <form id="form-ficha" class="ficha__bloque" novalidate>
@@ -675,8 +686,12 @@
     <form method="dialog" class="confirmar">
       <h2 id="confirmar-pregunta" class="confirmar__pregunta"></h2>
       <p id="confirmar-detalle" class="confirmar__detalle"></p>
+      <div id="confirmar-campo-fecha" class="campo" hidden>
+        <label id="confirmar-etiqueta-fecha" for="confirmar-fecha"></label>
+        <input id="confirmar-fecha" type="date">
+      </div>
       <div class="acciones-form acciones-form--fin">
-        <button class="boton boton--secundario" type="submit" value="no">Cancelar</button>
+        <button class="boton boton--secundario" type="submit" value="no" formnovalidate>Cancelar</button>
         <button id="confirmar-si" class="boton boton--primario" type="submit" value="si"></button>
       </div>
     </form>

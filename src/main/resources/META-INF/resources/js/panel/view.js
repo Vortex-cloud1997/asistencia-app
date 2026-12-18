@@ -1,6 +1,6 @@
 import { aviso, crear, mostrarSolo, porId } from '../shared/dom.js';
 import { fechaCorta, fechaLarga, hora } from '../shared/tiempo.js';
-import { DIAS, duracion, urlFoto } from './model.js';
+import { DIAS, duracion, periodoLaboral, urlFoto } from './model.js';
 import { horasYMinutos } from './reporte.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
@@ -212,6 +212,7 @@ export class PanelView {
         cargo: porId('nuevo-cargo').value,
         sede: porId('campo-sede-empleado').hidden ? null : Number(porId('nueva-sede').value),
         modo: porId('nuevo-modo').value,
+        ingreso: porId('nuevo-ingreso').value,
       });
     });
   }
@@ -353,6 +354,28 @@ export class PanelView {
    * mensaje: «¿Pregunta? Detalle.»; accion: el verbo del botón; peligro: botón rojo para lo que no se deshace fácil.
    */
   confirmar(mensaje, accion = 'Confirmar', peligro = false) {
+    porId('confirmar-campo-fecha').hidden = true;
+    porId('confirmar-fecha').required = false;
+    return this.#preguntar(mensaje, accion, peligro);
+  }
+
+  /**
+   * Como confirmar, pero pide también una fecha. Devuelve la fecha elegida (AAAA-MM-DD) o null si se canceló.
+   * fecha: { etiqueta, valor, min, max }.
+   */
+  async confirmarConFecha(mensaje, accion, peligro, { etiqueta, valor, min = '', max = '' }) {
+    const campo = porId('confirmar-fecha');
+    porId('confirmar-etiqueta-fecha').textContent = etiqueta;
+    campo.value = valor;
+    campo.min = min ?? '';
+    campo.max = max ?? '';
+    campo.required = true;
+    porId('confirmar-campo-fecha').hidden = false;
+    const si = await this.#preguntar(mensaje, accion, peligro);
+    return si && campo.value ? campo.value : null;
+  }
+
+  #preguntar(mensaje, accion, peligro) {
     const corte = mensaje.indexOf('?');
     porId('confirmar-pregunta').textContent = corte === -1 ? mensaje : mensaje.slice(0, corte + 1);
     const detalle = corte === -1 ? '' : mensaje.slice(corte + 1).trim();
@@ -683,6 +706,14 @@ export class PanelView {
     porId('nuevo-modo').value = modo;
   }
 
+  /** La fecha de ingreso propone hoy y se limita al mismo rango que el servidor. */
+  prepararAltaIngreso({ hoy, min, max }) {
+    const campo = porId('nuevo-ingreso');
+    if (!campo.value) campo.value = hoy;
+    campo.min = min;
+    campo.max = max;
+  }
+
   /** Las sedes activas para el alta; con una sola, el campo no se muestra (va a la principal). */
   prepararAltaSedes(sedes) {
     porId('campo-sede-empleado').hidden = sedes.length < 2;
@@ -739,10 +770,13 @@ export class PanelView {
     porId('form-teletrabajo').hidden = true;
     porId('form-teletrabajo').reset();
     this.mostrarErrorTeletrabajo(null);
+    porId('ficha-periodos').replaceChildren();
+    porId('ficha-periodos').hidden = true;
     this.#pintarFicha(empleado);
     aviso(porId('error-ficha'), null);
     const ficha = porId('ficha-empleado');
     if (!ficha.open) ficha.showModal();
+    this.manejadorAccion('historial-laboral', empleado);
     if (empleado.active && this.permitidas.teletrabajo) this.manejadorAccion('teletrabajo', empleado);
   }
 
@@ -760,6 +794,7 @@ export class PanelView {
     porId('ficha-estado').hidden = !chips.length;
     porId('ficha-de-baja').hidden = active;
     porId('ficha-reactivar').hidden = !(!active && p.bajaYReactivar);
+    porId('ficha-laboral').textContent = textoLaboral(empleado);
 
     // Dónde y cómo marca: editable solo con permiso y si está activo; se guarda con un botón, nunca al instante
     const sedes = p.sedes ?? [];
@@ -1070,6 +1105,13 @@ export class PanelView {
     etiquetarCeldas(porId('filas-historial'));
     porId('historial-vacio').hidden = agregar || entradas.length > 0;
     porId('ver-mas-historial').hidden = !hayMas;
+  }
+
+  /** Sus períodos en la empresa; la lista solo aporta si se fue y volvió (más de uno). */
+  mostrarHistorialLaboral(periodos) {
+    const lista = porId('ficha-periodos');
+    lista.replaceChildren(...periodos.map((p) => crear('li', 'periodos__fila', periodoLaboral(p))));
+    lista.hidden = periodos.length < 2;
   }
 
   mostrarErrorHistorial(mensaje) {
@@ -1467,6 +1509,14 @@ function opcion(valor, etiqueta) {
  * La hora y, debajo, desde dónde: «Tablet», o «Celular · a 55 m · Ver mapa» con «Fuera de zona» si corresponde.
  * La precisión del GPS va en el título (al pasar el mouse).
  */
+/** «Trabaja desde el 05/01/2027» o «Trabajó del 05/01/2027 al 20/03/2027». */
+function textoLaboral({ active, employedSince, leftOn }) {
+  if (!employedSince) return 'Sin fecha de ingreso registrada.';
+  return active || !leftOn
+    ? `Trabaja desde el ${fechaDia(employedSince)}.`
+    : `Trabajó del ${fechaDia(employedSince)} al ${fechaDia(leftOn)}.`;
+}
+
 /** Rehace las opciones de un select: la primera vacía («Todas»), y conserva el valor elegido si sigue existiendo. */
 function llenarOpciones(select, vacia, opciones) {
   const elegido = select.value;

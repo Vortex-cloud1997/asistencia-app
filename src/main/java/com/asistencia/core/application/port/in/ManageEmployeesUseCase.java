@@ -21,15 +21,24 @@ public interface ManageEmployeesUseCase {
      * @param siteId su sede (activa, de la misma empresa); null = la principal
      * @param modo   cómo marca (TABLET o DESK); null = la forma por defecto de la empresa
      */
+    /** @param fechaIngreso su primer día; null = hoy (puede ser de hasta un año atrás o 60 días adelante) */
     CreatedEmployee crear(Long companyId, Long siteId, PunchMode modo, String codigo, String nombre, String cargo,
-                          Actor quien, String ip);
+                          LocalDate fechaIngreso, Actor quien, String ip);
 
     /** La bitácora registra que se restableció, nunca el PIN. */
     TemporaryPin restablecerPin(Long companyId, Long employeeId, Actor quien, String ip);
 
-    void desactivar(Long companyId, Long employeeId, Actor quien, String ip);
+    /** @param fechaBaja su último día de trabajo; null = hoy. No puede ser futura. */
+    void desactivar(Long companyId, Long employeeId, LocalDate fechaBaja, Actor quien, String ip);
 
-    void reactivar(Long companyId, Long employeeId, Actor quien, String ip);
+    /**
+     * Reingreso: abre un período nuevo desde esa fecha (null = hoy) o, si vuelve sin hueco tras su baja, reabre el
+     * mismo (una baja por error se corrige así).
+     */
+    void reactivar(Long companyId, Long employeeId, LocalDate fechaReingreso, Actor quien, String ip);
+
+    /** Sus períodos laborales, del más antiguo al más reciente. */
+    List<EmploymentPeriodView> historialLaboral(Long companyId, Long employeeId);
 
     /** Lo pasa a otra sede (activa y de la misma empresa). */
     void cambiarSede(Long companyId, Long employeeId, Long siteId, Actor quien, String ip);
@@ -46,9 +55,16 @@ public interface ManageEmployeesUseCase {
      * @param siteId          su sede · @param punchMode cómo marca: TABLET o DESK
      * @param remoteWorkUntil si hoy tiene teletrabajo, el último día del período; si no, null
      * @param attendanceControlled false = sin control de horario (no genera atraso)
+     * @param employedSince        el inicio de su período actual (o del último, si está de baja)
+     * @param leftOn               si está de baja, su último día; si no, null
      */
     record EmployeeSummary(Long id, String code, String name, String position, boolean active, boolean pinPending,
-                           Long siteId, PunchMode punchMode, LocalDate remoteWorkUntil, boolean attendanceControlled) {
+                           Long siteId, PunchMode punchMode, LocalDate remoteWorkUntil, boolean attendanceControlled,
+                           LocalDate employedSince, LocalDate leftOn) {
+    }
+
+    /** @param to null mientras siga trabajando */
+    record EmploymentPeriodView(LocalDate from, LocalDate to) {
     }
 
     record CreatedEmployee(Long id, String code, String name, String temporaryPin) {

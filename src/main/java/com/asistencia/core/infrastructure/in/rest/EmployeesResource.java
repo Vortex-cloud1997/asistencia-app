@@ -3,6 +3,7 @@ package com.asistencia.core.infrastructure.in.rest;
 import com.asistencia.core.application.port.in.AdminAccessUseCase.CurrentAdministrator;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.CreatedEmployee;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.EmployeeSummary;
+import com.asistencia.core.application.port.in.ManageEmployeesUseCase.EmploymentPeriodView;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.TemporaryPin;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
 import com.asistencia.core.domain.model.Permission;
@@ -15,15 +16,18 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -52,7 +56,10 @@ public class EmployeesResource {
                                      @Schema(description = "Su sede; sin ella, la principal", nullable = true,
                                              example = "2") Long siteId,
                                      @Schema(description = "Cómo marca: TABLET o DESK; sin él, la forma por defecto de "
-                                             + "la empresa", nullable = true) PunchMode punchMode) {
+                                             + "la empresa", nullable = true) PunchMode punchMode,
+                                     @Schema(description = "Su primer día de trabajo; sin ella, hoy. De hasta un año "
+                                             + "atrás o 60 días adelante", nullable = true, example = "2027-01-04")
+                                     LocalDate startDate) {
     }
 
     @GET
@@ -60,6 +67,17 @@ public class EmployeesResource {
     @Operation(summary = "Empleados de la empresa", description = "Activos e inactivos, ordenados por código. Nunca el PIN.")
     public List<EmployeeSummary> list() {
         return empleados.listar(administradora.actual().companyId());
+    }
+
+    @GET
+    @Path("/{id}/employment-periods")
+    @RequiresPermission(Permission.EMPLOYEE_READ)
+    @Operation(summary = "Historial laboral",
+            description = "Sus períodos en la empresa, del más antiguo al más reciente. `to` es null mientras siga trabajando.")
+    @APIResponse(responseCode = "200", description = "Períodos laborales")
+    @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
+    public List<EmploymentPeriodView> employmentPeriods(@PathParam("id") Long id) {
+        return empleados.historialLaboral(administradora.actual().companyId(), id);
     }
 
     @POST
@@ -77,7 +95,7 @@ public class EmployeesResource {
                 request == null ? null : request.punchMode(),
                 request == null ? null : request.code(),
                 request == null ? null : request.name(), request == null ? null : request.position(),
-                admin.comoActor(), ClientIp.de(http));
+                request == null ? null : request.startDate(), admin.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d dio de alta al empleado %d", admin.id(), creado.id());
         return Response.status(Response.Status.CREATED).entity(creado).build();
     }
@@ -101,13 +119,21 @@ public class EmployeesResource {
     @POST
     @Path("/{id}/deactivate")
     @RequiresPermission(Permission.EMPLOYEE_WRITE)
-    @Operation(summary = "Dar de baja", description = "No puede ingresar ni marcar; su sesión se cierra y su historial se conserva.")
+    @Operation(summary = "Dar de baja", description = "No puede ingresar ni marcar; su sesión se cierra y su historial se "
+            + "conserva. `date` es su último día de trabajo (sin ella, hoy): desde el día siguiente no cuenta como ausente.")
     @APIResponse(responseCode = "204", description = "Empleado dado de baja")
+    @APIResponse(responseCode = "400", description = "Fecha futura o anterior a su ingreso",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
+    @APIResponse(responseCode = "409", description = "Ya estaba de baja",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
     @Audited
-    public Response deactivate(@PathParam("id") Long id, @Context HttpServerRequest http) {
+    public Response deactivate(@PathParam("id") Long id,
+                               @Parameter(description = "Último día de trabajo", example = "2026-12-18")
+                               @QueryParam("date") LocalDate date,
+                               @Context HttpServerRequest http) {
         CurrentAdministrator yo = administradora.actual();
-        empleados.desactivar(yo.companyId(), id, yo.comoActor(), ClientIp.de(http));
+        empleados.desactivar(yo.companyId(), id, date, yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d dio de baja al empleado %d", yo.id(), id);
         return Response.noContent().build();
     }
@@ -179,13 +205,22 @@ public class EmployeesResource {
     @POST
     @Path("/{id}/reactivate")
     @RequiresPermission(Permission.EMPLOYEE_WRITE)
-    @Operation(summary = "Reactivar", description = "Vuelve a poder ingresar con su PIN de siempre.")
+    @Operation(summary = "Reactivar (reingreso)", description = "Vuelve a poder ingresar con su PIN de siempre. `date` "
+            + "es su primer día de vuelta (sin ella, hoy). Si vuelve sin hueco tras su baja, se reabre el mismo período "
+            + "(así se corrige una baja por error); si no, empieza uno nuevo y el tiempo fuera no cuenta como ausencia.")
     @APIResponse(responseCode = "204", description = "Empleado reactivado")
+    @APIResponse(responseCode = "400", description = "Fecha fuera de rango o anterior a su ingreso anterior",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
+    @APIResponse(responseCode = "409", description = "Ya estaba activo",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
     @Audited
-    public Response reactivate(@PathParam("id") Long id, @Context HttpServerRequest http) {
+    public Response reactivate(@PathParam("id") Long id,
+                               @Parameter(description = "Primer día de vuelta", example = "2027-02-01")
+                               @QueryParam("date") LocalDate date,
+                               @Context HttpServerRequest http) {
         CurrentAdministrator yo = administradora.actual();
-        empleados.reactivar(yo.companyId(), id, yo.comoActor(), ClientIp.de(http));
+        empleados.reactivar(yo.companyId(), id, date, yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d reactivó al empleado %d", yo.id(), id);
         return Response.noContent().build();
     }

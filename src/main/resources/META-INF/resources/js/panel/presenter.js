@@ -1,6 +1,6 @@
 import { hora, hoyIso, sumarDias } from '../shared/tiempo.js';
 import {
-  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
+  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, problemaDeFeriado, problemaDePermiso, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
   problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
 } from './model.js';
 import {
@@ -27,6 +27,8 @@ export class PanelPresenter {
   vistaAsistencia = 'DIA';
   periodo = null;   // { desde, hasta }
   resumenPeriodo = null;
+  /** Feriados: el año que se está viendo (null = el actual). */
+  anioFeriados = null;
   /** Historial: lo que se filtra ({ accion, empleadoId, desde, hasta }; vacío = todo). */
   filtroHistorial = {};
   /** De la sesión: correo y permisos de su rol. El panel oculta lo que no puede; el servidor valida siempre. */
@@ -68,6 +70,10 @@ export class PanelPresenter {
     this.vista.alAgregarSede(() => this.editarSede(null));
     this.vista.alAgregarTeletrabajo((fechas) => this.agregarTeletrabajo(fechas));
     this.vista.alQuitarTeletrabajo((periodo) => this.quitarTeletrabajo(periodo));
+    this.vista.alPermisos({
+      registrar: (datos) => this.registrarPermiso(datos),
+      anular: (permiso) => this.anularPermiso(permiso),
+    });
     this.vista.alAccionSede((accion, sede) => this.accionSede(accion, sede));
     this.vista.alGuardarSede((datos) => this.guardarSede(datos));
     this.vista.alGuardarReglas((datos) => this.guardarReglas(datos));
@@ -75,6 +81,12 @@ export class PanelPresenter {
     this.vista.alCancelarHorario((horario) => this.cancelarHorario(horario));
     this.vista.alVerMasHistorial(() => this.cargarHistorial({ masAntiguos: true }));
     this.vista.alFiltrarHistorial((filtro) => this.filtrarHistorial(filtro));
+    this.vista.alFeriados({
+      cambiarAnio: (delta) => this.cambiarAnioFeriados(delta),
+      importar: () => this.importarFeriados(),
+      guardar: (datos) => this.guardarFeriado(datos),
+      quitar: (feriado) => this.quitarFeriado(feriado),
+    });
     return this.revisarSesion();
   }
 
@@ -316,6 +328,7 @@ export class PanelPresenter {
       case 'dar-de-baja': return this.darDeBaja(empleado);
       case 'reactivar': return this.reactivar(empleado);
       case 'historial-laboral': return this.mostrarHistorialLaboral(id);
+      case 'permisos': return this.abrirPermisos(empleado);
       case 'liberar-celular': return this.liberarCelular(id, name);
       case 'cambiar-sede': return this.accionSimple(() => this.modelo.cambiarSede(id, siteId));
       case 'cambiar-modo': return this.cambiarModo(id, name, punchMode);
@@ -415,6 +428,53 @@ export class PanelPresenter {
     } catch (error) {
       this.vista.mostrarErrorTeletrabajo(error.mensaje);
     }
+  }
+
+  // ---------- Permisos (justificaciones) ----------
+  async abrirPermisos(empleado) {
+    this.empleadoEnPermisos = empleado;
+    try {
+      const permisos = await this.modelo.permisos(empleado.id);
+      this.vista.mostrarPermisos(empleado, permisos, this.puede('LEAVE_MANAGE'));
+    } catch (error) {
+      this.errorPermisos(error);
+    }
+  }
+
+  async registrarPermiso(datos) {
+    const problema = problemaDePermiso(datos);
+    if (problema) {
+      this.vista.mostrarErrorPermisos(problema);
+      return;
+    }
+    try {
+      await this.modelo.registrarPermiso(this.empleadoEnPermisos.id, datos);
+      this.vista.mostrarErrorPermisos(null);
+      this.vista.limpiarFormPermiso();
+      this.vista.mostrarExito('Listo: permiso registrado. Esos días no cuentan como ausencia.');
+      await this.abrirPermisos(this.empleadoEnPermisos);
+    } catch (error) {
+      this.errorPermisos(error);
+    }
+  }
+
+  async anularPermiso(permiso) {
+    if (!(await this.vista.confirmar('¿Anular este permiso? Esos días vuelven a contar: si no marcó, quedará ausente. '
+      + 'El permiso no se borra, queda como anulado.', 'Anular permiso', true))) return;
+    try {
+      await this.modelo.anularPermiso(permiso.id);
+      await this.abrirPermisos(this.empleadoEnPermisos);
+    } catch (error) {
+      this.errorPermisos(error);
+    }
+  }
+
+  errorPermisos(error) {
+    if (error.estado === 401) {
+      this.prepararIngreso(error.mensaje);
+      return;
+    }
+    this.vista.mostrarErrorPermisos(error.mensaje);
   }
 
   /** El aviso antes de cambiar la forma de marcar: cierra sesiones, así que siempre se confirma. */
@@ -548,6 +608,76 @@ export class PanelPresenter {
     } catch (error) {
       this.errorConfiguracion(error);
     }
+    await this.cargarFeriados();   // aparte: si fallan, el resto de la configuración igual se ve
+  }
+
+  // ---------- Feriados ----------
+  async cargarFeriados() {
+    this.anioFeriados ??= Number(hoyIso().slice(0, 4));
+    try {
+      const anio = await this.modelo.feriados(this.anioFeriados);
+      this.vista.pintarFeriados(anio, { editable: this.puede('COMPANY_SETTINGS') });
+      this.vista.mostrarErrorFeriados(null);
+    } catch (error) {
+      this.errorFeriados(error);
+    }
+  }
+
+  async cambiarAnioFeriados(delta) {
+    this.anioFeriados = (this.anioFeriados ?? Number(hoyIso().slice(0, 4))) + delta;
+    this.vista.editarFeriado(null);
+    await this.cargarFeriados();
+  }
+
+  async importarFeriados() {
+    try {
+      const { added, skipped } = await this.modelo.importarFeriados(this.anioFeriados);
+      this.vista.mostrarExito(added
+        ? `Listo: se agregaron ${added} feriados nacionales${skipped ? ` (${skipped} ya estaban)` : ''}.`
+        : 'Ya tenías todos los feriados nacionales de este año.');
+      await this.cargarFeriados();
+    } catch (error) {
+      this.errorFeriados(error);
+    }
+  }
+
+  async guardarFeriado(datos) {
+    const problema = problemaDeFeriado(datos);
+    if (problema) {
+      this.vista.mostrarErrorFeriados(problema);
+      return;
+    }
+    try {
+      await this.modelo.guardarFeriado({ ...datos, nombre: datos.nombre.trim() });
+      this.vista.mostrarExito(datos.id
+        ? 'Listo: feriado cambiado. Las ausencias de esos días se recalculan solas.'
+        : 'Listo: feriado agregado. Ese día nadie queda ausente.');
+      this.vista.editarFeriado(null);
+      this.anioFeriados = Number(datos.fecha.slice(0, 4));   // muestra el año donde quedó
+      await this.cargarFeriados();
+    } catch (error) {
+      this.errorFeriados(error);
+    }
+  }
+
+  async quitarFeriado({ id, name }) {
+    if (!(await this.vista.confirmar(`¿Quitar «${name}»? Ese día vuelve a ser laborable si el horario lo dice, `
+      + 'y quien no marcó quedará ausente.', 'Quitar feriado', true))) return;
+    try {
+      await this.modelo.quitarFeriado(id);
+      this.vista.mostrarExito('Listo: feriado quitado.');
+      await this.cargarFeriados();
+    } catch (error) {
+      this.errorFeriados(error);
+    }
+  }
+
+  errorFeriados(error) {
+    if (error.estado === 401) {
+      this.prepararIngreso(error.mensaje);
+      return;
+    }
+    this.vista.mostrarErrorFeriados(error.mensaje);
   }
 
   /** datos: { modo }. El modo escritorio usa la ubicación de la sede principal. */

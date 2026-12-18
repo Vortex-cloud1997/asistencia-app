@@ -28,6 +28,18 @@ public enum CoreAuditAction implements AuditAction {
     REMOTE_WORK_ADDED(Entidad.REMOTE_WORK),
     REMOTE_WORK_REMOVED(Entidad.REMOTE_WORK),
 
+    // Permisos (justificaciones)
+    LEAVE_CREATED(Entidad.LEAVE),
+    LEAVE_CANCELLED(Entidad.LEAVE),
+
+    // Feriados
+    HOLIDAY_ADDED(Entidad.HOLIDAY),
+    HOLIDAY_UPDATED(Entidad.HOLIDAY),
+    HOLIDAY_REMOVED(Entidad.HOLIDAY),
+    HOLIDAYS_IMPORTED(Entidad.COMPANY),
+    /** Global: el operador reemplazó la plantilla de un año (sin empresa). */
+    HOLIDAY_TEMPLATE_REPLACED(Entidad.HOLIDAY_TEMPLATE),
+
     // Accesos al panel
     ADMINISTRATOR_CREATED(Entidad.ADMINISTRATOR),
     ADMINISTRATOR_ROLE_CHANGED(Entidad.ADMINISTRATOR),
@@ -53,6 +65,9 @@ public enum CoreAuditAction implements AuditAction {
         public static final String EMPLOYEE = "EMPLOYEE";
         public static final String REMOTE_WORK = "REMOTE_WORK";
         public static final String ADMINISTRATOR = "ADMINISTRATOR";
+        public static final String HOLIDAY = "HOLIDAY";
+        public static final String LEAVE = "LEAVE";
+        public static final String HOLIDAY_TEMPLATE = "HOLIDAY_TEMPLATE";
 
         private Entidad() {
         }

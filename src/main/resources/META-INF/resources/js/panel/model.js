@@ -94,6 +94,25 @@ export class PanelModel {
     return this.llamar(`api/admin/audit?${consultaHistorial(pagina, filtro)}`, { metodo: 'GET' });
   }
 
+  // Permisos (verlos: quien ve empleados; registrarlos y anularlos: rol ADMIN)
+  permisos(empleadoId) { return this.llamar(`api/admin/leaves?employeeId=${empleadoId}`, { metodo: 'GET' }); }
+  registrarPermiso(empleadoId, { tipo, desde, hasta, nota }) {
+    return this.llamar('api/admin/leaves',
+      { cuerpo: { employeeId: empleadoId, type: tipo, from: desde, to: hasta, note: nota?.trim() || null } });
+  }
+  anularPermiso(id) { return this.llamar(`api/admin/leaves/${id}/cancel`); }
+
+  // Feriados (verlos: todos; cambiarlos: rol ADMIN). Valen hacia atrás.
+  feriados(anio) { return this.llamar(`api/admin/company/holidays?year=${anio}`, { metodo: 'GET' }); }
+  guardarFeriado({ id = null, fecha, nombre }) {
+    const cuerpo = { date: fecha, name: nombre };
+    return id
+      ? this.llamar(`api/admin/company/holidays/${id}`, { metodo: 'PUT', cuerpo })
+      : this.llamar('api/admin/company/holidays', { cuerpo });
+  }
+  quitarFeriado(id) { return this.llamar(`api/admin/company/holidays/${id}`, { metodo: 'DELETE' }); }
+  importarFeriados(anio) { return this.llamar(`api/admin/company/holidays/import?year=${anio}`); }
+
   // Sedes (verlas: quien ve empleados; cambiarlas: rol ADMIN)
   sedes() { return this.llamar('api/admin/sites', { metodo: 'GET' }); }
   guardarSede({ id, nombre, conUbicacion, latitud, longitud, radio }) {
@@ -185,6 +204,50 @@ const conFecha = (fecha) => (fecha ? `?date=${encodeURIComponent(fecha)}` : '');
 /** Un período laboral en palabras: «05/01/2027 – hoy» o «05/01/2027 – 20/03/2027». */
 export const periodoLaboral = ({ from, to }) => `${fechaDia(from)} – ${to ? fechaDia(to) : 'hoy'}`;
 
+/** Los tipos de permiso, en el orden del formulario. */
+export const TIPOS_PERMISO = {
+  VACACIONES: 'Vacaciones',
+  PERMISO_MEDICO: 'Permiso médico',
+  CALAMIDAD: 'Calamidad doméstica',
+  MATERNIDAD: 'Licencia por maternidad',
+  PATERNIDAD: 'Licencia por paternidad',
+  OTRO: 'Otro',
+};
+
+/** Lo mismo que valida el servidor: tipo, fechas en orden (hasta un año) y observación corta. */
+export function problemaDePermiso({ tipo, desde, hasta, nota }) {
+  if (!TIPOS_PERMISO[tipo]) return 'Elige el tipo de permiso.';
+  if (!desde || !hasta) return 'Pon la fecha de inicio y la de fin.';
+  if (hasta < desde) return 'La fecha «Hasta» debe ser igual o posterior a «Desde».';
+  if (sumarDiasIso(desde, 365) < hasta) return 'Un permiso puede durar hasta un año.';
+  if ((nota ?? '').trim().length > 200) return 'La observación puede tener hasta 200 caracteres.';
+  return null;
+}
+
+function sumarDiasIso(iso, dias) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Lo mismo que valida el servidor: fecha y un nombre de hasta 80 caracteres. */
+export function problemaDeFeriado({ fecha, nombre }) {
+  if (!fecha) return 'Elige la fecha del feriado.';
+  const limpio = (nombre ?? '').trim();
+  if (!limpio) return 'Ponle un nombre al feriado.';
+  if (limpio.length > 80) return 'El nombre puede tener hasta 80 caracteres.';
+  return null;
+}
+
+/** «Viernes 01/01/2027» (la fecha de un feriado, sin zona horaria). */
+export function diaDeFeriado(iso) {
+  const [anio, mes, dia] = iso.split('-').map(Number);
+  const nombre = DIAS_SEMANA[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()];
+  return `${nombre} ${fechaDia(iso)}`;
+}
+
+const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
 /** Cada página del historial trae como mucho esto (si trae menos, no hay más). */
 export const TAMANO_HISTORIAL = 50;
 
@@ -218,21 +281,31 @@ export const ACCIONES = {
   ADMINISTRATOR_ACCESS_LINK_ISSUED: 'Emitió un enlace de acceso al panel',
   TABLET_REGISTERED: 'Registró una tablet',
   TABLET_DEACTIVATED: 'Desactivó una tablet',
+  LEAVE_CREATED: 'Registró un permiso',
+  LEAVE_CANCELLED: 'Anuló un permiso',
+  HOLIDAY_ADDED: 'Agregó un feriado',
+  HOLIDAY_UPDATED: 'Cambió un feriado',
+  HOLIDAY_REMOVED: 'Quitó un feriado',
+  HOLIDAYS_IMPORTED: 'Cargó los feriados nacionales',
   COMPANY_CREATED: 'Creó la empresa',
 };
 
 /** Acciones cuyos datos son valores (un alta, un período), no un «antes → después». */
 const SIN_FLECHA = new Set(['EMPLOYEE_CREATED', 'REMOTE_WORK_ADDED', 'REMOTE_WORK_REMOVED', 'SITE_CREATED',
-  'ADMINISTRATOR_CREATED', 'ADMINISTRATOR_ACCESS_LINK_ISSUED', 'TABLET_REGISTERED', 'COMPANY_CREATED']);
+  'ADMINISTRATOR_CREATED', 'ADMINISTRATOR_ACCESS_LINK_ISSUED', 'TABLET_REGISTERED', 'COMPANY_CREATED', 'HOLIDAY_ADDED',
+  'HOLIDAY_REMOVED', 'HOLIDAYS_IMPORTED', 'LEAVE_CREATED', 'LEAVE_CANCELLED']);
 
 /** Un mismo campo puede leerse distinto según la acción (en teletrabajo, «from» es «Desde», no «Rige desde»). */
 const ETIQUETAS_POR_ACCION = {
   REMOTE_WORK_ADDED: { from: 'Desde' },
   REMOTE_WORK_REMOVED: { from: 'Desde' },
+  LEAVE_CREATED: { from: 'Desde' },
+  LEAVE_CANCELLED: { from: 'Desde' },
+  EMPLOYEE_REACTIVATED: { startDate: 'Vuelve desde' },
 };
 
-/** Campos que solo dicen de quién o de qué se trata. */
-const CONTEXTO = new Set(['employee', 'administrator', 'tablet', 'site']);
+/** Campos que, sin valor anterior, se leen como un dato y no como un cambio (de quién se trata, una fecha). */
+const CONTEXTO = new Set(['employee', 'administrator', 'tablet', 'site', 'startDate', 'endDate']);
 
 const MODOS = { TABLET: 'con tablet', DESK: 'desde su computadora' };
 const PROPOSITOS = { ACTIVATE: 'activar la cuenta', RESET: 'restablecer la contraseña' };
@@ -272,6 +345,7 @@ const CAMPOS = {
   administrator: ['Persona', conGuion(String)],
   tablet: ['Tablet', conGuion(String)],
   site: ['Sede', conGuion(String)],
+  leaveType: ['Tipo', conGuion((v) => TIPOS_PERMISO[v] ?? v)],
   code: ['Código', conGuion(String)],
   name: ['Nombre', conGuion(String)],
   position: ['Cargo', conGuion(String)],
@@ -290,6 +364,11 @@ const CAMPOS = {
   validateNetwork: ['La tablet verifica la red', (v) => (v ? 'sí' : 'no')],
   from: ['Rige desde', conGuion(fechaDia)],
   to: ['Hasta', conGuion(fechaDia)],
+  date: ['Fecha', conGuion(fechaDia)],
+  year: ['Año', conGuion(String)],
+  added: ['Agregados', conGuion(String)],
+  startDate: ['Fecha de ingreso', conGuion(fechaDia)],
+  endDate: ['Último día', conGuion(fechaDia)],
   toleranceMinutes: ['Tolerancia', conGuion((v) => `${v} min`)],
   ...Object.fromEntries(DIAS.map(([dia, nombre]) => [dia.toLowerCase(), [nombre, (v) => v ?? 'no se trabaja']])),
   attendanceControl: ['Control de horario', siNo],

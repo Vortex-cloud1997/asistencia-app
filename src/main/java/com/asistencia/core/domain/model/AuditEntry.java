@@ -15,6 +15,7 @@ import java.util.Set;
  * @param accion     qué se hizo, en mayúsculas (por ejemplo {@code COMPANY_RULES_UPDATED})
  * @param entidad    sobre qué (por ejemplo {@code COMPANY})
  * @param employeeId el empleado afectado, si lo hay: permite filtrar el historial por empleado
+ * @param companyId  null solo en cambios globales del operador (por ejemplo, la plantilla de feriados)
  */
 public record AuditEntry(Long id, Long companyId, Actor actor, String accion, String entidad, Long entidadId,
                          Long employeeId, Map<String, Change> cambios, String ip, Instant creadoEn) {
@@ -24,6 +25,9 @@ public record AuditEntry(Long id, Long companyId, Actor actor, String accion, St
             "password", "contrasena", "secret");
 
     public AuditEntry {
+        if (companyId == null && actor.tipo() != ActorType.OPERATOR) {
+            throw new IllegalArgumentException("Solo el operador hace cambios globales (sin empresa)");
+        }
         cambios = Collections.unmodifiableMap(new LinkedHashMap<>(cambios));   // conserva el orden
         cambios.keySet().forEach(AuditEntry::exigirCampoPermitido);
     }

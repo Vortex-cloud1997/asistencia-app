@@ -37,6 +37,11 @@ public record EmploymentHistory(List<EmploymentPeriod> periodos) {
         return periodos.isEmpty() ? Optional.empty() : Optional.of(periodos.getLast());
     }
 
+    /** ¿Un mismo período cubre todo el rango? (un permiso no puede abarcar el tiempo en que no trabajaba) */
+    public boolean trabajoEntre(LocalDate desde, LocalDate hasta) {
+        return periodos.stream().anyMatch(p -> p.contiene(desde) && p.contiene(hasta));
+    }
+
     /** ¿Trabajaba en la empresa ese día? */
     public boolean trabajaba(LocalDate dia) {
         return periodos.stream().anyMatch(p -> p.contiene(dia));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
-  consultaHistorial, describirCambio, duracion, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
+  consultaHistorial, describirCambio, diaDeFeriado, duracion, problemaDeFeriado, problemaDePermiso, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
   problemaDeHorario,
   problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
@@ -10,7 +10,7 @@ import {
   coincide, csv, csvPeriodo, filtrarFilas, horasYMinutos, iniciales, indicadores, periodoPredefinido,
   problemaDePeriodo, lugar, metros, ordenarPorAtraso, resumir, subtitulo, urlMapa,
 } from '../../main/resources/META-INF/resources/js/panel/reporte.js';
-import { sumarDias } from '../../main/resources/META-INF/resources/js/shared/tiempo.js';
+import { hoyIso, sumarDias } from '../../main/resources/META-INF/resources/js/shared/tiempo.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
 
 // Guayaquil = UTC-5: 13:00Z son las 08:00 locales
@@ -83,8 +83,8 @@ test('csv: separador «;», comillas escapadas y horas locales', () => {
 let vista;
 const reloj = { cada: () => 1, parar: () => {} };
 const perfil = { name: 'Contadora', email: 'conta@demo.test', company: { name: 'Demo' },
-  permissions: ['ADMIN_MANAGE', 'AUDIT_READ', 'COMPANY_SETTINGS', 'EMPLOYEE_READ', 'EMPLOYEE_WRITE', 'PHOTO_READ',
-    'PIN_RESET', 'REPORT_READ'] };
+  permissions: ['ADMIN_MANAGE', 'AUDIT_READ', 'COMPANY_SETTINGS', 'EMPLOYEE_READ', 'EMPLOYEE_WRITE', 'LEAVE_MANAGE',
+    'PHOTO_READ', 'PIN_RESET', 'REPORT_READ'] };
 const lectura = { ...perfil, permissions: ['AUDIT_READ', 'EMPLOYEE_READ', 'PHOTO_READ', 'REPORT_READ'] };
 
 function modelo(cambios = {}) {
@@ -98,6 +98,13 @@ function modelo(cambios = {}) {
     restablecerPin: async () => ({ temporaryPin: '9174' }),
     darDeBaja: async () => null,
     reactivar: async () => null,
+    permisos: async () => [],
+    registrarPermiso: async () => ({ id: 1 }),
+    anularPermiso: async () => null,
+    feriados: async (anio) => ({ year: anio, holidays: [], templateAvailable: false }),
+    guardarFeriado: async () => ({ id: 1 }),
+    quitarFeriado: async () => null,
+    importarFeriados: async () => ({ added: 0, skipped: 0 }),
     administradoras: async () => [],
     crearAdministradora: async () => ({ name: 'Luis', activationLink: 'https://x/activar.html#t' }),
     cambiarRol: async () => null,
@@ -619,6 +626,111 @@ test('ficha: el historial laboral se pide al abrirla; si falla, la ficha sigue',
   await p2.iniciar();
   await p2.accionEmpleado('historial-laboral', { id: 7 });
   assert.deepEqual(v.ultima('mostrarHistorialLaboral').args[0], []);
+});
+
+test('feriados: mismas reglas que el servidor y el día de la semana correcto', () => {
+  assert.equal(problemaDeFeriado({ fecha: '2027-11-02', nombre: 'Independencia de Cuenca' }), null);
+  assert.match(problemaDeFeriado({ fecha: '', nombre: 'X' }), /fecha/);
+  assert.match(problemaDeFeriado({ fecha: '2027-11-02', nombre: '   ' }), /nombre/);
+  assert.match(problemaDeFeriado({ fecha: '2027-11-02', nombre: 'x'.repeat(81) }), /80/);
+  assert.equal(diaDeFeriado('2027-01-01'), 'Viernes 01/01/2027');
+  assert.equal(diaDeFeriado('2027-12-25'), 'Sábado 25/12/2027');
+});
+
+test('feriados: al entrar a Configuración se ven los del año actual; solo la ADMIN edita', async () => {
+  const pedidos = [];
+  const v = vistaFalsa();
+  const p = new PanelPresenter(v, modelo({ feriados: async (anio) => { pedidos.push(anio);
+    return { year: anio, holidays: [], templateAvailable: true }; } }), reloj);
+  await p.iniciar();
+  await p.cargarConfiguracion();
+  assert.equal(pedidos[0], Number(hoyIso().slice(0, 4)));
+  assert.deepEqual(v.ultima('pintarFeriados').args[1], { editable: true });
+
+  await p.cambiarAnioFeriados(1);
+  assert.equal(pedidos.at(-1), pedidos[0] + 1);
+
+  const v2 = vistaFalsa();
+  const p2 = new PanelPresenter(v2, modelo({ perfil: async () => lectura }), reloj);
+  await p2.iniciar();
+  await p2.cargarFeriados();
+  assert.deepEqual(v2.ultima('pintarFeriados').args[1], { editable: false });
+});
+
+test('feriados: guardar valida, envía el nombre limpio y muestra el año donde quedó', async () => {
+  const guardados = [];
+  const anios = [];
+  const v = vistaFalsa();
+  const p = new PanelPresenter(v, modelo({
+    guardarFeriado: async (datos) => { guardados.push(datos); return { id: 9 }; },
+    feriados: async (anio) => { anios.push(anio); return { year: anio, holidays: [], templateAvailable: false }; },
+  }), reloj);
+  await p.iniciar();
+  await p.guardarFeriado({ id: null, fecha: '', nombre: 'Fiesta' });
+  assert.equal(guardados.length, 0);
+  assert.match(v.ultima('mostrarErrorFeriados').args[0], /fecha/);
+
+  await p.guardarFeriado({ id: null, fecha: '2028-04-12', nombre: '  Fundación de Cuenca ' });
+  assert.deepEqual(guardados[0], { id: null, fecha: '2028-04-12', nombre: 'Fundación de Cuenca' });
+  assert.equal(anios.at(-1), 2028);
+  assert.match(v.ultima('mostrarExito').args[0], /nadie queda ausente/);
+});
+
+test('feriados: cargar los nacionales dice cuántos se agregaron; quitar pide confirmación', async () => {
+  const v = vistaFalsa({ confirmar: Promise.resolve(false) });
+  const quitados = [];
+  const p = new PanelPresenter(v, modelo({
+    importarFeriados: async () => ({ added: 9, skipped: 2 }),
+    quitarFeriado: async (id) => { quitados.push(id); },
+  }), reloj);
+  await p.iniciar();
+  await p.importarFeriados();
+  assert.match(v.ultima('mostrarExito').args[0], /9 feriados nacionales \(2 ya estaban\)/);
+  await p.quitarFeriado({ id: 4, name: 'Carnaval' });
+  assert.deepEqual(quitados, []);   // canceló
+});
+
+test('permisos: mismas reglas que el servidor', () => {
+  const ok = { tipo: 'VACACIONES', desde: '2027-01-11', hasta: '2027-01-22', nota: '' };
+  assert.equal(problemaDePermiso(ok), null);
+  assert.match(problemaDePermiso({ ...ok, tipo: '' }), /tipo/);
+  assert.match(problemaDePermiso({ ...ok, hasta: '2027-01-10' }), /posterior/);
+  assert.match(problemaDePermiso({ ...ok, hasta: '2028-01-12' }), /un año/);
+  assert.match(problemaDePermiso({ ...ok, nota: 'x'.repeat(201) }), /200/);
+});
+
+test('permisos: se ven al abrir la ficha; solo la ADMIN registra; registrar recarga la lista', async () => {
+  const registrados = [];
+  let pedidos = 0;
+  const v = vistaFalsa();
+  const p = new PanelPresenter(v, modelo({
+    permisos: async () => { pedidos++; return [{ id: 3, type: 'VACACIONES', from: '2027-01-11', to: '2027-01-22', status: 'APROBADO' }]; },
+    registrarPermiso: async (id, datos) => { registrados.push([id, datos]); return { id: 4 }; },
+  }), reloj);
+  await p.iniciar();
+  await p.accionEmpleado('permisos', { id: 7, name: 'Ana' });
+  assert.equal(v.ultima('mostrarPermisos').args[2], true);
+
+  await p.registrarPermiso({ tipo: 'VACACIONES', desde: '2027-02-01', hasta: '2027-01-01', nota: '' });
+  assert.equal(registrados.length, 0);   // fechas al revés: no se envía
+
+  const datos = { tipo: 'PERMISO_MEDICO', desde: '2027-02-01', hasta: '2027-02-03', nota: '' };
+  await p.registrarPermiso(datos);
+  assert.deepEqual(registrados, [[7, datos]]);
+  assert.equal(pedidos, 2);
+
+  const v2 = vistaFalsa();
+  const p2 = new PanelPresenter(v2, modelo({ perfil: async () => lectura }), reloj);
+  await p2.iniciar();
+  await p2.accionEmpleado('permisos', { id: 7 });
+  assert.equal(v2.ultima('mostrarPermisos').args[2], false);
+});
+
+test('historial: un permiso muestra su tipo y sus fechas, sin la observación', () => {
+  assert.deepEqual(describirCambio({ action: 'LEAVE_CREATED', changes: {
+    employee: { before: null, after: 'A1 · Ana' }, leaveType: { before: null, after: 'VACACIONES' },
+    from: { before: null, after: '2027-01-11' }, to: { before: null, after: '2027-01-22' } } }).detalles,
+  ['Empleado: A1 · Ana', 'Tipo: Vacaciones', 'Desde: 11/01/2027', 'Hasta: 22/01/2027']);
 });
 
 test('periodo laboral en palabras', () => {

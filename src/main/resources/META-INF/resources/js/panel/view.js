@@ -1,10 +1,10 @@
 import { aviso, crear, mostrarSolo, porId } from '../shared/dom.js';
 import { fechaCorta, fechaLarga, hora } from '../shared/tiempo.js';
-import { DIAS, duracion, periodoLaboral, urlFoto } from './model.js';
+import { DIAS, diaDeFeriado, duracion, periodoLaboral, TIPOS_PERMISO, urlFoto } from './model.js';
 import { horasYMinutos } from './reporte.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
-const PARTES = ['modo', 'sedes', 'horario', 'reglas'];
+const PARTES = ['modo', 'sedes', 'horario', 'reglas', 'feriados'];
 const TOAST_MS = 4500;
 
 const MODOS = { TABLET: 'Tablet de la entrada', DESK: 'Su computadora' };
@@ -256,6 +256,17 @@ export class PanelView {
 
   alQuitarTeletrabajo(manejador) {
     this.manejadorQuitarTeletrabajo = manejador;
+  }
+
+  /** registrar({ tipo, desde, hasta, nota }) · anular(permiso) */
+  alPermisos({ registrar, anular }) {
+    porId('permiso-tipo').replaceChildren(...Object.entries(TIPOS_PERMISO).map(([valor, texto]) => opcion(valor, texto)));
+    porId('form-permiso').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      registrar({ tipo: porId('permiso-tipo').value, desde: porId('permiso-desde').value,
+        hasta: porId('permiso-hasta').value, nota: porId('permiso-nota').value });
+    });
+    this.manejadorAnularPermiso = anular;
   }
 
   /** Los valores del formulario de reglas, como números (NaN si el campo está vacío). */
@@ -772,11 +783,16 @@ export class PanelView {
     this.mostrarErrorTeletrabajo(null);
     porId('ficha-periodos').replaceChildren();
     porId('ficha-periodos').hidden = true;
+    porId('lista-permisos').replaceChildren();
+    porId('form-permiso').reset();
+    porId('form-permiso').hidden = true;
+    this.mostrarErrorPermisos(null);
     this.#pintarFicha(empleado);
     aviso(porId('error-ficha'), null);
     const ficha = porId('ficha-empleado');
     if (!ficha.open) ficha.showModal();
     this.manejadorAccion('historial-laboral', empleado);
+    this.manejadorAccion('permisos', empleado);
     if (empleado.active && this.permitidas.teletrabajo) this.manejadorAccion('teletrabajo', empleado);
   }
 
@@ -886,6 +902,38 @@ export class PanelView {
     porId('form-teletrabajo').hidden = !puedeCambiar;
     porId('teletrabajo-desde').min = hoy;
     porId('teletrabajo-hasta').min = hoy;
+  }
+
+  /** Los anulados se ven tachados: el historial no se borra. */
+  mostrarPermisos(empleado, permisos, puedeCambiar) {
+    if (this.empleadoFicha?.id !== empleado.id) return;   // la ficha ya se cerró o es de otra persona
+    porId('lista-permisos').replaceChildren(...permisos.map((p) => {
+      const li = crear('li', 'periodos__fila');
+      const fechas = p.from === p.to ? fechaDia(p.from) : `Del ${fechaDia(p.from)} al ${fechaDia(p.to)}`;
+      const texto = crear('span', null, `${TIPOS_PERMISO[p.type] ?? p.type} · ${fechas}`);
+      if (p.note) texto.title = p.note;
+      li.append(texto);
+      if (p.status === 'ANULADO') {
+        texto.classList.add('tachado');
+        li.append(crear('span', 'chip', 'Anulado'));
+      } else if (puedeCambiar && p.status === 'APROBADO') {
+        const anular = crear('button', 'boton boton--secundario boton--compacto', 'Anular');
+        anular.type = 'button';
+        anular.addEventListener('click', () => this.manejadorAnularPermiso(p));
+        li.append(anular);
+      }
+      return li;
+    }));
+    porId('sin-permisos').hidden = permisos.length > 0;
+    porId('form-permiso').hidden = !puedeCambiar;
+  }
+
+  mostrarErrorPermisos(mensaje) {
+    aviso(porId('error-permisos'), mensaje);
+  }
+
+  limpiarFormPermiso() {
+    porId('form-permiso').reset();
   }
 
   mostrarErrorTeletrabajo(mensaje) {
@@ -1007,6 +1055,71 @@ export class PanelView {
     porId('regla-validar-red').checked = validateNetwork;
     porId('reglas-por-defecto').hidden = !byDefault;
     delete porId('form-reglas').dataset.sucio;
+  }
+
+  // ---------- Feriados ----------
+  /** cambiarAnio(-1 | +1) · importar() · guardar({ id, fecha, nombre }) · quitar(feriado) */
+  alFeriados({ cambiarAnio, importar, guardar, quitar }) {
+    porId('feriados-anterior').addEventListener('click', () => cambiarAnio(-1));
+    porId('feriados-siguiente').addEventListener('click', () => cambiarAnio(1));
+    porId('feriados-importar').addEventListener('click', () => importar());
+    porId('form-feriado').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      guardar({ id: this.feriadoEditado?.id ?? null, fecha: porId('feriado-fecha').value,
+        nombre: porId('feriado-nombre').value });
+    });
+    porId('cancelar-feriado').addEventListener('click', () => this.editarFeriado(null));
+    this.quitarFeriado = quitar;
+  }
+
+  /** editable: solo la ADMIN ve los botones y el formulario. */
+  pintarFeriados({ year, holidays, templateAvailable }, { editable }) {
+    porId('feriados-anio').textContent = String(year);
+    const importar = porId('feriados-importar');
+    importar.textContent = `Cargar feriados nacionales de ${year}`;
+    importar.hidden = !(editable && templateAvailable);
+    porId('feriados-sin-plantilla').hidden = !(editable && !templateAvailable);
+    porId('feriados-vacio').hidden = holidays.length > 0;
+    porId('lista-feriados').replaceChildren(...holidays.map((f) => this.#filaFeriado(f, editable)));
+    porId('form-feriado').hidden = !editable;
+    if (!this.feriadoEditado) {
+      porId('feriado-fecha').min = `${year}-01-01`;
+      porId('feriado-fecha').max = `${year}-12-31`;
+    }
+  }
+
+  #filaFeriado(feriado, editable) {
+    const li = crear('li', 'periodos__fila');
+    li.append(crear('span', null, `${diaDeFeriado(feriado.date)} · ${feriado.name}`));
+    if (feriado.origin === 'PLANTILLA') li.append(crear('span', 'chip', 'Nacional'));
+    if (editable) {
+      const cambiar = crear('button', 'boton boton--secundario boton--compacto', 'Cambiar');
+      cambiar.type = 'button';
+      cambiar.addEventListener('click', () => this.editarFeriado(feriado));
+      const quitar = crear('button', 'boton boton--secundario boton--compacto', 'Quitar');
+      quitar.type = 'button';
+      quitar.addEventListener('click', () => this.quitarFeriado(feriado));
+      li.append(cambiar, quitar);
+    }
+    return li;
+  }
+
+  /** feriado null = volver a «Agregar». */
+  editarFeriado(feriado) {
+    this.feriadoEditado = feriado;
+    porId('titulo-form-feriado').textContent = feriado ? 'Cambiar feriado' : 'Agregar un feriado';
+    porId('guardar-feriado').textContent = feriado ? 'Guardar cambio' : 'Agregar feriado';
+    porId('cancelar-feriado').hidden = !feriado;
+    porId('feriado-fecha').value = feriado?.date ?? '';
+    porId('feriado-nombre').value = feriado?.name ?? '';
+    porId('feriado-fecha').min = '';   // un traslado puede cambiar de año (31/12 → 02/01)
+    porId('feriado-fecha').max = '';
+    aviso(porId('error-feriados'), null);
+    if (feriado) porId('feriado-nombre').focus();
+  }
+
+  mostrarErrorFeriados(mensaje) {
+    aviso(porId('error-feriados'), mensaje);
   }
 
   mostrarErrorReglas(mensaje) {

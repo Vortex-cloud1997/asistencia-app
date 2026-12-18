@@ -87,6 +87,23 @@ public enum CoreError implements ErrorCode {
     PERIODO_NO_VALIDO(INVALID_INPUT, "Elige un período de hasta 62 días, con la fecha final igual o posterior "
             + "a la inicial."),
 
+    // Permisos (justificaciones)
+    PERMISO_NO_VALIDO(INVALID_INPUT, "Revisa el permiso: tipo, fechas en orden (hasta un año) y una observación de "
+            + "hasta 200 caracteres."),
+    PERMISO_FUERA_DEL_EMPLEO(INVALID_INPUT, "Las fechas del permiso deben caer mientras trabaja en la empresa."),
+    PERMISO_SE_CRUZA(CONFLICT, "Ya tiene un permiso en esas fechas."),
+    PERMISO_NO_ENCONTRADO(NOT_FOUND, "Permiso no encontrado."),
+    PERMISO_YA_ANULADO(CONFLICT, "Ese permiso ya estaba anulado."),
+
+    // Feriados
+    FERIADO_NO_VALIDO(INVALID_INPUT, "Revisa el feriado: una fecha y un nombre de hasta 80 caracteres."),
+    FERIADO_YA_EXISTE(CONFLICT, "Ya hay un feriado en esa fecha."),
+    FERIADO_NO_ENCONTRADO(NOT_FOUND, "Feriado no encontrado."),
+    PLANTILLA_DE_FERIADOS_NO_ENCONTRADA(NOT_FOUND, "Todavía no hay feriados nacionales cargados para ese año. "
+            + "Puedes agregarlos uno por uno."),
+    PLANTILLA_DE_FERIADOS_NO_VALIDA(INVALID_INPUT, "Revisa la lista: fechas de ese año, sin repetir, cada una con "
+            + "su nombre."),
+
     // Historial de cambios
     HISTORIAL_FILTRO_NO_VALIDO(INVALID_INPUT, "Elige un rango de hasta 3 meses, con la fecha final igual o posterior "
             + "a la inicial."),

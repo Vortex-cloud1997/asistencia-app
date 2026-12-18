@@ -30,7 +30,8 @@ public class AuditEntryEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
 
-    @Column(name = "company_id", nullable = false)
+    /** null solo en cambios globales del operador (V21). */
+    @Column(name = "company_id")
     public Long companyId;
 
     @Enumerated(EnumType.STRING)

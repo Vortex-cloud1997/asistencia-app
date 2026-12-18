@@ -893,6 +893,8 @@
   .opcion-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 
   .periodos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .tachado { text-decoration: line-through; color: var(--tinta-2); }
+  .feriados__anio { min-width: 4ch; text-align: center; font-size: var(--t-l); font-variant-numeric: tabular-nums; }
   .periodos__fila {
     display: flex;
     flex-wrap: wrap;

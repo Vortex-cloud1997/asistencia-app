@@ -15,6 +15,8 @@ public enum Permission {
     PIN_RESET,
     /** Liberar el celular registrado de un empleado (modo escritorio) para que registre otro. */
     DEVICE_RELEASE,
+    /** Registrar y anular permisos (vacaciones, permiso médico…): decisión de RR. HH., solo el rol ADMIN. */
+    LEAVE_MANAGE,
     /** Registrar y quitar períodos de teletrabajo (decisión de RR. HH.: solo el rol ADMIN). */
     REMOTE_WORK_MANAGE,
     /** Dar de alta, de baja y reactivar empleados. */

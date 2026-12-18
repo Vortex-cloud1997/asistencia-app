@@ -364,6 +364,7 @@
         <button class="subpestana" type="button" data-parte="sedes">Sedes</button>
         <button class="subpestana" type="button" data-parte="horario">Horario</button>
         <button class="subpestana" type="button" data-parte="reglas">Reglas</button>
+        <button class="subpestana" type="button" data-parte="feriados">Feriados</button>
       </nav>
 
       <p id="error-configuracion" class="aviso aviso--peligro" role="alert" hidden></p>
@@ -543,6 +544,42 @@
           </div>
         </form>
       </div>
+
+      <!-- Feriados: valen hacia atrás (agregar uno pasado quita las ausencias de ese día) -->
+      <div id="parte-feriados" class="parte" hidden>
+        <div class="configuracion">
+          <h2 class="titulo-seccion">Feriados</h2>
+          <p class="silencioso">Esos días nadie queda ausente. Si alguien marca, la marca se guarda igual.</p>
+          <div class="barra" role="group" aria-label="Año">
+            <button id="feriados-anterior" class="boton boton--secundario boton--compacto" type="button" aria-label="Año anterior">‹</button>
+            <strong id="feriados-anio" class="feriados__anio" aria-live="polite"></strong>
+            <button id="feriados-siguiente" class="boton boton--secundario boton--compacto" type="button" aria-label="Año siguiente">›</button>
+            <button id="feriados-importar" class="boton boton--secundario boton--compacto barra__final" type="button" hidden></button>
+          </div>
+          <p id="feriados-sin-plantilla" class="silencioso" hidden>Todavía no hay feriados nacionales cargados para este año. Puedes agregarlos uno por uno.</p>
+          <ul id="lista-feriados" class="periodos"></ul>
+          <p id="feriados-vacio" class="silencioso" hidden>Este año no tiene feriados.</p>
+          <form id="form-feriado" class="configuracion" novalidate>
+            <h3 id="titulo-form-feriado" class="ficha__titulo">Agregar un feriado</h3>
+            <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
+              <div class="campo">
+                <label for="feriado-fecha">Fecha</label>
+                <input id="feriado-fecha" type="date" required>
+              </div>
+              <div class="campo campo--ancho">
+                <label for="feriado-nombre">Nombre</label>
+                <input id="feriado-nombre" maxlength="80" autocomplete="off" required>
+                <span class="silencioso">Por ejemplo, la fiesta de tu ciudad.</span>
+              </div>
+            </div>
+            <p id="error-feriados" class="aviso aviso--peligro" role="alert" hidden></p>
+            <div class="acciones-form">
+              <button id="guardar-feriado" class="boton boton--primario" type="submit">Agregar feriado</button>
+              <button id="cancelar-feriado" class="boton boton--secundario" type="button" hidden>Cancelar</button>
+            </div>
+          </form>
+        </div>
+      </div>
     </section>
 
     <!-- ===== Historial: la bitácora de auditoría (todos los roles la ven; nadie la edita) ===== -->
@@ -647,6 +684,36 @@
         <button class="boton boton--secundario boton--compacto" type="submit">Agregar fechas</button>
       </form>
       <p id="error-teletrabajo" class="aviso aviso--peligro" role="alert" hidden></p>
+    </section>
+
+    <section id="ficha-bloque-permisos" class="ficha__bloque">
+      <h3 class="ficha__titulo">Permisos</h3>
+      <p class="ficha__texto">Vacaciones, permisos médicos y otras justificaciones: esos días no cuentan como ausencia. Se pueden registrar después (cuando llega el certificado).</p>
+      <ul id="lista-permisos" class="periodos"></ul>
+      <p id="sin-permisos" class="ficha__texto" hidden>No tiene permisos desde el mes pasado.</p>
+      <form id="form-permiso" class="configuracion" novalidate>
+        <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
+          <div class="campo">
+            <label for="permiso-tipo">Tipo</label>
+            <select id="permiso-tipo" required></select>
+          </div>
+          <div class="campo">
+            <label for="permiso-desde">Desde</label>
+            <input id="permiso-desde" type="date" required>
+          </div>
+          <div class="campo">
+            <label for="permiso-hasta">Hasta</label>
+            <input id="permiso-hasta" type="date" required>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="permiso-nota">Observación <span class="opcional">(opcional)</span></label>
+          <input id="permiso-nota" maxlength="200" autocomplete="off">
+          <span class="silencioso">Sin datos médicos: el certificado lo guarda Recursos Humanos.</span>
+        </div>
+        <button class="boton boton--secundario boton--compacto" type="submit">Registrar permiso</button>
+      </form>
+      <p id="error-permisos" class="aviso aviso--peligro" role="alert" hidden></p>
     </section>
 
     <section id="ficha-bloque-horario" class="ficha__bloque">

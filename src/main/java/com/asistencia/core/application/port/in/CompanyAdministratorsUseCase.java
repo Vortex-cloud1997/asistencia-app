@@ -2,6 +2,7 @@ package com.asistencia.core.application.port.in;
 
 import com.asistencia.core.application.port.in.ManageAdministratorsUseCase.CreatedAdministrator;
 import com.asistencia.core.application.port.in.ManageAdministratorsUseCase.IssuedLink;
+import com.asistencia.core.domain.model.AuditEntry.Actor;
 
 import java.util.List;
 
@@ -14,14 +15,16 @@ public interface CompanyAdministratorsUseCase {
     List<AdministratorSummary> listar(Long companyId);
 
     /** @param rol ADMIN, SUPPORT o READER */
-    CreatedAdministrator crear(Long companyId, String nombre, String correo, String rol);
+    CreatedAdministrator crear(Long companyId, String nombre, String correo, String rol, Actor quien, String ip);
 
-    void cambiarRol(Long companyId, Long actorId, Long administratorId, String rol);
+    /** {@code quien} no puede cambiar su propio rol. */
+    void cambiarRol(Long companyId, Long administratorId, String rol, Actor quien, String ip);
 
-    void desactivar(Long companyId, Long actorId, Long administratorId);
+    /** {@code quien} no puede darse de baja. */
+    void desactivar(Long companyId, Long administratorId, Actor quien, String ip);
 
-    /** Activación si aún no tiene contraseña; restablecimiento si ya la tiene. */
-    IssuedLink nuevoEnlace(Long companyId, Long administratorId);
+    /** Activación si aún no tiene contraseña; restablecimiento si ya la tiene. La bitácora nunca guarda el enlace. */
+    IssuedLink nuevoEnlace(Long companyId, Long administratorId, Actor quien, String ip);
 
     /** @param activated false mientras no defina su contraseña con el enlace */
     record AdministratorSummary(Long id, String name, String email, String role, boolean active, boolean activated) {

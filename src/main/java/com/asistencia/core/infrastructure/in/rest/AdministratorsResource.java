@@ -7,11 +7,14 @@ import com.asistencia.core.application.port.in.ManageAdministratorsUseCase.Creat
 import com.asistencia.core.application.port.in.ManageAdministratorsUseCase.IssuedLink;
 import com.asistencia.core.domain.model.Permission;
 import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.quarkus.logging.Log;
+import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -66,10 +69,12 @@ public class AdministratorsResource {
             content = @Content(schema = @Schema(implementation = CreatedAdministrator.class)))
     @APIResponse(responseCode = "400", description = "Nombre, correo o rol no válidos")
     @APIResponse(responseCode = "409", description = "Ya existe una administradora con ese correo")
-    public Response create(NewAdministratorRequest request) {
+    @Audited
+    public Response create(NewAdministratorRequest request, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
         CreatedAdministrator creada = administradoras.crear(yo.companyId(), request == null ? null : request.name(),
-                request == null ? null : request.email(), request == null ? null : request.role());
+                request == null ? null : request.email(), request == null ? null : request.role(), yo.comoActor(),
+                ClientIp.de(http));
         Log.infof("Panel: administradora %d creó a la administradora %d", yo.id(), creada.id());
         return Response.status(Response.Status.CREATED).entity(creada).build();
     }
@@ -81,9 +86,11 @@ public class AdministratorsResource {
     @APIResponse(responseCode = "400", description = "Rol no válido")
     @APIResponse(responseCode = "404", description = "Administradora no encontrada en la empresa")
     @APIResponse(responseCode = "409", description = "Es su propio rol, o dejaría a la empresa sin ninguna ADMIN activa")
-    public Response changeRole(@PathParam("id") Long id, RoleRequest request) {
+    @Audited
+    public Response changeRole(@PathParam("id") Long id, RoleRequest request, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
-        administradoras.cambiarRol(yo.companyId(), yo.id(), id, request == null ? null : request.role());
+        administradoras.cambiarRol(yo.companyId(), id, request == null ? null : request.role(), yo.comoActor(),
+                ClientIp.de(http));
         Log.infof("Panel: administradora %d cambió el rol de la administradora %d a %s", yo.id(), id,
                 request == null ? null : request.role());
         return Response.noContent().build();
@@ -95,9 +102,10 @@ public class AdministratorsResource {
     @APIResponse(responseCode = "204", description = "Administradora dada de baja")
     @APIResponse(responseCode = "404", description = "Administradora no encontrada en la empresa")
     @APIResponse(responseCode = "409", description = "Es ella misma, o dejaría a la empresa sin ninguna ADMIN activa")
-    public Response deactivate(@PathParam("id") Long id) {
+    @Audited
+    public Response deactivate(@PathParam("id") Long id, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
-        administradoras.desactivar(yo.companyId(), yo.id(), id);
+        administradoras.desactivar(yo.companyId(), id, yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d dio de baja a la administradora %d", yo.id(), id);
         return Response.noContent().build();
     }
@@ -109,9 +117,10 @@ public class AdministratorsResource {
     @APIResponse(responseCode = "201", description = "Enlace emitido",
             content = @Content(schema = @Schema(implementation = IssuedLink.class)))
     @APIResponse(responseCode = "404", description = "Administradora no encontrada en la empresa")
-    public Response newAccessLink(@PathParam("id") Long id) {
+    @Audited
+    public Response newAccessLink(@PathParam("id") Long id, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
-        IssuedLink enlace = administradoras.nuevoEnlace(yo.companyId(), id);
+        IssuedLink enlace = administradoras.nuevoEnlace(yo.companyId(), id, yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d emitió un enlace para la administradora %d", yo.id(), id);
         return Response.status(Response.Status.CREATED).entity(enlace).build();
     }

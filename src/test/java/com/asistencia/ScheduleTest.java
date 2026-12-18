@@ -180,12 +180,13 @@ class ScheduleTest {
         panel(admin).get(HORARIO).then().body("upcoming", hasSize(0));
 
         // Bitácora: programó (hoy), programó y corrigió (futuro), canceló; lo más reciente primero
-        panel(admin).get("/api/admin/audit").then()
-                .body("action", is(List.of("SCHEDULE_CANCELLED", "SCHEDULE_SAVED", "SCHEDULE_SAVED", "SCHEDULE_SAVED")))
-                .body("[3].changes.monday.before", nullValue())
-                .body("[3].changes.monday.after", is("08:00–16:00"))
-                .body("[1].changes.toleranceMinutes.before", is(5))
-                .body("[1].changes.toleranceMinutes.after", is(10));
+        panel(admin).get("/api/admin/audit?action=SCHEDULE_CANCELLED").then().body("$", hasSize(1));
+        panel(admin).get("/api/admin/audit?action=SCHEDULE_SAVED").then()
+                .body("$", hasSize(3))
+                .body("[2].changes.monday.before", nullValue())
+                .body("[2].changes.monday.after", is("08:00–16:00"))
+                .body("[0].changes.toleranceMinutes.before", is(5))
+                .body("[0].changes.toleranceMinutes.after", is(10));
     }
 
     @Test
@@ -199,7 +200,7 @@ class ScheduleTest {
         Map<String, Object> igual = Map.of("from", hoy().toString(), "toleranceMinutes", 5,
                 "days", List.of(Map.of("day", "MONDAY", "start", "08:00", "end", "08:00")));
         panel(admin).body(igual).post(HORARIO).then().statusCode(400);
-        panel(admin).get("/api/admin/audit").then().body("$", hasSize(0));
+        panel(admin).get("/api/admin/audit?action=SCHEDULE_SAVED").then().body("$", hasSize(0));
     }
 
     @Test

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
-  describirCambio, duracion, filtrarEmpleados, problemaDeHorario, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
+  consultaHistorial, describirCambio, duracion, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario,
+  problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
@@ -572,6 +573,70 @@ test('historial: cada cambio en palabras, en el orden del formulario; lo descono
   });
   assert.deepEqual(describirCambio({ action: 'ALGO_NUEVO', changes: { color: { before: null, after: '#fff' } } }),
     { accion: 'ALGO_NUEVO', detalles: ['color: — → #fff'] });
+});
+
+test('historial: un alta muestra sus datos sin flecha; un cambio, antes → después; nunca el PIN', () => {
+  assert.deepEqual(describirCambio({
+    action: 'EMPLOYEE_CREATED',
+    changes: { employee: { before: null, after: 'A1 · Ana' }, punchMode: { before: null, after: 'DESK' },
+      site: { before: null, after: 'Oficina sur' } },
+  }), {
+    accion: 'Dio de alta un empleado',
+    detalles: ['Empleado: A1 · Ana', 'Sede: Oficina sur', 'Cómo marca: desde su computadora'],
+  });
+  assert.deepEqual(describirCambio({
+    action: 'EMPLOYEE_SITE_CHANGED',
+    changes: { employee: { before: null, after: 'A1 · Ana' }, site: { before: 'Matriz', after: 'Oficina sur' } },
+  }).detalles, ['Empleado: A1 · Ana', 'Sede: Matriz → Oficina sur']);
+  assert.deepEqual(describirCambio({ action: 'EMPLOYEE_PIN_RESET', changes: { employee: { before: null, after: 'A1 · Ana' } } }),
+    { accion: 'Restableció el PIN de un empleado', detalles: ['Empleado: A1 · Ana'] });
+});
+
+test('historial: en teletrabajo «from» es «Desde»; en el horario, «Rige desde»', () => {
+  assert.deepEqual(describirCambio({
+    action: 'REMOTE_WORK_REMOVED',
+    changes: { employee: { before: null, after: 'A1 · Ana' }, from: { before: '2027-01-05', after: null },
+      to: { before: '2027-01-09', after: null } },
+  }).detalles, ['Empleado: A1 · Ana', 'Desde: 05/01/2027', 'Hasta: 09/01/2027']);
+});
+
+test('historial: la consulta lleva solo los filtros elegidos', () => {
+  assert.equal(consultaHistorial(0), 'page=0');
+  assert.equal(consultaHistorial(2, { accion: 'EMPLOYEE_PIN_RESET', empleadoId: '7', desde: '2026-12-01', hasta: '' }),
+    'page=2&action=EMPLOYEE_PIN_RESET&employeeId=7&from=2026-12-01');
+});
+
+test('historial: rango de fechas en orden y de hasta 3 meses (como el servidor)', () => {
+  assert.equal(problemaDeFiltroHistorial({}), null);
+  assert.equal(problemaDeFiltroHistorial({ desde: '2026-12-01' }), null);
+  assert.equal(problemaDeFiltroHistorial({ desde: '2026-10-01', hasta: '2027-01-01' }), null);
+  assert.match(problemaDeFiltroHistorial({ desde: '2026-10-01', hasta: '2027-01-02' }), /3 meses/);
+  assert.match(problemaDeFiltroHistorial({ desde: '2026-12-10', hasta: '2026-12-01' }), /posterior/);
+});
+
+test('historial: filtrar vuelve a la primera página con el filtro; un rango malo no consulta', async () => {
+  const pedidos = [];
+  const p = new PanelPresenter(vista, modelo({ historial: async (pagina, filtro) => { pedidos.push([pagina, filtro]); return []; } }),
+    reloj);
+  await p.iniciar();
+  await p.filtrarHistorial({ accion: '', empleadoId: '', desde: '2026-12-10', hasta: '2026-12-01' });
+  assert.equal(pedidos.length, 0);
+  assert.match(vista.ultima('mostrarErrorHistorial').args[0], /posterior/);
+
+  const filtro = { accion: 'SITE_CREATED', empleadoId: '', desde: '', hasta: '' };
+  await p.filtrarHistorial(filtro);
+  assert.deepEqual(pedidos, [[0, filtro]]);
+  await p.cargarHistorial({ masAntiguos: true });
+  assert.deepEqual(pedidos[1], [1, filtro]);   // «Ver más» sigue con el mismo filtro
+});
+
+test('historial: los filtros traen todas las acciones y, si su rol puede, los empleados', async () => {
+  const p = new PanelPresenter(vista, modelo({ empleados: async () => [{ id: 7, code: 'A1', name: 'Ana' }] }), reloj);
+  await p.iniciar();
+  await p.prepararFiltrosHistorial();
+  const { acciones, empleados } = vista.ultima('llenarFiltrosHistorial').args[0];
+  assert.ok(acciones.some(([codigo]) => codigo === 'EMPLOYEE_PIN_RESET'));
+  assert.deepEqual(empleados, [{ id: 7, code: 'A1', name: 'Ana' }]);
 });
 
 test('reglas: se guardan con la versión que se leyó; una versión vieja muestra las actuales', async () => {

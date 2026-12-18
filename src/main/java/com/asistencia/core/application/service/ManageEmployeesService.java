@@ -11,7 +11,9 @@ import com.asistencia.core.application.port.out.RemoteWorkRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.AuditEntry.Actor;
+import com.asistencia.core.domain.model.AuditEntry.Change;
 import com.asistencia.core.domain.model.AuditEntry;
+import com.asistencia.core.domain.model.CoreAuditAction;
 import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmployeeSession.Channel;
 import com.asistencia.core.domain.model.EmployeeSession.RevokeReason;
@@ -23,6 +25,7 @@ import jakarta.transaction.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -66,7 +69,7 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
     @Override
     @Transactional
     public CreatedEmployee crear(Long companyId, Long siteId, PunchMode modo, String codigo, String nombre,
-                                 String cargo) {
+                                 String cargo, Actor quien, String ip) {
         String pin = secretos.nuevoPinTemporal();
         OfficeSite sede = (siteId == null ? sedes.principalDe(companyId) : sedes.deLaEmpresa(companyId, siteId))
                 .orElseThrow(() -> new DomainException(CoreError.SEDE_NO_ENCONTRADA));
@@ -81,38 +84,51 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
             throw new DomainException(CoreError.CODIGO_YA_REGISTRADO);
         }
         Employee creado = empleados.guardar(nuevo);
+        Map<String, Change> cambios = new LinkedHashMap<>();
+        if (creado.cargo() != null) {
+            cambios.put("position", Change.nuevo(creado.cargo()));
+        }
+        cambios.put("site", Change.nuevo(sede.nombre()));
+        cambios.put("punchMode", Change.nuevo(creado.modo().name()));
+        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_CREATED, creado, cambios);
         return new CreatedEmployee(creado.id(), creado.codigo(), creado.nombre(), pin);
     }
 
     @Override
     @Transactional
-    public TemporaryPin restablecerPin(Long companyId, Long employeeId) {
+    public TemporaryPin restablecerPin(Long companyId, Long employeeId, Actor quien, String ip) {
         Employee empleado = deLaEmpresa(companyId, employeeId);
         String pin = secretos.nuevoPinTemporal();
         empleados.guardar(empleado.conPinTemporal(secretos.hashPin(pin)));
         // Quien conocía el PIN anterior pierde el acceso en su celular
         sesiones.revokeActive(empleado.id(), reloj.instant(), RevokeReason.PIN_CHANGED);
+        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_PIN_RESET, empleado, Map.of());   // el PIN nunca
         return new TemporaryPin(pin);
     }
 
     @Override
     @Transactional
-    public void desactivar(Long companyId, Long employeeId) {
+    public void desactivar(Long companyId, Long employeeId, Actor quien, String ip) {
         Employee empleado = deLaEmpresa(companyId, employeeId);
         empleados.guardar(empleado.desactivado());
         sesiones.revokeActive(empleado.id(), reloj.instant(), RevokeReason.ADMIN);
+        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_DEACTIVATED, empleado,
+                Map.of("active", new Change(empleado.activo(), false)));
     }
 
     @Override
     @Transactional
-    public void reactivar(Long companyId, Long employeeId) {
-        empleados.guardar(deLaEmpresa(companyId, employeeId).reactivado());
+    public void reactivar(Long companyId, Long employeeId, Actor quien, String ip) {
+        Employee empleado = deLaEmpresa(companyId, employeeId);
+        empleados.guardar(empleado.reactivado());
+        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_REACTIVATED, empleado,
+                Map.of("active", new Change(empleado.activo(), true)));
     }
 
     /** Bloquea la fila: un cambio de PIN no se cruza con una marcación en curso del mismo empleado. */
     @Override
     @Transactional
-    public void cambiarSede(Long companyId, Long employeeId, Long siteId) {
+    public void cambiarSede(Long companyId, Long employeeId, Long siteId, Actor quien, String ip) {
         Employee empleado = deLaEmpresa(companyId, employeeId);
         OfficeSite sede = sedes.deLaEmpresa(companyId, siteId == null ? -1L : siteId)
                 .orElseThrow(() -> new DomainException(CoreError.SEDE_NO_ENCONTRADA));
@@ -120,17 +136,29 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
             throw new DomainException(CoreError.SEDE_INACTIVA);
         }
         exigirUbicacionSiMarcaDesdeSuPc(empleado.modo(), sede);
+        if (sede.id().equals(empleado.siteId())) {
+            return;   // ya estaba ahí: nada que guardar ni que auditar
+        }
+        String anterior = sedes.deLaEmpresa(companyId, empleado.siteId()).map(OfficeSite::nombre).orElse(null);
         empleados.guardar(empleado.enSede(siteId));
+        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_SITE_CHANGED, empleado,
+                Map.of("site", new Change(anterior, sede.nombre())));
     }
 
     @Override
     @Transactional
-    public void cambiarModo(Long companyId, Long employeeId, PunchMode modo) {
-        Employee empleado = deLaEmpresa(companyId, employeeId).conModo(modo);   // valida que venga
+    public void cambiarModo(Long companyId, Long employeeId, PunchMode modo, Actor quien, String ip) {
+        Employee antes = deLaEmpresa(companyId, employeeId);
+        Employee empleado = antes.conModo(modo);   // valida que venga
         OfficeSite sede = sedes.deLaEmpresa(companyId, empleado.siteId())
                 .orElseThrow(() -> new DomainException(CoreError.SEDE_NO_ENCONTRADA));
         exigirUbicacionSiMarcaDesdeSuPc(modo, sede);
+        if (antes.modo() == modo) {
+            return;   // ya marcaba así: nada que guardar ni que auditar
+        }
         empleados.guardar(empleado);
+        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_PUNCH_MODE_CHANGED, antes,
+                Map.of("punchMode", new Change(antes.modo().name(), modo.name())));
         if (modo == PunchMode.TABLET) {
             // La PC ya no le sirve: su sesión ahí se cierra (la del celular sigue, ahora muestra su QR)
             sesiones.revokeActive(empleado.id(), Channel.DESK, reloj.instant(), RevokeReason.ADMIN);
@@ -148,11 +176,18 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
             return;   // sin cambios: nada que guardar ni que auditar
         }
         empleados.guardar(empleado.conControlHorario(controlado));
-        auditoria.registrar(AuditEntry.nueva(companyId, quien, AuditEntry.CONTROL_HORARIO_CAMBIADO,
-                AuditEntry.EMPLEADO, empleado.id(),
-                Map.of("attendanceControl", new AuditEntry.Change(empleado.controlHorario(), controlado),
-                        "employee", new AuditEntry.Change(null, empleado.codigo() + " · " + empleado.nombre())),
-                ip, reloj.instant()));
+        auditar(companyId, quien, ip, CoreAuditAction.EMPLOYEE_ATTENDANCE_CONTROL_CHANGED, empleado,
+                Map.of("attendanceControl", new Change(empleado.controlHorario(), controlado)));
+    }
+
+    /** Toda fila de un empleado lleva primero a quién le tocó (una copia: el acta no cambia si lo renombran). */
+    private void auditar(Long companyId, Actor quien, String ip, CoreAuditAction accion, Employee empleado,
+                         Map<String, Change> cambios) {
+        Map<String, Change> conEmpleado = new LinkedHashMap<>();
+        conEmpleado.put("employee", Change.nuevo(empleado.codigo() + " · " + empleado.nombre()));
+        conEmpleado.putAll(cambios);
+        auditoria.registrar(AuditEntry.nueva(companyId, quien, accion, empleado.id(), empleado.id(), conEmpleado, ip,
+                reloj.instant()));
     }
 
     /** Quien marca desde su PC necesita que su sede tenga ubicación: si no, todo quedaría «fuera de zona». */

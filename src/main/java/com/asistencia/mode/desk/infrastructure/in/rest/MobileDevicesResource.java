@@ -4,16 +4,20 @@ import com.asistencia.core.application.port.in.AdminAccessUseCase.CurrentAdminis
 import com.asistencia.core.domain.model.Permission;
 import com.asistencia.core.infrastructure.in.rest.AdminOnly;
 import com.asistencia.core.infrastructure.in.rest.AdminResource;
+import com.asistencia.core.infrastructure.in.rest.Audited;
 import com.asistencia.core.infrastructure.in.rest.CurrentAdministratorHolder;
 import com.asistencia.core.infrastructure.in.rest.RequiresPermission;
 import com.asistencia.mode.desk.application.port.in.ManageMobileDevicesUseCase.RegisteredDevice;
 import com.asistencia.mode.desk.application.port.in.ManageMobileDevicesUseCase;
 import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.quarkus.logging.Log;
+import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -64,9 +68,10 @@ public class MobileDevicesResource {
     @APIResponse(responseCode = "204", description = "Celular liberado (o no tenía)")
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
-    public Response release(@PathParam("employeeId") Long employeeId) {
+    @Audited
+    public Response release(@PathParam("employeeId") Long employeeId, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
-        if (celulares.liberar(yo.companyId(), employeeId)) {
+        if (celulares.liberar(yo.companyId(), employeeId, yo.comoActor(), ClientIp.de(http))) {
             Log.infof("Panel: administradora %d liberó el celular del empleado %d", yo.id(), employeeId);
         }
         return Response.noContent().build();

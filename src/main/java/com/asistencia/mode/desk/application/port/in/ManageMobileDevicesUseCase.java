@@ -1,5 +1,7 @@
 package com.asistencia.mode.desk.application.port.in;
 
+import com.asistencia.core.domain.model.AuditEntry.Actor;
+
 import java.time.Instant;
 import java.util.List;
 
@@ -13,7 +15,7 @@ public interface ManageMobileDevicesUseCase {
      *
      * @return true si tenía un celular registrado
      */
-    boolean liberar(Long companyId, Long employeeId);
+    boolean liberar(Long companyId, Long employeeId, Actor quien, String ip);
 
     record RegisteredDevice(Long employeeId, Instant registeredAt) {
     }

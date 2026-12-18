@@ -546,8 +546,30 @@
         <h2 class="titulo-seccion">Historial de cambios</h2>
         <p class="silencioso">Quién cambió qué y cuándo. No se puede editar ni borrar.</p>
       </div>
+      <form id="filtros-historial" class="barra" role="search" aria-label="Filtrar el historial">
+        <div class="campo">
+          <label for="historial-accion">Acción</label>
+          <select id="historial-accion"><option value="">Todas</option></select>
+        </div>
+        <div class="campo">
+          <label for="historial-empleado">Empleado</label>
+          <select id="historial-empleado"><option value="">Todos</option></select>
+        </div>
+        <div class="rango-fechas" role="group" aria-label="Fechas">
+          <div class="campo">
+            <label for="historial-desde">Desde</label>
+            <input id="historial-desde" class="campo-fecha" type="date">
+          </div>
+          <div class="campo">
+            <label for="historial-hasta">Hasta</label>
+            <input id="historial-hasta" class="campo-fecha" type="date">
+          </div>
+        </div>
+        <button class="boton boton--compacto" type="submit">Filtrar</button>
+        <button id="limpiar-historial" class="boton boton--secundario boton--compacto" type="button">Limpiar</button>
+      </form>
       <p id="error-historial" class="aviso aviso--peligro" role="alert" hidden></p>
-      <p id="historial-vacio" class="silencioso" hidden>Todavía no hay cambios.</p>
+      <p id="historial-vacio" class="silencioso" hidden>No hay cambios que mostrar.</p>
       <div class="tabla-caja">
         <table>
           <thead>

@@ -52,6 +52,10 @@ public class AuditEntryEntity {
     @Column(name = "entidad_id")
     public Long entidadId;
 
+    /** El empleado afectado, si lo hay (V19). */
+    @Column(name = "employee_id")
+    public Long employeeId;
+
     /** {"campo": {"antes": x, "despues": y}} */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")

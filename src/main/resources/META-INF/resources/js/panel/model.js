@@ -83,7 +83,10 @@ export class PanelModel {
   cambiarControlHorario(id, controlado) {
     return this.llamar(`api/admin/employees/${id}/attendance-control`, { cuerpo: { controlled: controlado } });
   }
-  historial(pagina = 0) { return this.llamar(`api/admin/audit?page=${pagina}`, { metodo: 'GET' }); }
+  /** filtro: { accion, empleadoId, desde, hasta }, todos opcionales. */
+  historial(pagina = 0, filtro = {}) {
+    return this.llamar(`api/admin/audit?${consultaHistorial(pagina, filtro)}`, { metodo: 'GET' });
+  }
 
   // Sedes (verlas: quien ve empleados; cambiarlas: rol ADMIN)
   sedes() { return this.llamar('api/admin/sites', { metodo: 'GET' }); }
@@ -170,12 +173,74 @@ export function problemaDeHorario({ desde, tolerancia, dias }, hoy) {
 /** Cada página del historial trae como mucho esto (si trae menos, no hay más). */
 export const TAMANO_HISTORIAL = 50;
 
-const ACCIONES = {
+/** Un rango de fechas del historial abarca como mucho esto (igual que el servidor). */
+export const MESES_HISTORIAL = 3;
+
+/** Lo que se hizo, en palabras. El orden es el del filtro «Acción». */
+export const ACCIONES = {
+  EMPLOYEE_CREATED: 'Dio de alta un empleado',
+  EMPLOYEE_DEACTIVATED: 'Dio de baja un empleado',
+  EMPLOYEE_REACTIVATED: 'Reactivó un empleado',
+  EMPLOYEE_PIN_RESET: 'Restableció el PIN de un empleado',
+  EMPLOYEE_SITE_CHANGED: 'Cambió de sede a un empleado',
+  EMPLOYEE_PUNCH_MODE_CHANGED: 'Cambió cómo marca un empleado',
+  EMPLOYEE_ATTENDANCE_CONTROL_CHANGED: 'Cambió el control de horario de un empleado',
+  MOBILE_DEVICE_RELEASED: 'Liberó el celular de un empleado',
+  REMOTE_WORK_ADDED: 'Registró teletrabajo',
+  REMOTE_WORK_REMOVED: 'Quitó un período de teletrabajo',
   COMPANY_RULES_UPDATED: 'Cambió las reglas de marcación',
   SCHEDULE_SAVED: 'Programó el horario',
   SCHEDULE_CANCELLED: 'Canceló un horario programado',
-  EMPLOYEE_ATTENDANCE_CONTROL_CHANGED: 'Cambió el control de horario de un empleado',
+  SITE_CREATED: 'Agregó una sede',
+  SITE_UPDATED: 'Cambió una sede',
+  SITE_DEACTIVATED: 'Desactivó una sede',
+  SITE_REACTIVATED: 'Reactivó una sede',
+  DESK_MODE_CONFIGURED: 'Configuró el modo escritorio',
+  DESK_MODE_DISABLED: 'Volvió al modo tablet',
+  ADMINISTRATOR_CREATED: 'Dio acceso al panel a una persona',
+  ADMINISTRATOR_ROLE_CHANGED: 'Cambió el rol de una administradora',
+  ADMINISTRATOR_DEACTIVATED: 'Quitó el acceso al panel a una persona',
+  ADMINISTRATOR_ACCESS_LINK_ISSUED: 'Emitió un enlace de acceso al panel',
+  TABLET_REGISTERED: 'Registró una tablet',
+  TABLET_DEACTIVATED: 'Desactivó una tablet',
+  COMPANY_CREATED: 'Creó la empresa',
 };
+
+/** Acciones cuyos datos son valores (un alta, un período), no un «antes → después». */
+const SIN_FLECHA = new Set(['EMPLOYEE_CREATED', 'REMOTE_WORK_ADDED', 'REMOTE_WORK_REMOVED', 'SITE_CREATED',
+  'ADMINISTRATOR_CREATED', 'ADMINISTRATOR_ACCESS_LINK_ISSUED', 'TABLET_REGISTERED', 'COMPANY_CREATED']);
+
+/** Un mismo campo puede leerse distinto según la acción (en teletrabajo, «from» es «Desde», no «Rige desde»). */
+const ETIQUETAS_POR_ACCION = {
+  REMOTE_WORK_ADDED: { from: 'Desde' },
+  REMOTE_WORK_REMOVED: { from: 'Desde' },
+};
+
+/** Campos que solo dicen de quién o de qué se trata. */
+const CONTEXTO = new Set(['employee', 'administrator', 'tablet', 'site']);
+
+const MODOS = { TABLET: 'con tablet', DESK: 'desde su computadora' };
+const PROPOSITOS = { ACTIVATE: 'activar la cuenta', RESET: 'restablecer la contraseña' };
+
+/** La consulta del historial: solo los filtros que vienen. */
+export function consultaHistorial(pagina, { accion, empleadoId, desde, hasta } = {}) {
+  const q = new URLSearchParams({ page: String(pagina) });
+  if (accion) q.set('action', accion);
+  if (empleadoId) q.set('employeeId', String(empleadoId));
+  if (desde) q.set('from', desde);
+  if (hasta) q.set('to', hasta);
+  return q.toString();
+}
+
+/** El mismo límite que el servidor: con las dos fechas, en orden y hasta 3 meses. */
+export function problemaDeFiltroHistorial({ desde, hasta } = {}) {
+  if (!desde || !hasta) return null;
+  if (hasta < desde) return 'La fecha «Hasta» debe ser igual o posterior a «Desde».';
+  const limite = new Date(`${desde}T00:00:00Z`);
+  limite.setUTCMonth(limite.getUTCMonth() + MESES_HISTORIAL);
+  if (hasta > limite.toISOString().slice(0, 10)) return `Elige un rango de hasta ${MESES_HISTORIAL} meses.`;
+  return null;
+}
 
 /** 30 → «30 s»; 60 → «1 min»; 90 → «90 s». */
 export const duracion = (segundos) => (segundos % 60 === 0 ? `${segundos / 60} min` : `${segundos} s`);
@@ -185,16 +250,34 @@ const conGuion = (formato) => (v) => (v == null ? '—' : formato(v));
 /** «2027-01-05» → «05/01/2027» (es una fecha, no un instante: sin zona horaria). */
 const fechaDia = (iso) => iso.split('-').reverse().join('/');
 
+const siNo = (v) => (v ? 'sí' : 'no');
+
 const CAMPOS = {
   employee: ['Empleado', conGuion(String)],
+  administrator: ['Persona', conGuion(String)],
+  tablet: ['Tablet', conGuion(String)],
+  site: ['Sede', conGuion(String)],
+  code: ['Código', conGuion(String)],
+  name: ['Nombre', conGuion(String)],
+  position: ['Cargo', conGuion(String)],
+  email: ['Correo', conGuion(String)],
+  role: ['Rol', conGuion((v) => ROLES[v] ?? v)],
+  purpose: ['Para', conGuion((v) => PROPOSITOS[v] ?? v)],
+  active: ['Activo', siNo],
+  punchMode: ['Cómo marca', conGuion((v) => MODOS[v] ?? v)],
+  latitude: ['Latitud', conGuion(String)],
+  longitude: ['Longitud', conGuion(String)],
+  radiusM: ['Radio', conGuion((v) => `${v} m`)],
+  primaryColor: ['Color', conGuion(String)],
   minIntervalSeconds: ['Espera mínima entre marcaciones', (v) => duracion(v)],
   maxWorkdayHours: ['Jornada máxima', (v) => `${v} h`],
   outOfZone: ['Fuera de zona', (v) => (v === 'RECHAZAR' ? 'no se registra' : 'se registra')],
   validateNetwork: ['La tablet verifica la red', (v) => (v ? 'sí' : 'no')],
   from: ['Rige desde', conGuion(fechaDia)],
+  to: ['Hasta', conGuion(fechaDia)],
   toleranceMinutes: ['Tolerancia', conGuion((v) => `${v} min`)],
   ...Object.fromEntries(DIAS.map(([dia, nombre]) => [dia.toLowerCase(), [nombre, (v) => v ?? 'no se trabaja']])),
-  attendanceControl: ['Control de horario', (v) => (v ? 'sí' : 'no')],
+  attendanceControl: ['Control de horario', siNo],
 };
 
 /**
@@ -205,8 +288,10 @@ export function describirCambio({ action, changes = {} }) {
   const detalles = Object.entries(changes)
     .sort(([a], [b]) => orden(a) - orden(b))
     .map(([campo, { before, after }]) => {
-      const [etiqueta, formato] = CAMPOS[campo] ?? [campo, (v) => String(v ?? '—')];
-      if (campo === 'employee') return `${etiqueta}: ${formato(after)}`;   // a quién, no un cambio
+      const [general, formato] = CAMPOS[campo] ?? [campo, (v) => String(v ?? '—')];
+      const etiqueta = ETIQUETAS_POR_ACCION[action]?.[campo] ?? general;
+      if (CONTEXTO.has(campo) && before == null) return `${etiqueta}: ${formato(after)}`;   // de quién, no un cambio
+      if (SIN_FLECHA.has(action)) return `${etiqueta}: ${formato(after ?? before)}`;      // un alta o un período
       return `${etiqueta}: ${formato(before)} → ${formato(after)}`;
     });
   return { accion: ACCIONES[action] ?? action, detalles };

@@ -1,7 +1,7 @@
 import { hora, hoyIso, sumarDias } from '../shared/tiempo.js';
 import {
-  describirCambio, filtrarEmpleados, problemaDeHorario, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
-  ROLES, TAMANO_HISTORIAL,
+  ACCIONES, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
+  problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
 } from './model.js';
 import {
   csv, csvPeriodo, filtrarFilas, indicadores, ordenarPorAtraso, periodoPredefinido, problemaDePeriodo, resumir,
@@ -27,6 +27,8 @@ export class PanelPresenter {
   vistaAsistencia = 'DIA';
   periodo = null;   // { desde, hasta }
   resumenPeriodo = null;
+  /** Historial: lo que se filtra ({ accion, empleadoId, desde, hasta }; vacío = todo). */
+  filtroHistorial = {};
   /** De la sesión: correo y permisos de su rol. El panel oculta lo que no puede; el servidor valida siempre. */
   perfil = { correo: null, permisos: new Set() };
 
@@ -72,6 +74,7 @@ export class PanelPresenter {
     this.vista.alGuardarHorario((datos) => this.guardarHorario(datos));
     this.vista.alCancelarHorario((horario) => this.cancelarHorario(horario));
     this.vista.alVerMasHistorial(() => this.cargarHistorial({ masAntiguos: true }));
+    this.vista.alFiltrarHistorial((filtro) => this.filtrarHistorial(filtro));
     return this.revisarSesion();
   }
 
@@ -146,6 +149,7 @@ export class PanelPresenter {
     } else if (seccion === 'configuracion') {
       this.cargarConfiguracion();
     } else if (seccion === 'historial') {
+      this.prepararFiltrosHistorial();
       this.cargarHistorial();
     }
   }
@@ -694,11 +698,35 @@ export class PanelPresenter {
   }
 
   // ---------- Historial de cambios ----------
+  /** Las acciones siempre; los empleados, si su rol los puede ver (si no, el filtro queda en «Todos»). */
+  async prepararFiltrosHistorial() {
+    let empleados = [];
+    if (this.puede('EMPLOYEE_READ')) {
+      try {
+        empleados = await this.modelo.empleados();
+      } catch {
+        empleados = [];   // sin la lista igual se puede filtrar por acción y fechas
+      }
+    }
+    this.vista.llenarFiltrosHistorial({ acciones: Object.entries(ACCIONES), empleados });
+  }
+
+  /** Valida el rango como el servidor y vuelve a la primera página con el filtro nuevo. */
+  async filtrarHistorial(filtro) {
+    const problema = problemaDeFiltroHistorial(filtro);
+    if (problema) {
+      this.vista.mostrarErrorHistorial(problema);
+      return;
+    }
+    this.filtroHistorial = filtro;
+    await this.cargarHistorial();
+  }
+
   /** masAntiguos: «Ver más» trae la página siguiente y la suma al final. */
   async cargarHistorial({ masAntiguos = false } = {}) {
     this.paginaHistorial = masAntiguos ? (this.paginaHistorial ?? 0) + 1 : 0;
     try {
-      const entradas = await this.modelo.historial(this.paginaHistorial);
+      const entradas = await this.modelo.historial(this.paginaHistorial, this.filtroHistorial);
       this.vista.pintarHistorial(entradas.map((e) => ({ fecha: e.at, quien: quienHizo(e), ...describirCambio(e) })),
         { agregar: masAntiguos, hayMas: entradas.length === TAMANO_HISTORIAL });
       this.vista.mostrarErrorHistorial(null);

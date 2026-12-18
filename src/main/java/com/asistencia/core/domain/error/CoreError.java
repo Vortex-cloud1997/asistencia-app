@@ -82,6 +82,10 @@ public enum CoreError implements ErrorCode {
     PERIODO_NO_VALIDO(INVALID_INPUT, "Elige un período de hasta 62 días, con la fecha final igual o posterior "
             + "a la inicial."),
 
+    // Historial de cambios
+    HISTORIAL_FILTRO_NO_VALIDO(INVALID_INPUT, "Elige un rango de hasta 3 meses, con la fecha final igual o posterior "
+            + "a la inicial."),
+
     // Panel de administración
     ACCESO_INVALIDO(UNAUTHENTICATED, "Correo o contraseña incorrectos."),
     ENLACE_NO_VALIDO(INVALID_INPUT, "El enlace no es válido o ya venció. Pide uno nuevo."),

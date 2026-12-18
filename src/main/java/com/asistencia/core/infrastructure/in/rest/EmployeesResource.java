@@ -5,7 +5,6 @@ import com.asistencia.core.application.port.in.ManageEmployeesUseCase.CreatedEmp
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.EmployeeSummary;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase.TemporaryPin;
 import com.asistencia.core.application.port.in.ManageEmployeesUseCase;
-import com.asistencia.core.domain.model.AuditEntry.Actor;
 import com.asistencia.core.domain.model.Permission;
 import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.shared.infrastructure.rest.ApiError;
@@ -71,12 +70,14 @@ public class EmployeesResource {
             content = @Content(schema = @Schema(implementation = CreatedEmployee.class)))
     @APIResponse(responseCode = "400", description = "Código (1–10 letras, números o guiones), nombre o cargo no válidos")
     @APIResponse(responseCode = "409", description = "Ya existe un empleado con ese código en la empresa")
-    public Response create(NewEmployeeRequest request) {
+    @Audited
+    public Response create(NewEmployeeRequest request, @Context HttpServerRequest http) {
         CurrentAdministrator admin = administradora.actual();
         CreatedEmployee creado = empleados.crear(admin.companyId(), request == null ? null : request.siteId(),
                 request == null ? null : request.punchMode(),
                 request == null ? null : request.code(),
-                request == null ? null : request.name(), request == null ? null : request.position());
+                request == null ? null : request.name(), request == null ? null : request.position(),
+                admin.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d dio de alta al empleado %d", admin.id(), creado.id());
         return Response.status(Response.Status.CREATED).entity(creado).build();
     }
@@ -89,9 +90,11 @@ public class EmployeesResource {
     @APIResponse(responseCode = "200", description = "PIN temporal",
             content = @Content(schema = @Schema(implementation = TemporaryPin.class)))
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
-    public TemporaryPin resetPin(@PathParam("id") Long id) {
-        TemporaryPin pin = empleados.restablecerPin(administradora.actual().companyId(), id);
-        Log.infof("Panel: administradora %d restableció el PIN del empleado %d", administradora.actual().id(), id);
+    @Audited
+    public TemporaryPin resetPin(@PathParam("id") Long id, @Context HttpServerRequest http) {
+        CurrentAdministrator yo = administradora.actual();
+        TemporaryPin pin = empleados.restablecerPin(yo.companyId(), id, yo.comoActor(), ClientIp.de(http));
+        Log.infof("Panel: administradora %d restableció el PIN del empleado %d", yo.id(), id);
         return pin;
     }
 
@@ -101,9 +104,11 @@ public class EmployeesResource {
     @Operation(summary = "Dar de baja", description = "No puede ingresar ni marcar; su sesión se cierra y su historial se conserva.")
     @APIResponse(responseCode = "204", description = "Empleado dado de baja")
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
-    public Response deactivate(@PathParam("id") Long id) {
-        empleados.desactivar(administradora.actual().companyId(), id);
-        Log.infof("Panel: administradora %d dio de baja al empleado %d", administradora.actual().id(), id);
+    @Audited
+    public Response deactivate(@PathParam("id") Long id, @Context HttpServerRequest http) {
+        CurrentAdministrator yo = administradora.actual();
+        empleados.desactivar(yo.companyId(), id, yo.comoActor(), ClientIp.de(http));
+        Log.infof("Panel: administradora %d dio de baja al empleado %d", yo.id(), id);
         return Response.noContent().build();
     }
 
@@ -127,9 +132,12 @@ public class EmployeesResource {
     @APIResponse(responseCode = "400", description = "Falta la forma de marcar")
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
     @APIResponse(responseCode = "409", description = "DESK con una sede sin ubicación")
-    public Response changePunchMode(@PathParam("id") Long id, PunchModeRequest request) {
-        empleados.cambiarModo(administradora.actual().companyId(), id, request == null ? null : request.punchMode());
-        Log.infof("Panel: administradora %d cambió cómo marca el empleado %d", administradora.actual().id(), id);
+    @Audited
+    public Response changePunchMode(@PathParam("id") Long id, PunchModeRequest request, @Context HttpServerRequest http) {
+        CurrentAdministrator yo = administradora.actual();
+        empleados.cambiarModo(yo.companyId(), id, request == null ? null : request.punchMode(), yo.comoActor(),
+                ClientIp.de(http));
+        Log.infof("Panel: administradora %d cambió cómo marca el empleado %d", yo.id(), id);
         return Response.noContent().build();
     }
 
@@ -142,11 +150,12 @@ public class EmployeesResource {
     @APIResponse(responseCode = "204", description = "Cambiado (o ya estaba así)")
     @APIResponse(responseCode = "400", description = "Falta `controlled`")
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
+    @Audited
     public Response changeAttendanceControl(@PathParam("id") Long id, AttendanceControlRequest request,
                                             @Context HttpServerRequest http) {
         CurrentAdministrator yo = administradora.actual();
         empleados.cambiarControlHorario(yo.companyId(), id, request == null ? null : request.controlled(),
-                Actor.administradora(yo.id(), yo.nombre()), ClientIp.de(http));
+                yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d cambió el control de horario del empleado %d", yo.id(), id);
         return Response.noContent().build();
     }
@@ -158,9 +167,12 @@ public class EmployeesResource {
     @APIResponse(responseCode = "204", description = "Sede cambiada")
     @APIResponse(responseCode = "404", description = "Empleado o sede no encontrados en la empresa")
     @APIResponse(responseCode = "409", description = "La sede está desactivada")
-    public Response changeSite(@PathParam("id") Long id, SiteChangeRequest request) {
-        empleados.cambiarSede(administradora.actual().companyId(), id, request == null ? null : request.siteId());
-        Log.infof("Panel: administradora %d cambió de sede al empleado %d", administradora.actual().id(), id);
+    @Audited
+    public Response changeSite(@PathParam("id") Long id, SiteChangeRequest request, @Context HttpServerRequest http) {
+        CurrentAdministrator yo = administradora.actual();
+        empleados.cambiarSede(yo.companyId(), id, request == null ? null : request.siteId(), yo.comoActor(),
+                ClientIp.de(http));
+        Log.infof("Panel: administradora %d cambió de sede al empleado %d", yo.id(), id);
         return Response.noContent().build();
     }
 
@@ -170,9 +182,11 @@ public class EmployeesResource {
     @Operation(summary = "Reactivar", description = "Vuelve a poder ingresar con su PIN de siempre.")
     @APIResponse(responseCode = "204", description = "Empleado reactivado")
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
-    public Response reactivate(@PathParam("id") Long id) {
-        empleados.reactivar(administradora.actual().companyId(), id);
-        Log.infof("Panel: administradora %d reactivó al empleado %d", administradora.actual().id(), id);
+    @Audited
+    public Response reactivate(@PathParam("id") Long id, @Context HttpServerRequest http) {
+        CurrentAdministrator yo = administradora.actual();
+        empleados.reactivar(yo.companyId(), id, yo.comoActor(), ClientIp.de(http));
+        Log.infof("Panel: administradora %d reactivó al empleado %d", yo.id(), id);
         return Response.noContent().build();
     }
 }

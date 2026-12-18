@@ -6,11 +6,15 @@ import com.asistencia.core.application.port.in.CreateCompanyUseCase;
 import com.asistencia.core.application.port.in.ManageAdministratorsUseCase.CreatedAdministrator;
 import com.asistencia.core.application.port.in.ManageAdministratorsUseCase.IssuedLink;
 import com.asistencia.core.application.port.in.ManageAdministratorsUseCase;
+import com.asistencia.core.domain.model.AuditEntry.Actor;
 import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.quarkus.logging.Log;
+import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeIn;
@@ -59,8 +63,10 @@ public class OperatorResource {
             content = @Content(schema = @Schema(implementation = CreatedCompany.class)))
     @APIResponse(responseCode = "400", description = "Datos no válidos")
     @APIResponse(responseCode = "409", description = "Ya existe una empresa con ese código")
-    public Response createCompany(NewCompany request) {
-        CreatedCompany created = createCompany.create(request == null ? new NewCompany(null, null, null) : request);
+    @Audited
+    public Response createCompany(NewCompany request, @Context HttpServerRequest http) {
+        CreatedCompany created = createCompany.create(request == null ? new NewCompany(null, null, null) : request,
+                Actor.operador(), ClientIp.de(http));
         Log.infof("Operador: empresa '%s' creada", created.code());
         return Response.status(Response.Status.CREATED).entity(created).build();
     }
@@ -75,9 +81,11 @@ public class OperatorResource {
     @APIResponse(responseCode = "400", description = "Nombre o correo no válidos")
     @APIResponse(responseCode = "404", description = "Empresa no encontrada")
     @APIResponse(responseCode = "409", description = "Ya existe una administradora con ese correo")
-    public Response createAdministrator(@PathParam("code") String code, NewAdministratorRequest request) {
+    @Audited
+    public Response createAdministrator(@PathParam("code") String code, NewAdministratorRequest request,
+                                        @Context HttpServerRequest http) {
         CreatedAdministrator created = administrators.crear(code, request == null ? null : request.name(),
-                request == null ? null : request.email());
+                request == null ? null : request.email(), Actor.operador(), ClientIp.de(http));
         Log.infof("Operador: administradora %d creada en %s", created.id(), code);
         return Response.status(Response.Status.CREATED).entity(created).build();
     }
@@ -89,8 +97,9 @@ public class OperatorResource {
     @APIResponse(responseCode = "201", description = "Enlace emitido",
             content = @Content(schema = @Schema(implementation = IssuedLink.class)))
     @APIResponse(responseCode = "404", description = "Administradora no encontrada")
-    public Response newAccessLink(@PathParam("id") Long id) {
-        IssuedLink link = administrators.nuevoEnlace(id);
+    @Audited
+    public Response newAccessLink(@PathParam("id") Long id, @Context HttpServerRequest http) {
+        IssuedLink link = administrators.nuevoEnlace(id, Actor.operador(), ClientIp.de(http));
         Log.infof("Operador: enlace de acceso emitido para la administradora %d", id);
         return Response.status(Response.Status.CREATED).entity(link).build();
     }
@@ -100,8 +109,9 @@ public class OperatorResource {
     @Operation(summary = "Desactivar administradora", description = "Cierra sus sesiones y anula sus enlaces.")
     @APIResponse(responseCode = "204", description = "Administradora desactivada")
     @APIResponse(responseCode = "404", description = "Administradora no encontrada")
-    public Response deactivateAdministrator(@PathParam("id") Long id) {
-        administrators.desactivar(id);
+    @Audited
+    public Response deactivateAdministrator(@PathParam("id") Long id, @Context HttpServerRequest http) {
+        administrators.desactivar(id, Actor.operador(), ClientIp.de(http));
         Log.infof("Operador: administradora %d desactivada", id);
         return Response.noContent().build();
     }

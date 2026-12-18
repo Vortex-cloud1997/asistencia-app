@@ -292,6 +292,34 @@ export class PanelView {
     porId('ver-mas-historial').addEventListener('click', () => manejador());
   }
 
+  /** manejador({ accion, empleadoId, desde, hasta }): los vacíos llegan como ''. */
+  alFiltrarHistorial(manejador) {
+    porId('filtros-historial').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      manejador(this.#filtroHistorial());
+    });
+    porId('limpiar-historial').addEventListener('click', () => {
+      porId('filtros-historial').reset();
+      manejador(this.#filtroHistorial());
+    });
+  }
+
+  #filtroHistorial() {
+    return {
+      accion: porId('historial-accion').value,
+      empleadoId: porId('historial-empleado').value,
+      desde: porId('historial-desde').value,
+      hasta: porId('historial-hasta').value,
+    };
+  }
+
+  /** acciones: [[codigo, texto]] · empleados: [{ id, code, name }]. Conserva lo que estaba elegido. */
+  llenarFiltrosHistorial({ acciones, empleados }) {
+    llenarOpciones(porId('historial-accion'), 'Todas', acciones.map(([valor, texto]) => [valor, texto]));
+    llenarOpciones(porId('historial-empleado'), 'Todos',
+      empleados.map(({ id, code, name }) => [String(id), `${name} (${code})`]));
+  }
+
   alAgregarSede(manejador) {
     porId('agregar-sede').addEventListener('click', () => manejador());
   }
@@ -1439,6 +1467,13 @@ function opcion(valor, etiqueta) {
  * La hora y, debajo, desde dónde: «Tablet», o «Celular · a 55 m · Ver mapa» con «Fuera de zona» si corresponde.
  * La precisión del GPS va en el título (al pasar el mouse).
  */
+/** Rehace las opciones de un select: la primera vacía («Todas»), y conserva el valor elegido si sigue existiendo. */
+function llenarOpciones(select, vacia, opciones) {
+  const elegido = select.value;
+  select.replaceChildren(opcion('', vacia), ...opciones.map(([valor, texto]) => opcion(valor, texto)));
+  if (opciones.some(([valor]) => valor === elegido)) select.value = elegido;
+}
+
 function marcacion(instante, lugar, conSede) {
   if (!instante) {
     const td = texto('—');

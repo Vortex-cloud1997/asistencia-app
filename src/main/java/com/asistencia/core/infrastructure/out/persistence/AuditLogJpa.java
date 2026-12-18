@@ -6,6 +6,7 @@ import com.asistencia.core.domain.model.AuditEntry.Change;
 import com.asistencia.core.domain.model.AuditEntry;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import io.quarkus.panache.common.Page;
+import io.quarkus.panache.common.Parameters;
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -30,6 +31,7 @@ public class AuditLogJpa implements AuditLog, PanacheRepository<AuditEntryEntity
         e.accion = entrada.accion();
         e.entidad = entrada.entidad();
         e.entidadId = entrada.entidadId();
+        e.employeeId = entrada.employeeId();
         e.cambios = new LinkedHashMap<>();
         entrada.cambios().forEach((campo, c) -> {
             Map<String, Object> valor = new HashMap<>();   // HashMap: admite null (un campo que no tenía valor)
@@ -43,8 +45,26 @@ public class AuditLogJpa implements AuditLog, PanacheRepository<AuditEntryEntity
     }
 
     @Override
-    public List<AuditEntry> deEmpresa(Long companyId, int pagina, int tamano) {
-        return find("companyId", Sort.descending("creadoEn", "id"), companyId)
+    public List<AuditEntry> deEmpresa(Long companyId, Filtro filtro, int pagina, int tamano) {
+        StringBuilder consulta = new StringBuilder("companyId = :empresa");
+        Parameters parametros = Parameters.with("empresa", companyId);
+        if (filtro.accion() != null) {
+            consulta.append(" and accion = :accion");
+            parametros.and("accion", filtro.accion());
+        }
+        if (filtro.employeeId() != null) {
+            consulta.append(" and employeeId = :empleado");
+            parametros.and("empleado", filtro.employeeId());
+        }
+        if (filtro.desde() != null) {
+            consulta.append(" and creadoEn >= :desde");
+            parametros.and("desde", filtro.desde());
+        }
+        if (filtro.hasta() != null) {
+            consulta.append(" and creadoEn < :hasta");
+            parametros.and("hasta", filtro.hasta());
+        }
+        return find(consulta.toString(), Sort.descending("creadoEn", "id"), parametros)
                 .page(Page.of(pagina, tamano))
                 .list().stream()
                 .map(AuditLogJpa::aDominio)
@@ -55,6 +75,6 @@ public class AuditLogJpa implements AuditLog, PanacheRepository<AuditEntryEntity
         Map<String, Change> cambios = new LinkedHashMap<>();
         e.cambios.forEach((campo, valor) -> cambios.put(campo, new Change(valor.get(ANTES), valor.get(DESPUES))));
         return new AuditEntry(e.id, e.companyId, new Actor(e.actorType, e.actorId, e.actorName), e.accion,
-                e.entidad, e.entidadId, cambios, e.ip, e.creadoEn);
+                e.entidad, e.entidadId, e.employeeId, cambios, e.ip, e.creadoEn);
     }
 }

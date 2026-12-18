@@ -1,16 +1,21 @@
 package com.asistencia.mode.tablet.infrastructure.in.rest;
 
+import com.asistencia.core.domain.model.AuditEntry.Actor;
+import com.asistencia.core.infrastructure.in.rest.Audited;
 import com.asistencia.core.infrastructure.in.rest.OperatorOnly;
 import com.asistencia.core.infrastructure.in.rest.OperatorResource;
 import com.asistencia.mode.tablet.application.port.in.ManageDevicesUseCase.DeviceSummary;
 import com.asistencia.mode.tablet.application.port.in.ManageDevicesUseCase.RegisteredDevice;
 import com.asistencia.mode.tablet.application.port.in.ManageDevicesUseCase;
 import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.quarkus.logging.Log;
+import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -51,9 +56,11 @@ public class TabletOperatorResource {
     @APIResponse(responseCode = "201", description = "Tablet registrada",
             content = @Content(schema = @Schema(implementation = RegisteredDevice.class)))
     @APIResponse(responseCode = "404", description = "Empresa o sede no encontrada")
-    public Response registerDevice(@PathParam("code") String code, DeviceRequest request) {
+    @Audited
+    public Response registerDevice(@PathParam("code") String code, DeviceRequest request,
+                                   @Context HttpServerRequest http) {
         RegisteredDevice registered = devices.register(code, request == null ? null : request.name(),
-                request == null ? null : request.siteId());
+                request == null ? null : request.siteId(), Actor.operador(), ClientIp.de(http));
         Log.infof("Operador: tablet '%s' registrada en %s (id %d)", registered.name(), code, registered.id());
         return Response.status(Response.Status.CREATED).entity(registered).build();
     }
@@ -72,8 +79,9 @@ public class TabletOperatorResource {
             description = "Su llave deja de servir al instante; sus marcaciones se conservan.")
     @APIResponse(responseCode = "204", description = "Tablet desactivada")
     @APIResponse(responseCode = "404", description = "Equipo no encontrado")
-    public Response deactivateDevice(@PathParam("id") Long id) {
-        devices.deactivate(id);
+    @Audited
+    public Response deactivateDevice(@PathParam("id") Long id, @Context HttpServerRequest http) {
+        devices.deactivate(id, Actor.operador(), ClientIp.de(http));
         Log.infof("Operador: tablet %d desactivada", id);
         return Response.noContent().build();
     }

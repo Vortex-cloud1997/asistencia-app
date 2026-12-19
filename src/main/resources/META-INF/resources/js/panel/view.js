@@ -1402,11 +1402,60 @@ export class PanelView {
     porId('ver-mas-historial').hidden = !hayMas;
   }
 
-  /** Sus períodos en la empresa; la lista solo aporta si se fue y volvió (más de uno). */
-  mostrarHistorialLaboral(periodos) {
+  /** manejador(periodo, { desde, hasta }): corregir las fechas de un período. */
+  alCorregirPeriodo(manejador) {
+    this.manejadorCorregirPeriodo = manejador;
+  }
+
+  /**
+   * Sus períodos en la empresa. Sin permiso para corregir, la lista solo aporta si se fue y volvió (más de uno);
+   * con permiso se ve siempre, porque el primer ingreso también se puede corregir.
+   */
+  mostrarHistorialLaboral(periodos, { corregir = false } = {}) {
     const lista = porId('ficha-periodos');
-    lista.replaceChildren(...periodos.map((p) => crear('li', 'periodos__fila', periodoLaboral(p))));
-    lista.hidden = periodos.length < 2;
+    lista.replaceChildren(...periodos.map((p) => this.#filaPeriodo(p, corregir)));
+    lista.hidden = corregir ? periodos.length === 0 : periodos.length < 2;
+  }
+
+  #filaPeriodo(periodo, corregir) {
+    const li = crear('li', 'periodos__fila');
+    li.append(crear('span', null, periodoLaboral(periodo)));
+    if (!corregir) return li;
+    const boton = crear('button', 'boton boton--secundario boton--compacto', 'Corregir');
+    boton.type = 'button';
+    boton.addEventListener('click', () => li.replaceWith(this.#editorPeriodo(periodo)));
+    li.append(boton);
+    return li;
+  }
+
+  /** En la misma fila: el inicio y, si ya terminó, el fin. El abierto sigue abierto (para cerrarlo, la baja). */
+  #editorPeriodo(periodo) {
+    const li = crear('li', 'periodos__fila periodos__fila--editando');
+    const fecha = (etiqueta, valor) => {
+      const campo = crear('label', 'campo campo--compacto');
+      const input = crear('input');
+      input.type = 'date';
+      input.value = valor;
+      campo.append(crear('span', null, etiqueta), input);
+      return [campo, input];
+    };
+    const [campoDesde, desde] = fecha('Desde', periodo.from);
+    li.append(campoDesde);
+    let hasta = null;
+    if (periodo.to) {
+      const [campoHasta, inputHasta] = fecha('Hasta', periodo.to);
+      hasta = inputHasta;
+      li.append(campoHasta);
+    }
+    const guardar = crear('button', 'boton boton--primario boton--compacto', 'Guardar');
+    guardar.type = 'button';
+    guardar.addEventListener('click', () => this.manejadorCorregirPeriodo(periodo,
+      { desde: desde.value, hasta: hasta ? hasta.value : null }));
+    const cancelar = crear('button', 'boton boton--secundario boton--compacto', 'Cancelar');
+    cancelar.type = 'button';
+    cancelar.addEventListener('click', () => li.replaceWith(this.#filaPeriodo(periodo, true)));
+    li.append(guardar, cancelar);
+    return li;
   }
 
   mostrarErrorHistorial(mensaje) {

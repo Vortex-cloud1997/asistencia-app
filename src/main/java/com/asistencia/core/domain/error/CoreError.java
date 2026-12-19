@@ -40,6 +40,13 @@ public enum CoreError implements ErrorCode {
     FECHA_DE_INGRESO_NO_VALIDA(INVALID_INPUT, "La fecha de ingreso puede ser de hasta un año atrás o hasta 60 días "
             + "adelante, y un reingreso no puede ser anterior a su ingreso anterior."),
     FECHA_DE_BAJA_NO_VALIDA(INVALID_INPUT, "La fecha de baja no puede ser futura ni anterior a su ingreso."),
+    PERIODO_LABORAL_NO_ENCONTRADO(NOT_FOUND, "Período laboral no encontrado."),
+    PERIODO_LABORAL_SE_CRUZA(CONFLICT, "Las fechas se cruzan o quedan pegadas a otro período de la misma persona. Si "
+            + "no estuvo un tiempo fuera de la empresa, es un solo período."),
+    PERIODO_LABORAL_DEJA_MARCAS(CONFLICT, "Con esas fechas quedarían jornadas marcadas fuera de su tiempo en la "
+            + "empresa. Si una marca está mal, anúlala primero."),
+    PERIODO_LABORAL_DEJA_PERMISOS(CONFLICT, "Con esas fechas quedaría un permiso fuera de su tiempo en la empresa. "
+            + "Si el permiso está mal, anúlalo primero."),
     CODIGO_YA_REGISTRADO(CONFLICT, "Ya existe un empleado con ese código en la empresa."),
     PIN_TEMPORAL(FORBIDDEN, "Define tu PIN antes de mostrar tu código."),
     PIN_NO_VALIDO(INVALID_INPUT,

@@ -63,8 +63,11 @@ public interface ManageEmployeesUseCase {
                            LocalDate employedSince, LocalDate leftOn) {
     }
 
-    /** @param to null mientras siga trabajando */
-    record EmploymentPeriodView(LocalDate from, LocalDate to) {
+    /**
+     * @param id para corregir sus fechas
+     * @param to null mientras siga trabajando
+     */
+    record EmploymentPeriodView(Long id, LocalDate from, LocalDate to) {
     }
 
     record CreatedEmployee(Long id, String code, String name, String temporaryPin) {

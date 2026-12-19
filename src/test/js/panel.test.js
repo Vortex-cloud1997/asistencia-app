@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
-  consultaHistorial, describirCambio, diaDeFeriado, duracion, problemaDeFeriado, problemaDeMarcaManual, problemaDePermiso, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
+  consultaHistorial, describirCambio, diaDeFeriado, duracion, problemaDeCorreccionPeriodo, problemaDeFeriado,
+  problemaDeMarcaManual, problemaDePermiso, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
   problemaDeHorario,
   problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
@@ -109,6 +110,7 @@ function modelo(cambios = {}) {
     darDeBaja: async () => null,
     reactivar: async () => null,
     marcaciones: async () => [],
+    corregirPeriodo: async () => [],
     marcasDelDia: async () => [],
     agregarMarcaManual: async () => ({ id: 1 }),
     anularMarca: async () => null,
@@ -642,6 +644,62 @@ test('ficha: el historial laboral se pide al abrirla; si falla, la ficha sigue',
   await p2.iniciar();
   await p2.accionEmpleado('historial-laboral', { id: 7 });
   assert.deepEqual(v.ultima('mostrarHistorialLaboral').args[0], []);
+});
+
+test('corregir un período: inicio en rango; el fin solo si ya terminó, no futuro ni antes del inicio', () => {
+  const hoy = '2026-12-19';
+  assert.equal(problemaDeCorreccionPeriodo({ desde: '2026-12-01', hasta: null, abierto: true }, hoy), null);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '', abierto: true }, hoy), /inicio/);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '2025-12-17', abierto: true }, hoy), /366 días/);
+  assert.equal(problemaDeCorreccionPeriodo({ desde: '2026-11-01', hasta: '2026-11-30', abierto: false }, hoy), null);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '2026-11-01', hasta: '', abierto: false }, hoy), /fin/);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '2026-11-10', hasta: '2026-11-01', abierto: false }, hoy),
+    /posterior/);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '2026-11-01', hasta: '2026-12-20', abierto: false }, hoy),
+    /futura/);
+});
+
+test('corregir un período: la ADMIN ve «Corregir»; avisa desde qué día se recalcula y recarga el historial', async () => {
+  const pedidos = [];
+  let historial = [{ id: 3, from: '2026-12-10', to: null }];
+  const v = vistaFalsa({ confirmar: Promise.resolve(true) });
+  const p = new PanelPresenter(v, modelo({
+    historialLaboral: async () => historial,
+    corregirPeriodo: async (id, periodoId, fechas) => {
+      pedidos.push([id, periodoId, fechas]);
+      historial = [{ id: 3, from: fechas.desde, to: null }];
+      return historial;
+    },
+  }), reloj);
+  await p.iniciar();
+  await p.accionEmpleado('historial-laboral', { id: 7 });
+  assert.deepEqual(v.ultima('mostrarHistorialLaboral').args[1], { corregir: true });
+
+  // Mismas fechas: no se pide nada
+  await p.corregirPeriodo({ id: 3, from: '2026-12-10', to: null }, { desde: '2026-12-10', hasta: null });
+  assert.deepEqual(pedidos, []);
+  assert.match(v.ultima('mostrarErrorEmpleados').args[0], /no hay nada que corregir/);
+
+  await p.corregirPeriodo({ id: 3, from: '2026-12-10', to: null }, { desde: '2026-12-01', hasta: null });
+  assert.match(v.ultima('confirmar').args[0], /desde el 01\/12\/2026 se recalculan/);
+  assert.deepEqual(pedidos, [[7, 3, { desde: '2026-12-01', hasta: null }]]);
+  assert.equal(v.ultima('mostrarHistorialLaboral').args[0][0].from, '2026-12-01');
+  assert.match(v.ultima('mostrarExito').args[0], /corregidas/);
+
+  // Si no confirma, no se pide
+  const v2 = vistaFalsa({ confirmar: Promise.resolve(false) });
+  const p2 = new PanelPresenter(v2, modelo({ corregirPeriodo: async (...a) => { pedidos.push(a); } }), reloj);
+  await p2.iniciar();
+  await p2.accionEmpleado('historial-laboral', { id: 7 });
+  await p2.corregirPeriodo({ id: 3, from: '2026-12-10', to: null }, { desde: '2026-12-05', hasta: null });
+  assert.equal(pedidos.length, 1);
+});
+
+test('historial: la corrección de un período dice el inicio y el fin, antes y después', () => {
+  assert.deepEqual(describirCambio({ action: 'EMPLOYMENT_PERIOD_CORRECTED', changes: {
+    employee: { before: null, after: 'A1 · Ana' },
+    startDate: { before: '2026-12-10', after: '2026-12-01' } } }).detalles,
+  ['Empleado: A1 · Ana', 'Inicio: 10/12/2026 → 01/12/2026']);
 });
 
 test('feriados: mismas reglas que el servidor y el día de la semana correcto', () => {

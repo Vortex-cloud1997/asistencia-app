@@ -45,6 +45,11 @@ export class PanelModel {
   }
   /** Sus períodos en la empresa: [{ from, to }], to null si sigue trabajando. */
   historialLaboral(id) { return this.llamar(`api/admin/employees/${id}/employment-periods`, { metodo: 'GET' }); }
+  /** Corrige las fechas de un período (hasta: null si sigue abierto). Responde el historial corregido. */
+  corregirPeriodo(id, periodoId, { desde, hasta = null }) {
+    return this.llamar(`api/admin/employees/${id}/employment-periods/${periodoId}`,
+      { metodo: 'PUT', cuerpo: { from: desde, to: hasta } });
+  }
   // Teletrabajo (verlo: quien ve empleados; registrarlo y quitarlo: rol ADMIN)
   teletrabajo(empleadoId) { return this.llamar(`api/admin/remote-work?employeeId=${empleadoId}`, { metodo: 'GET' }); }
   agregarTeletrabajo(empleadoId, { desde, hasta }) {
@@ -230,6 +235,22 @@ export const DIAS_ADELANTE_INGRESO = 60;
 
 const conFecha = (fecha) => (fecha ? `?date=${encodeURIComponent(fecha)}` : '');
 
+/**
+ * Lo que el panel puede revisar antes de corregir un período (el resto, como los cruces o las marcas que
+ * quedarían fuera, lo decide el servidor). abierto: sigue trabajando, así que no lleva fin.
+ */
+export function problemaDeCorreccionPeriodo({ desde, hasta, abierto }, hoy) {
+  if (!desde) return 'Elige la fecha de inicio.';
+  if (desde < sumarDiasIso(hoy, -DIAS_ATRAS_INGRESO) || desde > sumarDiasIso(hoy, DIAS_ADELANTE_INGRESO)) {
+    return `El inicio puede ser de hasta ${DIAS_ATRAS_INGRESO} días atrás o ${DIAS_ADELANTE_INGRESO} adelante.`;
+  }
+  if (abierto) return null;
+  if (!hasta) return 'Elige la fecha de fin.';
+  if (hasta < desde) return 'El fin debe ser igual o posterior al inicio.';
+  if (hasta > hoy) return 'El fin no puede ser una fecha futura.';
+  return null;
+}
+
 /** Un período laboral en palabras: «05/01/2027 – hoy» o «05/01/2027 – 20/03/2027». */
 export const periodoLaboral = ({ from, to }) => `${fechaDia(from)} – ${to ? fechaDia(to) : 'hoy'}`;
 
@@ -288,6 +309,7 @@ export const ACCIONES = {
   EMPLOYEE_CREATED: 'Dio de alta un empleado',
   EMPLOYEE_DEACTIVATED: 'Dio de baja un empleado',
   EMPLOYEE_REACTIVATED: 'Reactivó un empleado',
+  EMPLOYMENT_PERIOD_CORRECTED: 'Corrigió el período laboral',
   EMPLOYEE_PIN_RESET: 'Restableció el PIN de un empleado',
   EMPLOYEE_SITE_CHANGED: 'Cambió de sede a un empleado',
   EMPLOYEE_PUNCH_MODE_CHANGED: 'Cambió cómo marca un empleado',
@@ -334,6 +356,7 @@ const ETIQUETAS_POR_ACCION = {
   LEAVE_CREATED: { from: 'Desde' },
   LEAVE_CANCELLED: { from: 'Desde' },
   EMPLOYEE_REACTIVATED: { startDate: 'Vuelve desde' },
+  EMPLOYMENT_PERIOD_CORRECTED: { startDate: 'Inicio', endDate: 'Fin' },
 };
 
 /** Campos que, sin valor anterior, se leen como un dato y no como un cambio (de quién se trata, una fecha). */

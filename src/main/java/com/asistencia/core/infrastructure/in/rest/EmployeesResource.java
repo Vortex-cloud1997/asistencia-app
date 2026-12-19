@@ -11,10 +11,12 @@ import com.asistencia.core.domain.model.PunchMode;
 import com.asistencia.shared.infrastructure.rest.ApiError;
 import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.quarkus.logging.Log;
+import com.asistencia.core.application.port.in.CorrectEmploymentPeriodUseCase;
 import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
@@ -43,11 +45,19 @@ import java.util.List;
 public class EmployeesResource {
 
     private final ManageEmployeesUseCase empleados;
+    private final CorrectEmploymentPeriodUseCase correccionPeriodo;
     private final CurrentAdministratorHolder administradora;
 
-    public EmployeesResource(ManageEmployeesUseCase empleados, CurrentAdministratorHolder administradora) {
+    public EmployeesResource(ManageEmployeesUseCase empleados, CorrectEmploymentPeriodUseCase correccionPeriodo,
+                             CurrentAdministratorHolder administradora) {
         this.empleados = empleados;
+        this.correccionPeriodo = correccionPeriodo;
         this.administradora = administradora;
+    }
+
+    /** @param to el último día; null si es el período abierto (sigue trabajando) */
+    public record PeriodCorrectionRequest(@Schema(example = "2026-12-01") LocalDate from,
+                                          @Schema(nullable = true, example = "2026-12-20") LocalDate to) {
     }
 
     public record NewEmployeeRequest(@Schema(example = "0150") String code,
@@ -78,6 +88,31 @@ public class EmployeesResource {
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
     public List<EmploymentPeriodView> employmentPeriods(@PathParam("id") Long id) {
         return empleados.historialLaboral(administradora.actual().companyId(), id);
+    }
+
+    @PUT
+    @Path("/{id}/employment-periods/{periodId}")
+    @RequiresPermission(Permission.EMPLOYEE_WRITE)
+    @Operation(summary = "Corregir las fechas de un período laboral",
+            description = "Un error al escribir el ingreso o la baja. El período abierto sigue abierto (`to` null). "
+                    + "No puede cruzarse ni quedar pegado a otro período, ni dejar fuera jornadas o permisos que "
+                    + "estaban dentro (una jornada es del día de su ENTRADA). Las novedades de esos días se "
+                    + "recalculan. Responde el historial corregido.")
+    @APIResponse(responseCode = "200", description = "Historial laboral corregido")
+    @APIResponse(responseCode = "400", description = "Fechas fuera de rango (FECHA_DE_INGRESO_NO_VALIDA o "
+            + "FECHA_DE_BAJA_NO_VALIDA)", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @APIResponse(responseCode = "404", description = "Empleado o período no encontrado en la empresa")
+    @APIResponse(responseCode = "409", description = "Se cruza con otro período, o deja fuera jornadas o permisos",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @Audited
+    public List<EmploymentPeriodView> correctEmploymentPeriod(@PathParam("id") Long id,
+                                                              @PathParam("periodId") Long periodId,
+                                                              PeriodCorrectionRequest request,
+                                                              @Context HttpServerRequest http) {
+        CurrentAdministrator yo = administradora.actual();
+        PeriodCorrectionRequest r = request == null ? new PeriodCorrectionRequest(null, null) : request;
+        return correccionPeriodo.corregir(yo.companyId(), id, periodId, r.from(), r.to(), yo.comoActor(),
+                ClientIp.de(http));
     }
 
     @POST

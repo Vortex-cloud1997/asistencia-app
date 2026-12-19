@@ -1,7 +1,7 @@
 import { hora, hoyIso, sumarDias } from '../shared/tiempo.js';
 import {
-  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, MOTIVOS_CORRECCION, problemaDeFeriado, problemaDeMarcaManual,
-  problemaDePermiso, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
+  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, MOTIVOS_CORRECCION, periodoLaboral, problemaDeCorreccionPeriodo,
+  problemaDeFeriado, problemaDeMarcaManual, problemaDePermiso, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
   problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
 } from './model.js';
 import {
@@ -76,6 +76,7 @@ export class PanelPresenter {
     this.vista.alAgregarSede(() => this.editarSede(null));
     this.vista.alAgregarTeletrabajo((fechas) => this.agregarTeletrabajo(fechas));
     this.vista.alQuitarTeletrabajo((periodo) => this.quitarTeletrabajo(periodo));
+    this.vista.alCorregirPeriodo((periodo, fechas) => this.corregirPeriodo(periodo, fechas));
     this.vista.alCorrecciones({
       cambiarDia: (dia) => this.cargarMarcasDelDia(dia),
       agregar: (datos) => this.agregarMarcaManual(datos),
@@ -438,11 +439,41 @@ export class PanelPresenter {
   }
 
   async mostrarHistorialLaboral(id) {
+    this.idHistorialLaboral = id;
+    const corregir = this.puede('EMPLOYEE_WRITE');
     try {
-      this.vista.mostrarHistorialLaboral(await this.modelo.historialLaboral(id));
+      this.vista.mostrarHistorialLaboral(await this.modelo.historialLaboral(id), { corregir });
     } catch {
-      this.vista.mostrarHistorialLaboral([]);   // la ficha igual muestra desde cuándo trabaja
+      this.vista.mostrarHistorialLaboral([], { corregir });   // la ficha igual muestra desde cuándo trabaja
     }
+  }
+
+  /**
+   * Corrige un error al escribir el ingreso o la baja. Antes avisa desde qué día se recalculan las novedades:
+   * desde la fecha más temprana que cambió (la vieja o la nueva).
+   */
+  async corregirPeriodo(periodo, { desde, hasta }) {
+    const problema = problemaDeCorreccionPeriodo({ desde, hasta, abierto: !periodo.to }, hoyIso());
+    if (problema) {
+      this.vista.mostrarErrorEmpleados(problema);
+      return;
+    }
+    const cambiadas = [];
+    if (desde !== periodo.from) cambiadas.push(desde, periodo.from);
+    if (periodo.to && hasta !== periodo.to) cambiadas.push(hasta, periodo.to);
+    if (!cambiadas.length) {
+      this.vista.mostrarErrorEmpleados('Las fechas son las mismas: no hay nada que corregir.');
+      return;
+    }
+    const desdeCuando = cambiadas.sort()[0].split('-').reverse().join('/');
+    const si = await this.vista.confirmar(`¿Corregir el período a ${periodoLaboral({ from: desde, to: hasta })}? `
+      + `Las novedades de nómina desde el ${desdeCuando} se recalculan: si ya las exportaste, vuelve a exportarlas.`,
+    'Corregir fechas');
+    if (!si) return;
+    const id = this.idHistorialLaboral;
+    await this.accionSimple(() => this.modelo.corregirPeriodo(id, periodo.id, { desde, hasta }),
+      'Listo: las fechas quedaron corregidas. El cambio está en el Historial.');
+    await this.mostrarHistorialLaboral(id);
   }
 
   async liberarCelular(id, nombre) {

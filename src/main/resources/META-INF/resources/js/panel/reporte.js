@@ -91,9 +91,14 @@ export function iniciales(nombre) {
  * { origen: 'Tablet' | 'Celular', distancia: '55 m' | null, precision: '±18 m' | null,
  *   fueraDeZona: boolean, mapa: url de OpenStreetMap | null, sede: nombre | null, otraSede: boolean,
  *   teletrabajo: boolean }
- * Origen: TABLET «Tablet» · DESK «Celular» (escaneó el QR de su PC) · REMOTE «App, sin QR» (teletrabajo con tablet).
+ * Origen: TABLET «Tablet» · DESK «Celular» (escaneó el QR de su PC) · REMOTE «App, sin QR» (teletrabajo con tablet) ·
+ * MANUAL «Manual» (la agregó la ADMIN al corregir).
  */
 export function lugar({ origen, ubicacion, sede = null, otraSede = false, teletrabajo = false }) {
+  if (origen === 'MANUAL') {
+    return { origen: 'Manual', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede: null,
+      otraSede: false, teletrabajo: false };
+  }
   if (origen !== 'DESK' && origen !== 'REMOTE') {
     return { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede, otraSede,
       teletrabajo: false };

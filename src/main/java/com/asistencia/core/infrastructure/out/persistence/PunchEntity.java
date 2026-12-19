@@ -71,4 +71,12 @@ public class PunchEntity {
 
     @Column(nullable = false)   // V16
     public boolean teletrabajo;
+
+    /** La corrección que creó esta marca (solo las MANUAL, V23). */
+    @Column(name = "correccion_id")
+    public Long correccionId;
+
+    /** La corrección que la anuló (V23); null = vale. Una anulada no cuenta en ningún cálculo. */
+    @Column(name = "anulada_por")
+    public Long anuladaPor;
 }

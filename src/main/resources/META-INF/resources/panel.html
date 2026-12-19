@@ -357,7 +357,7 @@
       <div class="tabla-caja">
         <table>
           <thead>
-            <tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Qué puede hacer</th><th scope="col">Estado</th><th scope="col"><span class="solo-lectores">Acciones</span></th></tr>
+            <tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Qué puede hacer</th><th scope="col">También es el empleado</th><th scope="col">Estado</th><th scope="col"><span class="solo-lectores">Acciones</span></th></tr>
           </thead>
           <tbody id="filas-administradoras"></tbody>
         </table>
@@ -693,6 +693,42 @@
       <p id="error-teletrabajo" class="aviso aviso--peligro" role="alert" hidden></p>
     </section>
 
+    <section id="ficha-bloque-correcciones" class="ficha__bloque" hidden>
+      <h3 class="ficha__titulo">Corregir marcaciones</h3>
+      <p class="ficha__texto">Solo días del mes en curso. Nada se borra: la marca agregada se ve como «Manual» y la anulada queda tachada, las dos con su motivo.</p>
+      <div class="campo">
+        <label for="correccion-dia">Día</label>
+        <input id="correccion-dia" type="date">
+      </div>
+      <ul id="marcas-del-dia" class="periodos"></ul>
+      <p id="sin-marcas-del-dia" class="ficha__texto" hidden>Ese día no tiene marcas.</p>
+      <form id="form-marca-manual" class="configuracion" novalidate>
+        <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
+          <div class="campo">
+            <label for="manual-tipo">Marca</label>
+            <select id="manual-tipo">
+              <option value="ENTRADA">Entrada</option>
+              <option value="SALIDA">Salida</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="manual-hora">Hora</label>
+            <input id="manual-hora" type="time" required>
+          </div>
+          <div class="campo">
+            <label for="manual-motivo">Motivo</label>
+            <select id="manual-motivo" required></select>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="manual-nota">Nota <span class="opcional">(opcional)</span></label>
+          <input id="manual-nota" maxlength="200" autocomplete="off">
+        </div>
+        <button class="boton boton--secundario boton--compacto" type="submit">Agregar marca</button>
+      </form>
+      <p id="error-correcciones" class="aviso aviso--peligro" role="alert" hidden></p>
+    </section>
+
     <section id="ficha-bloque-permisos" class="ficha__bloque">
       <h3 class="ficha__titulo">Permisos</h3>
       <p class="ficha__texto">Vacaciones, permisos médicos y otras justificaciones: esos días no cuentan como ausencia. Se pueden registrar después (cuando llega el certificado).</p>
@@ -760,6 +796,10 @@
     <form method="dialog" class="confirmar">
       <h2 id="confirmar-pregunta" class="confirmar__pregunta"></h2>
       <p id="confirmar-detalle" class="confirmar__detalle"></p>
+      <div id="confirmar-campo-opcion" class="campo" hidden>
+        <label id="confirmar-etiqueta-opcion" for="confirmar-opcion"></label>
+        <select id="confirmar-opcion"></select>
+      </div>
       <div id="confirmar-campo-fecha" class="campo" hidden>
         <label id="confirmar-etiqueta-fecha" for="confirmar-fecha"></label>
         <input id="confirmar-fecha" type="date">

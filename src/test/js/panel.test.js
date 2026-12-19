@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
-  consultaHistorial, describirCambio, diaDeFeriado, duracion, problemaDeFeriado, problemaDePermiso, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
+  consultaHistorial, describirCambio, diaDeFeriado, duracion, problemaDeFeriado, problemaDeMarcaManual, problemaDePermiso, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
   problemaDeHorario,
   problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
@@ -84,7 +84,7 @@ let vista;
 const reloj = { cada: () => 1, parar: () => {} };
 const perfil = { name: 'Contadora', email: 'conta@demo.test', company: { name: 'Demo' },
   permissions: ['ADMIN_MANAGE', 'AUDIT_READ', 'COMPANY_SETTINGS', 'EMPLOYEE_READ', 'EMPLOYEE_WRITE', 'LEAVE_MANAGE',
-    'PHOTO_READ', 'PIN_RESET', 'REPORT_READ'] };
+    'PHOTO_READ', 'PIN_RESET', 'PUNCH_CORRECT', 'REPORT_READ'] };
 const lectura = { ...perfil, permissions: ['AUDIT_READ', 'EMPLOYEE_READ', 'PHOTO_READ', 'REPORT_READ'] };
 
 function modelo(cambios = {}) {
@@ -98,6 +98,10 @@ function modelo(cambios = {}) {
     restablecerPin: async () => ({ temporaryPin: '9174' }),
     darDeBaja: async () => null,
     reactivar: async () => null,
+    marcasDelDia: async () => [],
+    agregarMarcaManual: async () => ({ id: 1 }),
+    anularMarca: async () => null,
+    vincularEmpleado: async () => null,
     permisos: async () => [],
     registrarPermiso: async () => ({ id: 1 }),
     anularPermiso: async () => null,
@@ -195,7 +199,7 @@ test('lectura: sin alta de empleados, sin administradoras y sin botones en las f
   assert.deepEqual(vista.ultima('pintarEmpleados').args[1],
     { restablecerPin: false, bajaYReactivar: false, escritorio: false, liberarCelular: false,
       sedes: [{ id: 1, name: 'Oficina principal', latitude: null, longitude: null, radiusM: null, main: true, active: true }],
-      cambiarSede: false, cambiarModo: false, teletrabajo: true, controlHorario: false });
+      cambiarSede: false, cambiarModo: false, teletrabajo: true, controlHorario: false, corregirMarcas: false });
 });
 
 test('crear administradora: muestra el enlace una vez y recarga la lista', async () => {
@@ -731,6 +735,69 @@ test('historial: un permiso muestra su tipo y sus fechas, sin la observación', 
     employee: { before: null, after: 'A1 · Ana' }, leaveType: { before: null, after: 'VACACIONES' },
     from: { before: null, after: '2027-01-11' }, to: { before: null, after: '2027-01-22' } } }).detalles,
   ['Empleado: A1 · Ana', 'Tipo: Vacaciones', 'Desde: 11/01/2027', 'Hasta: 22/01/2027']);
+});
+
+test('marca manual: un día del mes en curso hasta hoy, con hora, tipo y motivo', () => {
+  const hoy = '2026-12-18';
+  const ok = { dia: '2026-12-17', hora: '17:00', tipo: 'SALIDA', motivo: 'OLVIDO', nota: '' };
+  assert.equal(problemaDeMarcaManual(ok, hoy), null);
+  assert.match(problemaDeMarcaManual({ ...ok, dia: '2026-11-30' }, hoy), /mes en curso/);
+  assert.match(problemaDeMarcaManual({ ...ok, dia: '2026-12-19' }, hoy), /mes en curso/);
+  assert.match(problemaDeMarcaManual({ ...ok, hora: '' }, hoy), /hora/);
+  assert.match(problemaDeMarcaManual({ ...ok, motivo: '' }, hoy), /motivo/);
+});
+
+test('correcciones: al abrir la ficha se ven las de hoy; agregar recarga; anular pide motivo y cancelar no hace nada', async () => {
+  const pedidos = [];
+  const agregadas = [];
+  const anuladas = [];
+  const v = vistaFalsa({ confirmarConOpcion: null });
+  const p = new PanelPresenter(v, modelo({
+    marcasDelDia: async (id, dia) => { pedidos.push([id, dia]); return [{ id: 5, type: 'ENTRADA', at: '2026-12-18T13:00:00Z' }]; },
+    agregarMarcaManual: async (id, datos) => { agregadas.push([id, datos]); return { id: 6 }; },
+    anularMarca: async (id, datos) => { anuladas.push([id, datos]); },
+  }), reloj);
+  await p.iniciar();
+  await p.accionEmpleado('correcciones', { id: 7, name: 'Ana' });
+  assert.deepEqual(pedidos[0], [7, hoyIso()]);
+
+  const datos = { dia: hoyIso(), hora: '07:00', tipo: 'ENTRADA', motivo: 'OLVIDO', nota: '' };
+  await p.agregarMarcaManual(datos);
+  assert.deepEqual(agregadas, [[7, datos]]);
+  assert.equal(pedidos.length, 2);
+
+  await p.anularMarca({ id: 5, type: 'ENTRADA', at: '2026-12-18T13:00:00Z' });
+  assert.deepEqual(anuladas, []);   // canceló
+  const v2 = vistaFalsa({ confirmarConOpcion: Promise.resolve('MARCO_POR_ERROR') });
+  const p2 = new PanelPresenter(v2, modelo({ anularMarca: async (id, d) => { anuladas.push([id, d]); } }), reloj);
+  await p2.iniciar();
+  await p2.accionEmpleado('correcciones', { id: 7 });
+  await p2.anularMarca({ id: 5, type: 'ENTRADA', at: '2026-12-18T13:00:00Z' });
+  assert.deepEqual(anuladas, [[5, { motivo: 'MARCO_POR_ERROR' }]]);
+});
+
+test('accesos al panel: se puede indicar qué empleado es cada persona', async () => {
+  const vinculos = [];
+  const v = vistaFalsa();
+  const p = new PanelPresenter(v, modelo({
+    administradoras: async () => [{ id: 2, name: 'Ana', email: 'ana@x.test', role: 'ADMIN', active: true }],
+    empleados: async () => [{ id: 7, code: 'A1', name: 'Ana', active: true }, { id: 8, code: 'B1', name: 'Beto', active: false }],
+    vincularEmpleado: async (id, empleado) => { vinculos.push([id, empleado]); },
+  }), reloj);
+  await p.iniciar();
+  await p.cargarAdministradoras();
+  assert.deepEqual(v.ultima('pintarAdministradoras').args[2].map((e) => e.id), [7]);   // solo activos
+  await p.accionAdministradora('empleado', { id: 2, name: 'Ana' }, 7);
+  assert.deepEqual(vinculos, [[2, 7]]);
+  assert.match(v.ultima('mostrarExito').args[0], /no podrá corregir sus propias marcaciones/);
+});
+
+test('historial: una marca manual muestra marca, hora, motivo y si fue autocorrección', () => {
+  assert.deepEqual(describirCambio({ action: 'PUNCH_ADDED_MANUAL', changes: {
+    employee: { before: null, after: 'A1 · Ana' }, punchType: { before: null, after: 'SALIDA' },
+    at: { before: null, after: '2026-12-17T17:00' }, reason: { before: null, after: 'OLVIDO' },
+    selfCorrection: { before: null, after: true } } }).detalles,
+  ['Empleado: A1 · Ana', 'Marca: Salida', 'Hora: 17/12/2026 17:00', 'Motivo: Olvidó marcar', 'Autocorrección: sí']);
 });
 
 test('periodo laboral en palabras', () => {

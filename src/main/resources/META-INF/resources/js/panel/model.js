@@ -58,6 +58,10 @@ export class PanelModel {
   }
   cambiarRol(id, rol) { return this.llamar(`api/admin/administrators/${id}/role`, { cuerpo: { role: rol } }); }
   darDeBajaAdministradora(id) { return this.llamar(`api/admin/administrators/${id}/deactivate`); }
+  /** empleadoId: el empleado que es esta misma persona, o null para quitarlo. */
+  vincularEmpleado(id, empleadoId) {
+    return this.llamar(`api/admin/administrators/${id}/employee`, { cuerpo: { employeeId: empleadoId } });
+  }
   nuevoEnlace(id) { return this.llamar(`api/admin/administrators/${id}/access-link`); }
 
   // Configuración: cómo marca la empresa (solo rol ADMIN)
@@ -92,6 +96,19 @@ export class PanelModel {
   /** filtro: { accion, empleadoId, desde, hasta }, todos opcionales. */
   historial(pagina = 0, filtro = {}) {
     return this.llamar(`api/admin/audit?${consultaHistorial(pagina, filtro)}`, { metodo: 'GET' });
+  }
+
+  // Corrección de marcaciones (verlas: quien ve el reporte; corregir: rol ADMIN, mes en curso)
+  marcasDelDia(empleadoId, dia) {
+    return this.llamar(`api/admin/punch-corrections/day?employeeId=${empleadoId}&date=${dia}`, { metodo: 'GET' });
+  }
+  agregarMarcaManual(empleadoId, { dia, hora, tipo, motivo, nota }) {
+    return this.llamar('api/admin/punch-corrections/manual', {
+      cuerpo: { employeeId: empleadoId, date: dia, time: hora, type: tipo, reason: motivo, note: nota?.trim() || null },
+    });
+  }
+  anularMarca(id, { motivo, nota = null }) {
+    return this.llamar('api/admin/punch-corrections/annulments', { cuerpo: { punchId: id, reason: motivo, note: nota } });
   }
 
   // Permisos (verlos: quien ve empleados; registrarlos y anularlos: rol ADMIN)
@@ -204,6 +221,24 @@ const conFecha = (fecha) => (fecha ? `?date=${encodeURIComponent(fecha)}` : '');
 /** Un período laboral en palabras: «05/01/2027 – hoy» o «05/01/2027 – 20/03/2027». */
 export const periodoLaboral = ({ from, to }) => `${fechaDia(from)} – ${to ? fechaDia(to) : 'hoy'}`;
 
+/** Por qué se corrige una marcación. */
+export const MOTIVOS_CORRECCION = {
+  OLVIDO: 'Olvidó marcar',
+  FALLA_SISTEMA: 'Falla del sistema o del internet',
+  MARCO_POR_ERROR: 'Marcó por error',
+  OTRO: 'Otro',
+};
+
+/** Lo mismo que valida el servidor: un día del mes en curso (hasta hoy), hora, tipo, motivo y nota corta. */
+export function problemaDeMarcaManual({ dia, hora, tipo, motivo, nota }, hoy) {
+  if (!dia || dia > hoy || dia < `${hoy.slice(0, 8)}01`) return 'Elige un día del mes en curso, hasta hoy.';
+  if (!hora) return 'Pon la hora de la marca.';
+  if (tipo !== 'ENTRADA' && tipo !== 'SALIDA') return 'Elige si es entrada o salida.';
+  if (!MOTIVOS_CORRECCION[motivo]) return 'Elige el motivo.';
+  if ((nota ?? '').trim().length > 200) return 'La nota puede tener hasta 200 caracteres.';
+  return null;
+}
+
 /** Los tipos de permiso, en el orden del formulario. */
 export const TIPOS_PERMISO = {
   VACACIONES: 'Vacaciones',
@@ -281,6 +316,9 @@ export const ACCIONES = {
   ADMINISTRATOR_ACCESS_LINK_ISSUED: 'Emitió un enlace de acceso al panel',
   TABLET_REGISTERED: 'Registró una tablet',
   TABLET_DEACTIVATED: 'Desactivó una tablet',
+  PUNCH_ADDED_MANUAL: 'Agregó una marca manual',
+  PUNCH_ANNULLED: 'Anuló una marca',
+  ADMINISTRATOR_EMPLOYEE_LINKED: 'Indicó qué empleado es una persona del panel',
   LEAVE_CREATED: 'Registró un permiso',
   LEAVE_CANCELLED: 'Anuló un permiso',
   HOLIDAY_ADDED: 'Agregó un feriado',
@@ -293,7 +331,7 @@ export const ACCIONES = {
 /** Acciones cuyos datos son valores (un alta, un período), no un «antes → después». */
 const SIN_FLECHA = new Set(['EMPLOYEE_CREATED', 'REMOTE_WORK_ADDED', 'REMOTE_WORK_REMOVED', 'SITE_CREATED',
   'ADMINISTRATOR_CREATED', 'ADMINISTRATOR_ACCESS_LINK_ISSUED', 'TABLET_REGISTERED', 'COMPANY_CREATED', 'HOLIDAY_ADDED',
-  'HOLIDAY_REMOVED', 'HOLIDAYS_IMPORTED', 'LEAVE_CREATED', 'LEAVE_CANCELLED']);
+  'HOLIDAY_REMOVED', 'HOLIDAYS_IMPORTED', 'LEAVE_CREATED', 'LEAVE_CANCELLED', 'PUNCH_ADDED_MANUAL', 'PUNCH_ANNULLED']);
 
 /** Un mismo campo puede leerse distinto según la acción (en teletrabajo, «from» es «Desde», no «Rige desde»). */
 const ETIQUETAS_POR_ACCION = {
@@ -346,6 +384,11 @@ const CAMPOS = {
   tablet: ['Tablet', conGuion(String)],
   site: ['Sede', conGuion(String)],
   leaveType: ['Tipo', conGuion((v) => TIPOS_PERMISO[v] ?? v)],
+  punchType: ['Marca', conGuion((v) => (v === 'ENTRADA' ? 'Entrada' : 'Salida'))],
+  at: ['Hora', conGuion((v) => `${fechaDia(v.slice(0, 10))} ${v.slice(11, 16)}`)],
+  reason: ['Motivo', conGuion((v) => MOTIVOS_CORRECCION[v] ?? v)],
+  selfCorrection: ['Autocorrección', siNo],
+  sameAsEmployee: ['Es el empleado', conGuion(String)],
   code: ['Código', conGuion(String)],
   name: ['Nombre', conGuion(String)],
   position: ['Cargo', conGuion(String)],

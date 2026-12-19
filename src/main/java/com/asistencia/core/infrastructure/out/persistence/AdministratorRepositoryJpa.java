@@ -52,6 +52,7 @@ public class AdministratorRepositoryJpa implements AdministratorRepository, Pana
             entidad.role = a.rol();
             entidad.active = a.activa();
             entidad.createdAt = a.creadaEn();
+            entidad.employeeId = a.employeeId();
             persist(entidad);
             return aDominio(entidad);
         }
@@ -60,10 +61,12 @@ public class AdministratorRepositoryJpa implements AdministratorRepository, Pana
         entidad.passwordHash = a.hashContrasena();
         entidad.role = a.rol();
         entidad.active = a.activa();
+        entidad.employeeId = a.employeeId();
         return aDominio(entidad);
     }
 
     private static Administrator aDominio(AdministratorEntity e) {
-        return new Administrator(e.id, e.companyId, e.name, e.email, e.passwordHash, e.role, e.active, e.createdAt);
+        return new Administrator(e.id, e.companyId, e.name, e.email, e.passwordHash, e.role, e.active, e.createdAt,
+                e.employeeId);
     }
 }

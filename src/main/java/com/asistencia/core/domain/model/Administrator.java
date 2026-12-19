@@ -62,9 +62,12 @@ public class Administrator {
     private Role rol;
     private boolean activa;
     private final Instant creadaEn;
+    /** El empleado que es esta misma persona (la contadora que también marca), o null. */
+    private Long employeeId;
 
     public Administrator(Long id, Long companyId, String nombre, String correo, String hashContrasena, Role rol,
-                         boolean activa, Instant creadaEn) {
+                         boolean activa, Instant creadaEn, Long employeeId) {
+        this.employeeId = employeeId;
         this.id = id;
         this.companyId = companyId;
         this.nombre = nombre;
@@ -87,7 +90,7 @@ public class Administrator {
         if (!valida) {
             throw new DomainException(CoreError.DATOS_NO_VALIDOS);
         }
-        return new Administrator(null, companyId, nombre.strip(), correoNormalizado, null, rol, true, ahora);
+        return new Administrator(null, companyId, nombre.strip(), correoNormalizado, null, rol, true, ahora, null);
     }
 
     /** El correo se compara sin mayúsculas ni espacios: «Ana@Empresa.com » es la misma cuenta. */
@@ -114,6 +117,16 @@ public class Administrator {
         this.hashContrasena = hash;
     }
 
+    /** Esta persona también es ese empleado (null = no marca, o no se indicó). */
+    public void vincularEmpleado(Long empleado) {
+        this.employeeId = empleado;
+    }
+
+    /** ¿Es la misma persona que ese empleado? (una corrección sobre sí misma es una autocorrección) */
+    public boolean esElEmpleado(Long empleado) {
+        return employeeId != null && employeeId.equals(empleado);
+    }
+
     public void desactivar() {
         this.activa = false;
     }
@@ -137,5 +150,6 @@ public class Administrator {
     public String hashContrasena() { return hashContrasena; }
     public Role rol() { return rol; }
     public boolean activa() { return activa; }
+    public Long employeeId() { return employeeId; }
     public Instant creadaEn() { return creadaEn; }
 }

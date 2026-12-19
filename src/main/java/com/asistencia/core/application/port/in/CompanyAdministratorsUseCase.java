@@ -26,7 +26,17 @@ public interface CompanyAdministratorsUseCase {
     /** Activación si aún no tiene contraseña; restablecimiento si ya la tiene. La bitácora nunca guarda el enlace. */
     IssuedLink nuevoEnlace(Long companyId, Long administratorId, Actor quien, String ip);
 
-    /** @param activated false mientras no defina su contraseña con el enlace */
-    record AdministratorSummary(Long id, String name, String email, String role, boolean active, boolean activated) {
+    /**
+     * Indica qué empleado es esta misma persona (la contadora que también marca), o lo quita con null. Decide la
+     * regla de autocorrección de marcaciones. Queda en la bitácora.
+     */
+    void vincularEmpleado(Long companyId, Long administratorId, Long employeeId, Actor quien, String ip);
+
+    /**
+     * @param activated  false mientras no defina su contraseña con el enlace
+     * @param employeeId el empleado que es esta misma persona, o null
+     */
+    record AdministratorSummary(Long id, String name, String email, String role, boolean active, boolean activated,
+                                Long employeeId) {
     }
 }

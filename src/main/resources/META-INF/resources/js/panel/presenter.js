@@ -1,6 +1,7 @@
 import { hora, hoyIso, sumarDias } from '../shared/tiempo.js';
 import {
-  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, problemaDeFeriado, problemaDePermiso, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
+  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, MOTIVOS_CORRECCION, problemaDeFeriado, problemaDeMarcaManual,
+  problemaDePermiso, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
   problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
 } from './model.js';
 import {
@@ -70,6 +71,11 @@ export class PanelPresenter {
     this.vista.alAgregarSede(() => this.editarSede(null));
     this.vista.alAgregarTeletrabajo((fechas) => this.agregarTeletrabajo(fechas));
     this.vista.alQuitarTeletrabajo((periodo) => this.quitarTeletrabajo(periodo));
+    this.vista.alCorrecciones({
+      cambiarDia: (dia) => this.cargarMarcasDelDia(dia),
+      agregar: (datos) => this.agregarMarcaManual(datos),
+      anular: (marca) => this.anularMarca(marca),
+    });
     this.vista.alPermisos({
       registrar: (datos) => this.registrarPermiso(datos),
       anular: (permiso) => this.anularPermiso(permiso),
@@ -292,6 +298,7 @@ export class PanelPresenter {
         cambiarModo: this.puede('EMPLOYEE_WRITE'),
         teletrabajo: true,   // todos ven el teletrabajo; solo la ADMIN lo cambia (en el diálogo)
         controlHorario: this.puede('EMPLOYEE_WRITE'),
+        corregirMarcas: this.puede('PUNCH_CORRECT'),
       };
       this.pintarEmpleados();
       this.vista.mostrarErrorEmpleados(null);
@@ -329,6 +336,7 @@ export class PanelPresenter {
       case 'reactivar': return this.reactivar(empleado);
       case 'historial-laboral': return this.mostrarHistorialLaboral(id);
       case 'permisos': return this.abrirPermisos(empleado);
+      case 'correcciones': return this.abrirCorrecciones(empleado);
       case 'liberar-celular': return this.liberarCelular(id, name);
       case 'cambiar-sede': return this.accionSimple(() => this.modelo.cambiarSede(id, siteId));
       case 'cambiar-modo': return this.cambiarModo(id, name, punchMode);
@@ -428,6 +436,66 @@ export class PanelPresenter {
     } catch (error) {
       this.vista.mostrarErrorTeletrabajo(error.mensaje);
     }
+  }
+
+  // ---------- Corrección de marcaciones ----------
+  async abrirCorrecciones(empleado) {
+    this.empleadoEnCorreccion = empleado;
+    const hoy = hoyIso();
+    this.vista.prepararCorrecciones({ hoy });
+    await this.cargarMarcasDelDia(hoy);
+  }
+
+  async cargarMarcasDelDia(dia) {
+    this.diaEnCorreccion = dia;
+    if (!dia) return;
+    try {
+      const marcas = await this.modelo.marcasDelDia(this.empleadoEnCorreccion.id, dia);
+      this.vista.mostrarMarcasDelDia(this.empleadoEnCorreccion, marcas);
+      this.vista.mostrarErrorCorrecciones(null);
+    } catch (error) {
+      this.errorCorrecciones(error);
+    }
+  }
+
+  async agregarMarcaManual(datos) {
+    const problema = problemaDeMarcaManual(datos, hoyIso());
+    if (problema) {
+      this.vista.mostrarErrorCorrecciones(problema);
+      return;
+    }
+    try {
+      await this.modelo.agregarMarcaManual(this.empleadoEnCorreccion.id, datos);
+      this.vista.limpiarFormMarcaManual();
+      this.vista.mostrarExito('Listo: marca agregada. Se ve como «Manual» y quedó en el Historial.');
+      await this.cargarMarcasDelDia(datos.dia);
+    } catch (error) {
+      this.errorCorrecciones(error);
+    }
+  }
+
+  /** Anular pide el motivo: la marca no se borra, queda tachada con él. */
+  async anularMarca(marca) {
+    const motivo = await this.vista.confirmarConOpcion(
+      `¿Anular la ${marca.type === 'ENTRADA' ? 'entrada' : 'salida'} de las ${hora(marca.at)}? No se borra: queda `
+        + 'tachada y deja de contar.', 'Anular marca', true,
+      { etiqueta: 'Motivo', opciones: Object.entries(MOTIVOS_CORRECCION), valor: 'MARCO_POR_ERROR' });
+    if (!motivo) return;
+    try {
+      await this.modelo.anularMarca(marca.id, { motivo });
+      this.vista.mostrarExito('Listo: marca anulada. Quedó en el Historial.');
+      await this.cargarMarcasDelDia(this.diaEnCorreccion);
+    } catch (error) {
+      this.errorCorrecciones(error);
+    }
+  }
+
+  errorCorrecciones(error) {
+    if (error.estado === 401) {
+      this.prepararIngreso(error.mensaje);
+      return;
+    }
+    this.vista.mostrarErrorCorrecciones(error.mensaje);
   }
 
   // ---------- Permisos (justificaciones) ----------
@@ -530,7 +598,9 @@ export class PanelPresenter {
   // ---------- Administradoras ----------
   async cargarAdministradoras() {
     try {
-      this.vista.pintarAdministradoras(await this.modelo.administradoras(), this.perfil.correo);
+      const [administradoras, empleados] = await Promise.all([this.modelo.administradoras(),
+        this.puede('EMPLOYEE_READ') ? this.modelo.empleados().catch(() => []) : []]);
+      this.vista.pintarAdministradoras(administradoras, this.perfil.correo, empleados.filter((e) => e.active));
       this.vista.mostrarErrorAdministradoras(null);
     } catch (error) {
       this.errorAdministradoras(error);
@@ -548,7 +618,7 @@ export class PanelPresenter {
     }
   }
 
-  /** accion: 'rol' (valor = rol nuevo) | 'enlace' | 'baja' */
+  /** accion: 'rol' (valor = rol nuevo) | 'empleado' (valor = id del empleado o null) | 'enlace' | 'baja' */
   async accionAdministradora(accion, { id, name }, valor) {
     try {
       if (accion === 'rol') {
@@ -557,6 +627,11 @@ export class PanelPresenter {
           return;
         }
         await this.modelo.cambiarRol(id, valor);
+      } else if (accion === 'empleado') {
+        await this.modelo.vincularEmpleado(id, valor);
+        this.vista.mostrarExito(valor
+          ? `Listo: ${name} no podrá corregir sus propias marcaciones mientras haya otra persona con rol de administración.`
+          : `Listo: ${name} ya no está vinculada a un empleado.`);
       } else if (accion === 'enlace') {
         const { link } = await this.modelo.nuevoEnlace(id);
         this.vista.mostrarEnlace(`Nuevo enlace de acceso de ${name}`, link);

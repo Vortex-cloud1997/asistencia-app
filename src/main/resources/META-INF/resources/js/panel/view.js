@@ -1,6 +1,6 @@
 import { aviso, crear, mostrarSolo, porId } from '../shared/dom.js';
 import { fechaCorta, fechaLarga, hora } from '../shared/tiempo.js';
-import { DIAS, diaDeFeriado, duracion, periodoLaboral, TIPOS_PERMISO, urlFoto } from './model.js';
+import { DIAS, diaDeFeriado, duracion, MOTIVOS_CORRECCION, periodoLaboral, TIPOS_PERMISO, urlFoto } from './model.js';
 import { horasYMinutos } from './reporte.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
@@ -258,6 +258,61 @@ export class PanelView {
     this.manejadorQuitarTeletrabajo = manejador;
   }
 
+  /** cambiarDia(dia) · agregar({ dia, hora, tipo, motivo, nota }) · anular(marca) */
+  alCorrecciones({ cambiarDia, agregar, anular }) {
+    porId('manual-motivo').replaceChildren(opcion('', 'Elige…'),
+      ...Object.entries(MOTIVOS_CORRECCION).map(([valor, texto]) => opcion(valor, texto)));
+    porId('correccion-dia').addEventListener('change', () => cambiarDia(porId('correccion-dia').value));
+    porId('form-marca-manual').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      agregar({ dia: porId('correccion-dia').value, hora: porId('manual-hora').value, tipo: porId('manual-tipo').value,
+        motivo: porId('manual-motivo').value, nota: porId('manual-nota').value });
+    });
+    this.manejadorAnularMarca = anular;
+  }
+
+  /** El día propuesto (hoy) y los límites: del primero del mes hasta hoy. */
+  prepararCorrecciones({ hoy }) {
+    const dia = porId('correccion-dia');
+    dia.value = hoy;
+    dia.max = hoy;
+    dia.min = `${hoy.slice(0, 8)}01`;
+  }
+
+  /** Cada marca con su hora y origen; las anuladas, tachadas; las manuales, con su motivo. */
+  mostrarMarcasDelDia(empleado, marcas) {
+    if (this.empleadoFicha?.id !== empleado.id) return;
+    porId('marcas-del-dia').replaceChildren(...marcas.map((m) => {
+      const li = crear('li', 'periodos__fila');
+      const texto = crear('span', null, `${m.type === 'ENTRADA' ? 'Entrada' : 'Salida'} ${hora(m.at)}`);
+      li.append(texto);
+      if (m.origin === 'MANUAL') li.append(crear('span', 'chip chip--neutro', 'Manual'));
+      if (m.selfCorrection) li.append(crear('span', 'chip chip--ambar', 'Autocorrección'));
+      if (m.reason) texto.title = MOTIVOS_CORRECCION[m.reason] ?? m.reason;
+      if (m.annulled) {
+        texto.classList.add('tachado');
+        li.append(crear('span', 'chip', 'Anulada'));
+      } else {
+        const anular = crear('button', 'boton boton--secundario boton--compacto', 'Anular');
+        anular.type = 'button';
+        anular.addEventListener('click', () => this.manejadorAnularMarca(m));
+        li.append(anular);
+      }
+      return li;
+    }));
+    porId('sin-marcas-del-dia').hidden = marcas.length > 0;
+  }
+
+  mostrarErrorCorrecciones(mensaje) {
+    aviso(porId('error-correcciones'), mensaje);
+  }
+
+  limpiarFormMarcaManual() {
+    porId('manual-hora').value = '';
+    porId('manual-motivo').value = '';
+    porId('manual-nota').value = '';
+  }
+
   /** registrar({ tipo, desde, hasta, nota }) · anular(permiso) */
   alPermisos({ registrar, anular }) {
     porId('permiso-tipo').replaceChildren(...Object.entries(TIPOS_PERMISO).map(([valor, texto]) => opcion(valor, texto)));
@@ -365,9 +420,28 @@ export class PanelView {
    * mensaje: «¿Pregunta? Detalle.»; accion: el verbo del botón; peligro: botón rojo para lo que no se deshace fácil.
    */
   confirmar(mensaje, accion = 'Confirmar', peligro = false) {
+    this.#sinCamposExtra();
+    return this.#preguntar(mensaje, accion, peligro);
+  }
+
+  /** Como confirmar, pero pide elegir una opción. Devuelve la elegida o null si se canceló. opciones: [[valor, texto]] */
+  async confirmarConOpcion(mensaje, accion, peligro, { etiqueta, opciones, valor = '' }) {
+    this.#sinCamposExtra();
+    const selector = porId('confirmar-opcion');
+    porId('confirmar-etiqueta-opcion').textContent = etiqueta;
+    selector.replaceChildren(opcion('', 'Elige…'), ...opciones.map(([v, t]) => opcion(v, t)));
+    selector.value = valor;
+    selector.required = true;
+    porId('confirmar-campo-opcion').hidden = false;
+    const si = await this.#preguntar(mensaje, accion, peligro);
+    return si && selector.value ? selector.value : null;
+  }
+
+  #sinCamposExtra() {
     porId('confirmar-campo-fecha').hidden = true;
     porId('confirmar-fecha').required = false;
-    return this.#preguntar(mensaje, accion, peligro);
+    porId('confirmar-campo-opcion').hidden = true;
+    porId('confirmar-opcion').required = false;
   }
 
   /**
@@ -375,6 +449,7 @@ export class PanelView {
    * fecha: { etiqueta, valor, min, max }.
    */
   async confirmarConFecha(mensaje, accion, peligro, { etiqueta, valor, min = '', max = '' }) {
+    this.#sinCamposExtra();
     const campo = porId('confirmar-fecha');
     porId('confirmar-etiqueta-fecha').textContent = etiqueta;
     campo.value = valor;
@@ -786,6 +861,10 @@ export class PanelView {
     this.mostrarErrorTeletrabajo(null);
     porId('ficha-periodos').replaceChildren();
     porId('ficha-periodos').hidden = true;
+    porId('marcas-del-dia').replaceChildren();
+    porId('form-marca-manual').reset();
+    this.mostrarErrorCorrecciones(null);
+    porId('ficha-bloque-correcciones').hidden = !this.permitidas.corregirMarcas;
     porId('lista-permisos').replaceChildren();
     porId('form-permiso').reset();
     porId('form-permiso').hidden = true;
@@ -796,6 +875,7 @@ export class PanelView {
     if (!ficha.open) ficha.showModal();
     this.manejadorAccion('historial-laboral', empleado);
     this.manejadorAccion('permisos', empleado);
+    if (this.permitidas.corregirMarcas) this.manejadorAccion('correcciones', empleado);
     if (empleado.active && this.permitidas.teletrabajo) this.manejadorAccion('teletrabajo', empleado);
   }
 
@@ -949,7 +1029,9 @@ export class PanelView {
 
   // ---------- Accesos al panel ----------
   /** Su propia fila no tiene acciones: nadie cambia su rol ni se quita el acceso. */
-  pintarAdministradoras(administradoras, miCorreo) {
+  /** empleados: para elegir qué empleado es cada persona (la contadora que también marca). */
+  pintarAdministradoras(administradoras, miCorreo, empleados = []) {
+    this.empleadosParaVincular = empleados;
     porId('filas-administradoras').replaceChildren(
       ...administradoras.map((a) => this.#filaAdministradora(a, a.email === miCorreo)));
     etiquetarCeldas(porId('filas-administradoras'));
@@ -1011,6 +1093,26 @@ export class PanelView {
       rol.firstChild.append(selector, guardar, cancelar);
     }
 
+    const vinculo = celda();
+    const empleados = this.empleadosParaVincular ?? [];
+    const vinculado = empleados.find((e) => e.id === administradora.employeeId);
+    if (!active) {
+      vinculo.firstChild.append(crear('span', null, vinculado ? vinculado.name : '—'));
+    } else {
+      const actual = administradora.employeeId == null ? '' : String(administradora.employeeId);
+      const selector = crear('select', 'selector-tabla');
+      selector.setAttribute('aria-label', `Qué empleado es ${name}`);
+      selector.append(opcion('', '— No marca'), ...empleados.map((e) => opcion(e.id, `${e.name} (${e.code})`)));
+      selector.value = actual;
+      const guardar = crear('button', 'boton boton--primario boton--compacto', 'Guardar');
+      guardar.type = 'button';
+      guardar.hidden = true;
+      selector.addEventListener('change', () => { guardar.hidden = selector.value === actual; });
+      guardar.addEventListener('click', () => this.manejadorAccionAdministradora('empleado', administradora,
+        selector.value ? Number(selector.value) : null));
+      vinculo.firstChild.append(selector, guardar);
+    }
+
     const estado = celda();
     if (!active) {
       estado.firstChild.append(crear('span', 'chip chip--neutro', 'Sin acceso'));
@@ -1031,7 +1133,7 @@ export class PanelView {
         this.#botonAdministradora('Quitar acceso', 'baja', administradora, 'boton--peligro-texto'));
     }
 
-    tr.append(texto(name), texto(email), rol, estado, acciones);
+    tr.append(texto(name), texto(email), rol, vinculo, estado, acciones);
     return tr;
   }
 

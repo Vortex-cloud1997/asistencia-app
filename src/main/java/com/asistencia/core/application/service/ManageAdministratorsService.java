@@ -8,6 +8,7 @@ import com.asistencia.core.application.port.out.AdministratorRepository;
 import com.asistencia.core.application.port.out.AdministratorSessionRepository;
 import com.asistencia.core.application.port.out.AuditLog;
 import com.asistencia.core.application.port.out.CompanyRepository;
+import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.SecretProtector;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.AccessLink.Purpose;
@@ -19,6 +20,7 @@ import com.asistencia.core.domain.model.AuditEntry.Actor;
 import com.asistencia.core.domain.model.AuditEntry.Change;
 import com.asistencia.core.domain.model.AuditEntry;
 import com.asistencia.core.domain.model.CoreAuditAction;
+import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.Company;
 import com.asistencia.shared.domain.error.DomainException;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -29,6 +31,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @ApplicationScoped
 /** Alta y baja de administradoras: por el operador ({@link ManageAdministratorsUseCase}) y desde el panel
@@ -41,12 +44,15 @@ public class ManageAdministratorsService implements ManageAdministratorsUseCase,
     private final AccessLinkRepository enlaces;
     private final SecretProtector secretos;
     private final AdminRules reglas;
+    private final EmployeeRepository empleados;
     private final AuditLog auditoria;
     private final Clock reloj;
 
     public ManageAdministratorsService(CompanyRepository companies, AdministratorRepository administradoras,
                                        AdministratorSessionRepository sesiones, AccessLinkRepository enlaces,
-                                       SecretProtector secretos, AdminRules reglas, AuditLog auditoria, Clock reloj) {
+                                       SecretProtector secretos, AdminRules reglas, EmployeeRepository empleados,
+                                       AuditLog auditoria, Clock reloj) {
+        this.empleados = empleados;
         this.auditoria = auditoria;
         this.companies = companies;
         this.administradoras = administradoras;
@@ -83,7 +89,7 @@ public class ManageAdministratorsService implements ManageAdministratorsUseCase,
     public List<AdministratorSummary> listar(Long companyId) {
         return administradoras.deEmpresa(companyId).stream()
                 .map(a -> new AdministratorSummary(a.id(), a.nombre(), a.correo(), a.rol().name(), a.activa(),
-                        a.estaActivada()))
+                        a.estaActivada(), a.employeeId()))
                 .toList();
     }
 
@@ -128,6 +134,33 @@ public class ManageAdministratorsService implements ManageAdministratorsUseCase,
     @Transactional
     public IssuedLink nuevoEnlace(Long companyId, Long administratorId, Actor quien, String ip) {
         return enlaceNuevo(deLaEmpresa(companyId, administratorId), quien, ip);
+    }
+
+    @Override
+    @Transactional
+    public void vincularEmpleado(Long companyId, Long administratorId, Long employeeId, Actor quien, String ip) {
+        Administrator administradora = deLaEmpresa(companyId, administratorId);
+        Employee nuevo = employeeId == null ? null : empleados.porId(employeeId)
+                .filter(e -> e.companyId().equals(companyId))
+                .orElseThrow(() -> new DomainException(CoreError.EMPLEADO_NO_ENCONTRADO));
+        if (Objects.equals(administradora.employeeId(), employeeId)) {
+            return;   // ya era así: nada que guardar ni que auditar
+        }
+        boolean otraLoTiene = nuevo != null && administradoras.deEmpresa(companyId).stream()
+                .anyMatch(a -> !a.id().equals(administratorId) && a.esElEmpleado(employeeId));
+        if (otraLoTiene) {
+            throw new DomainException(CoreError.EMPLEADO_YA_VINCULADO);
+        }
+        Employee anterior = administradora.employeeId() == null ? null
+                : empleados.porId(administradora.employeeId()).orElse(null);
+        administradora.vincularEmpleado(employeeId);
+        administradoras.guardar(administradora);
+        auditar(administradora, CoreAuditAction.ADMINISTRATOR_EMPLOYEE_LINKED, quien, ip,
+                Map.of("sameAsEmployee", new Change(nombreDe(anterior), nombreDe(nuevo))));
+    }
+
+    private static String nombreDe(Employee e) {
+        return e == null ? null : e.codigo() + " · " + e.nombre();
     }
 
     // ---------- Comunes ----------

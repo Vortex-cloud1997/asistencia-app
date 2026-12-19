@@ -44,7 +44,13 @@ public enum CoreAuditAction implements AuditAction {
     ADMINISTRATOR_CREATED(Entidad.ADMINISTRATOR),
     ADMINISTRATOR_ROLE_CHANGED(Entidad.ADMINISTRATOR),
     ADMINISTRATOR_DEACTIVATED(Entidad.ADMINISTRATOR),
-    ADMINISTRATOR_ACCESS_LINK_ISSUED(Entidad.ADMINISTRATOR);
+    ADMINISTRATOR_ACCESS_LINK_ISSUED(Entidad.ADMINISTRATOR),
+    /** Indicó qué empleado es esta misma persona (o lo quitó): decide la regla de autocorrección. */
+    ADMINISTRATOR_EMPLOYEE_LINKED(Entidad.ADMINISTRATOR),
+
+    // Corrección de marcaciones
+    PUNCH_ADDED_MANUAL(Entidad.PUNCH),
+    PUNCH_ANNULLED(Entidad.PUNCH);
 
     private final String entidad;
 
@@ -67,6 +73,7 @@ public enum CoreAuditAction implements AuditAction {
         public static final String ADMINISTRATOR = "ADMINISTRATOR";
         public static final String HOLIDAY = "HOLIDAY";
         public static final String LEAVE = "LEAVE";
+        public static final String PUNCH = "PUNCH";
         public static final String HOLIDAY_TEMPLATE = "HOLIDAY_TEMPLATE";
 
         private Entidad() {

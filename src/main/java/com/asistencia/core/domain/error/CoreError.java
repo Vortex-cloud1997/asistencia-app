@@ -87,6 +87,17 @@ public enum CoreError implements ErrorCode {
     PERIODO_NO_VALIDO(INVALID_INPUT, "Elige un período de hasta 62 días, con la fecha final igual o posterior "
             + "a la inicial."),
 
+    // Corrección de marcaciones
+    CORRECCION_NO_VALIDA(INVALID_INPUT, "Revisa la corrección: tipo, día y hora (no a futuro), un motivo y una nota "
+            + "de hasta 200 caracteres."),
+    CORRECCION_FUERA_DEL_MES(INVALID_INPUT, "Solo se pueden corregir días del mes en curso: lo anterior ya pudo "
+            + "pagarse en la nómina."),
+    CORRECCION_FUERA_DEL_EMPLEO(INVALID_INPUT, "Ese día no trabajaba en la empresa."),
+    AUTOCORRECCION_NO_PERMITIDA(FORBIDDEN, "No puedes corregir tus propias marcaciones: pídeselo a otra persona con "
+            + "rol de administración."),
+    MARCACION_NO_ENCONTRADA(NOT_FOUND, "Marcación no encontrada."),
+    MARCACION_YA_ANULADA(CONFLICT, "Esa marcación ya estaba anulada."),
+
     // Permisos (justificaciones)
     PERMISO_NO_VALIDO(INVALID_INPUT, "Revisa el permiso: tipo, fechas en orden (hasta un año) y una observación de "
             + "hasta 200 caracteres."),
@@ -117,6 +128,7 @@ public enum CoreError implements ErrorCode {
     ADMINISTRADOR_NO_ENCONTRADO(NOT_FOUND, "Administradora no encontrada."),
     SIN_PERMISO(FORBIDDEN, "Tu rol no permite esta acción."),
     ULTIMO_ADMINISTRADOR(CONFLICT, "Debe quedar al menos una administradora con rol de administración."),
+    EMPLEADO_YA_VINCULADO(CONFLICT, "Ese empleado ya está vinculado a otra persona del panel."),
     OPERACION_SOBRE_SI_MISMA(CONFLICT, "No puedes cambiar tu propio rol ni darte de baja.");
 
     private final ErrorCategory category;

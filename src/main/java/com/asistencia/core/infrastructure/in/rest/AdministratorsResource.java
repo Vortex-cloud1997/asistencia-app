@@ -56,6 +56,28 @@ public class AdministratorsResource {
     public record RoleRequest(@Schema(enumeration = {"ADMIN", "SUPPORT", "READER"}) String role) {
     }
 
+    /** @param employeeId el empleado que es esta misma persona; null para quitar el vínculo */
+    public record EmployeeLinkRequest(@Schema(nullable = true, example = "7") Long employeeId) {
+    }
+
+    @POST
+    @Path("/{id}/employee")
+    @Operation(summary = "Indicar qué empleado es esta persona",
+            description = "Para quien está en el panel y además marca (por ejemplo, la contadora). Con eso, una ADMIN "
+                    + "no puede corregir sus propias marcaciones si hay otra ADMIN activa. `employeeId` null lo quita.")
+    @APIResponse(responseCode = "204", description = "Vínculo guardado")
+    @APIResponse(responseCode = "404", description = "Persona o empleado no encontrado en la empresa")
+    @APIResponse(responseCode = "409", description = "Ese empleado ya está vinculado a otra persona del panel",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @Audited
+    public Response linkEmployee(@PathParam("id") Long id, EmployeeLinkRequest request, @Context HttpServerRequest http) {
+        CurrentAdministrator yo = sesion.actual();
+        administradoras.vincularEmpleado(yo.companyId(), id, request == null ? null : request.employeeId(),
+                yo.comoActor(), ClientIp.de(http));
+        Log.infof("Panel: administradora %d cambió el empleado vinculado a la administradora %d", yo.id(), id);
+        return Response.noContent().build();
+    }
+
     @GET
     @Operation(summary = "Administradoras de la empresa", description = "Activas e inactivas, con su rol. Nunca la contraseña.")
     public List<AdministratorSummary> list() {

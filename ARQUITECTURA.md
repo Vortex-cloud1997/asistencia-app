@@ -215,10 +215,8 @@ distintas, nunca cuadran; con una sola, discuten del producto, no de la balanza.
 
 - `DayClassifier.clasificar()` decide el estado de un día. `AttendanceSummarizer.clasificarDias()` lo
   aplica a cada día y calcula el atraso; `resumir()` **cuenta sobre ese detalle**, no lo recalcula.
-  Las novedades de nómina y la app del empleado pasan por `clasificarDias()`.
-- El reporte del día usa las mismas reglas (`estadoDelDia()` y `WorkSchedule.minutosDeAtraso()`), pero
-  elige la primera entrada con su propio código. Pendiente: que también pase por `clasificarDias()` con
-  un solo día, para que no quede ni esa diferencia. Mientras tanto, la prueba lo vigila.
+  El reporte del día, las novedades de nómina y la app del empleado pasan **todos** por
+  `clasificarDias()` (el reporte del día, con una lista de un solo día).
 - Los servicios solo **buscan los datos** (con las mismas fuentes) y llaman a esas funciones.
 - El frontend traduce y ordena; nunca suma ni clasifica.
 - `MyAttendanceTest` compara los totales de la app con los de las novedades de nómina, y el atraso de hoy

@@ -14,20 +14,21 @@ import com.asistencia.core.domain.model.Employee;
 import com.asistencia.core.domain.model.EmploymentHistory;
 import com.asistencia.core.domain.model.Holiday;
 import com.asistencia.core.domain.model.LeaveRequest;
+import com.asistencia.core.domain.model.PunchTime;
 import com.asistencia.core.domain.model.PunchType;
 import com.asistencia.core.domain.model.WorkSchedule.WorkHours;
 import com.asistencia.core.domain.model.WorkSchedule;
 import com.asistencia.core.domain.service.AttendanceSummarizer;
+import com.asistencia.core.domain.service.AttendanceSummarizer.DayResult;
 import com.asistencia.core.domain.service.AttendanceSummarizer.Person;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,36 +74,42 @@ public class LatenessService implements LatenessUseCase {
         Map<Long, EmploymentHistory> historias = periodos.historiasDeEmpresa(companyId);
         Instant ahora = reloj.instant();
 
-        // Quién marcó algo ese día y la primera ENTRADA de cada uno (los registros vienen en orden)
+        // Las marcas de cada uno ese día (los registros vienen en orden)
         List<DailyRecord> registros = marcaciones.registrosEntre(companyId, reglas.inicioDe(fecha), reglas.finDe(fecha));
-        Set<Long> marcaron = registros.stream().map(DailyRecord::empleadoId).collect(Collectors.toSet());
-        Map<Long, Instant> primeraEntrada = new LinkedHashMap<>();
-        registros.stream()
-                .filter(r -> r.tipo() == PunchType.ENTRADA)
-                .forEach(r -> primeraEntrada.putIfAbsent(r.empleadoId(), r.fechaHora()));
+        Map<Long, List<PunchTime>> marcasDe = registros.stream()
+                .collect(Collectors.groupingBy(DailyRecord::empleadoId,
+                        Collectors.mapping(r -> new PunchTime(r.tipo(), r.fechaHora()), Collectors.toList())));
+        Set<LocalDate> diasFeriados = feriado.isPresent() ? Set.of(fecha) : Set.of();
 
+        // El día de cada persona con el MISMO cálculo que las novedades de nómina y la app del empleado:
+        // clasificarDias() con un solo día. De aquí salen el atraso, los que no han marcado y los justificados.
         Map<Long, Employee> porId = empleados.deEmpresa(companyId).stream()
                 .collect(Collectors.toMap(Employee::id, e -> e));
+        Map<Long, DayResult> clasificados = new HashMap<>();
+        for (Employee e : porId.values()) {
+            clasificados.put(e.id(), resumen.clasificarDias(persona(e, historias, permisosDe), List.of(fecha),
+                    d -> horario, diasFeriados, marcasDe.getOrDefault(e.id(), List.of()), ahora).get(0));
+        }
+
+        // Una fila por quien marcó ENTRADA, en el orden en que llegaron
         List<EmployeeLateness> filas = new ArrayList<>();
-        primeraEntrada.forEach((id, entrada) -> {
-            Employee e = porId.get(id);
-            boolean exento = e != null && !e.controlHorario();
-            DayStatus estado = e == null ? DayStatus.NO_APLICA
-                    : resumen.estadoDelDia(persona(e, historias, permisosDe), fecha, horario, feriado.isPresent(), true,
-                    ahora);
-            // El atraso solo existe si ese día cuenta como asistencia (no en feriados, permisos ni días de descanso)
-            Integer atraso = estado == DayStatus.ASISTIO
-                    ? horario.minutosDeAtraso(LocalDateTime.ofInstant(entrada, reglas.zonaHoraria())) : null;
-            filas.add(new EmployeeLateness(id, atraso, exento));
-        });
+        registros.stream()
+                .filter(r -> r.tipo() == PunchType.ENTRADA)
+                .map(DailyRecord::empleadoId)
+                .distinct()
+                .forEach(id -> {
+                    Employee e = porId.get(id);
+                    DayResult d = clasificados.get(id);
+                    filas.add(new EmployeeLateness(id, d == null ? null : d.minutosTarde(),
+                            e != null && !e.controlHorario()));
+                });
 
         List<MissingEmployee> sinMarcar = new ArrayList<>();
         List<JustifiedEmployee> justificados = new ArrayList<>();
         porId.values().stream()
                 .sorted(Comparator.comparing(Employee::nombre))
                 .forEach(e -> {
-                    DayStatus estado = resumen.estadoDelDia(persona(e, historias, permisosDe), fecha, horario,
-                            feriado.isPresent(), marcaron.contains(e.id()), ahora);
+                    DayStatus estado = clasificados.get(e.id()).estado();
                     if (estado == DayStatus.JUSTIFICADO) {
                         justificados.add(new JustifiedEmployee(e.id(), e.codigo(), e.nombre(),
                                 permisosDe.get(e.id()).stream().filter(p -> p.justifica(fecha)).findFirst()

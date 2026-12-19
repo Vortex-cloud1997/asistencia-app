@@ -68,7 +68,9 @@ Todas las páginas cuelgan de la misma base (en el lab, `https://<host>/asistenc
 
 `CODIGO` es el código público de la empresa (por ejemplo `vmdental`).
 
-**En el panel** (pestaña Asistencia), debajo de cada hora se ve desde dónde se marcó: «Tablet», o «Celular · a 55 m · Ver mapa» (abre OpenStreetMap en el punto; la precisión del GPS aparece al pasar el mouse), con la etiqueta **«Fuera de zona»** cuando corresponde. En el modo escritorio hay además una tarjeta con cuántos marcaron fuera de zona. El CSV trae las mismas columnas.
+**En el panel** (pestaña Asistencia), debajo de cada hora se ve desde dónde se marcó: «Tablet», o «Celular · a 55 m · Ver mapa» (abre OpenStreetMap en el punto; la precisión del GPS aparece al pasar el mouse), con la etiqueta **«Fuera de zona»** cuando corresponde. En el modo escritorio hay además una tarjeta con cuántos marcaron fuera de zona. El CSV del día trae las mismas columnas, más «Marcas del día», **sin el enlace al mapa**: la ubicación del celular se ve en pantalla, pero no sale del panel.
+
+**Asistencia tiene tres vistas.** *Por día* (quién llegó tarde o falta hoy), *Novedades de nómina* (una fila por persona y período, con columnas que suman: días laborables = asistió + justificados + ausencias + pendiente) y *Marcaciones* (cada marca tal cual, para reclamos o para calcular aparte, como almuerzo u horas extras). Las tres salen de las mismas marcaciones y del mismo clasificador de días.
 
 **Marcar en el modo escritorio:** en el celular, «Marcar» → la cámara trasera lee el QR de la PC → la frontal toma una foto de respaldo → se envía con la ubicación. La ubicación se escucha desde que se toca «Marcar» y se usa la lectura **más precisa** que llegue mientras se escanea y se toma la foto (deja de escuchar con una de ±30 m o mejor; si no llega, espera hasta 3 s más y usa la mejor que haya). Dentro de un edificio la primera lectura suele ser gruesa (Wi-Fi o antena, ± decenas de metros): por eso conviene un radio de 100 m o más. El celular muestra «Entrada» o «Salida» en grande y, si estaba lejos de la oficina o sin ubicación, el aviso «fuera de zona». Solo sirve el QR de **la PC del mismo empleado**, desde **su celular registrado**. El sitio necesita permiso de cámara y de ubicación (en el lab, la cabecera `Permissions-Policy` del nginx del celular debe permitir `camera=(self)` y `geolocation=(self)`).
 
@@ -103,6 +105,7 @@ reglas de dependencias y dónde va cada cosa, está en [ARQUITECTURA.md](ARQUITE
 Decisiones de diseño:
 
 - **Las reglas viven en el dominio.** "Un token se usa una sola vez y vence" está en `QrToken.usar()`; "una ENTRADA reciente se cierra con SALIDA, también después de medianoche" en `LastPunch.siguiente()`; "los tramos separados por una pausa corta forman una jornada, del día de su primera ENTRADA" en `WorkdayAssembler`; "el empleado debe estar activo" en `Employee.exigirActivo()`; "intervalo mínimo entre marcaciones" en `LastPunch.exigirIntervalo()`.
+- **Un solo cálculo para todos.** El estado de un día (asistió, atraso, ausente, permiso, feriado…) lo decide `DayClassifier`, y `AttendanceSummarizer.clasificarDias` arma el detalle día por día del que salen los totales de las novedades de nómina. Las novedades y la app del empleado usan esas mismas funciones, y el reporte del día las mismas reglas: lo que ve RR. HH. y lo que ve el empleado no pueden descuadrar. `MyAttendanceTest` lo comprueba (ver ARQUITECTURA.md §11).
 - **Concurrencia con bloqueos pesimistas.** Al validar se bloquean la fila del token (`porValorParaUsar`) y la del empleado (`porIdParaMarcar`) hasta el fin de la transacción: un token no se usa dos veces y las marcaciones de un empleado se procesan en orden. La hora de la marcación se toma después del bloqueo.
 - **Las entidades JPA son infraestructura.** `EmployeeEntity` ≠ `Employee`: los adaptadores traducen entre ambas.
 - **Concesión pragmática:** los servicios usan `@ApplicationScoped` y `@Transactional`, que son estándares Jakarta, no de Quarkus.
@@ -204,6 +207,8 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/qr/token` | Celular | Cookie `sesion` | `200` token y estado de red · `401` · `403` |
 | `POST /api/marcar` | Celular (escritorio) | Cookies `sesion` y `dispositivo` | `200` marcación + `fueraDeZona`, `distanciaM` y `teletrabajo` (lejos de las sedes en un día de teletrabajo: no es fuera de zona ni se rechaza) · `400` · `401` · `403` · `409` · `413` · `422` |
 | `POST /api/teletrabajo/marcar` | Celular (quien marca con tablet) | Cookie `sesion` | `200` marcación sin QR, con foto y ubicación, solo en un día de teletrabajo; si cae en una sede cuenta como esa sede · `400` · `401` · `403` `SIN_TELETRABAJO_HOY`/`MARCA_DESDE_SU_PC` · `409` · `413` |
+| `GET /api/mi-asistencia?mes=AAAA-MM` | Celular | Cookie `sesion` | `200` su mes, **calculado igual que las novedades de nómina**: cada día con su `status` (los del clasificador), `minutesLate`, feriado, tipo de permiso y sus marcas (también las corregidas por RR. HH., con el motivo; sin coordenadas ni notas), y `totals` (los mismos números que su fila de novedades). Siempre de quien tiene la sesión; el mes en curso y los 2 anteriores · `400 MES_NO_DISPONIBLE` · `401` |
+| `GET /api/mi-asistencia/hoy` | Celular | Cookie `sesion` | `200` su día de hoy y los avisos: `FALTA_ENTRADA`, `FALTA_SALIDA`, `AYER_SIN_SALIDA` · `401` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
 | `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `400` · `401` · `403` · `409` · `413` · `422` |
 | `POST /api/operator/companies` | Operador | Cabecera `X-Operator-Key` | `201` empresa · `400` · `401` · `409` |
@@ -213,6 +218,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `PUT /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `200` modo escritorio activo con `latitude`, `longitude` y `radiusM` (1–50000 m) · `400` · `401` · `404` |
 | `GET /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `200` ubicación configurada · `401` · `404` (también si está en modo tablet) |
 | `DELETE /api/operator/companies/{code}/desk-settings` | Operador | Cabecera `X-Operator-Key` | `204` vuelve al modo tablet y descarta la ubicación · `401` · `404` |
+| `GET /api/operator/holiday-templates/{year}` · `PUT` | Operador | Cabecera `X-Operator-Key` | `200` feriados nacionales del año (lista base que las empresas copian). `PUT` reemplaza la lista del año (fechas de ese año, sin repetir, con nombre) y queda en la bitácora · `400 PLANTILLA_DE_FERIADOS_NO_VALIDA` · `401` |
 | `POST /api/operator/companies/{code}/administrators` | Operador | Cabecera `X-Operator-Key` | `201` administradora y enlace de activación · `400` · `401` · `404` · `409` |
 | `POST /api/operator/administrators/{id}/access-link` | Operador | Cabecera `X-Operator-Key` | `201` enlace nuevo (activación o restablecimiento) · `401` · `404` |
 | `POST /api/operator/administrators/{id}/deactivate` | Operador | Cabecera `X-Operator-Key` | `204` · `401` · `404` |
@@ -221,9 +227,10 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `GET /api/admin/me` | Administradora (cualquier rol) | Cookie `admin_session` | `200` perfil, rol, `permissions` y empresa · `401` |
 | `POST /api/admin/logout` | Administradora | — | `204` |
 | `GET /api/admin/employees` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` empleados de su empresa (sin PIN) · `401` · `403` |
-| `POST /api/admin/employees` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `201` empleado y PIN temporal (única vez) · `400` · `401` · `403` · `409` |
+| `POST /api/admin/employees` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `201` empleado y PIN temporal (única vez). `startDate`: su fecha de ingreso (por defecto hoy; hasta 366 días atrás o 60 adelante), abre su primer período laboral · `400` `FECHA_DE_INGRESO_NO_VALIDA` · `401` · `403` · `409` |
 | `POST /api/admin/employees/{id}/reset-pin` | `PIN_RESET` | Cookie `admin_session` | `200` PIN temporal nuevo; cierra su sesión · `401` · `403` · `404` |
-| `POST /api/admin/employees/{id}/deactivate` · `/reactivate` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` · `401` · `403` · `404` |
+| `POST /api/admin/employees/{id}/deactivate?date=` · `/reactivate?date=` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` baja con su último día (no futuro ni anterior al ingreso) o reingreso con su primer día (por defecto hoy). La baja cierra su período laboral; el reingreso abre otro, o reabre el mismo si fue al día siguiente (corrige una baja por error) · `400` `FECHA_DE_BAJA_NO_VALIDA`/`FECHA_DE_INGRESO_NO_VALIDA` · `401` · `403` · `404` · `409` `EMPLEADO_YA_DE_BAJA`/`EMPLEADO_YA_ACTIVO` |
+| `GET /api/admin/employees/{id}/employment-periods` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` su historial laboral (`from`, `to`; `to` null = vigente). Fuera de estos períodos no hay ausencias ni atrasos · `401` · `403` · `404` |
 | `POST /api/admin/employees/{id}/site` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` cambia su sede (`siteId`) · `401` · `403` · `404` · `409` sede desactivada, o sin ubicación para quien marca desde su PC |
 | `POST /api/admin/employees/{id}/attendance-control` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` con o sin control de horario (`controlled`); sin él (cargos de confianza) nunca tiene atraso. Queda en la bitácora · `400` · `401` · `403` · `404` |
 | `POST /api/admin/employees/{id}/punch-mode` | `EMPLOYEE_WRITE` | Cookie `admin_session` | `204` cambia cómo marca (`punchMode`: `TABLET`/`DESK`); a `TABLET` cierra su sesión de la PC · `400` · `401` · `403` · `404` · `409` su sede sin ubicación |
@@ -234,15 +241,24 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `DELETE /api/admin/mobile-devices/{employeeId}` | `DEVICE_RELEASE` | Cookie `admin_session` | `204` libera el celular y cierra su sesión del celular (idempotente) · `401` · `403` · `404` |
 | `GET /api/admin/remote-work?employeeId=` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` períodos de teletrabajo del empleado que no han terminado (`id`, `from`, `to`) · `401` · `403` · `404` |
 | `POST /api/admin/remote-work` · `DELETE /api/admin/remote-work/{id}` | `REMOTE_WORK_MANAGE` (solo ADMIN) | Cookie `admin_session` | `201` período (`employeeId`, `from`, `to`, ambos días incluidos; sin motivo) · `204` · `400` · `401` · `403` · `404` · `409` se cruza con otro |
-| `GET /api/admin/lateness?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` atrasos del día calculados con el horario que regía ese día: `configured` (false = la empresa no tenía horario), `workingDay`, `start`, `toleranceMinutes` y por empleado que marcó ENTRADA `minutesLate` (0 = a tiempo; null si no aplica) y `exempt`; `missing`: quienes ya debían haber marcado y no lo hicieron (activos, con control de horario, que ya habían marcado antes alguna vez, pasada la entrada y la gracia) · `401` · `403` |
-| `GET /api/admin/attendance-summary?from=AAAA-MM-DD&to=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` resumen por empleado activo para la nómina (hasta 62 días; por defecto, el mes actual): `workingDays` (días que debía marcar, desde su primera marcación), `daysWithEntry`, `daysWithoutPunch`, `lateCount`, `lateMinutes`, `incompleteWorkdays` (jornadas sin salida, sin contar la de hoy) y `workedMinutes` (sin inventar salidas). Cargos de confianza: `controlled` false y null en días y atrasos · `400 PERIODO_NO_VALIDO` · `401` · `403` |
+| `GET /api/admin/lateness?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` atrasos del día calculados con el horario que regía ese día: `configured` (false = la empresa no tenía horario), `workingDay`, `start`, `toleranceMinutes` y por empleado que marcó ENTRADA `minutesLate` (0 = a tiempo; null si no aplica) y `exempt`; `holiday` (nombre, si es feriado); `missing`: quienes ya debían haber marcado y no lo hicieron (dentro de su período laboral, con control de horario y sin permiso; `absent` true si ya pasó su hora de salida); `justified`: quienes tienen permiso ese día, con su tipo · `401` · `403` |
+| `GET /api/admin/attendance-summary?from=AAAA-MM-DD&to=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` novedades de nómina por cada persona que trabajó algún día del período, también quien ya está de baja (hasta 62 días; por defecto, el mes actual): `workingDays` = `attendedDays` + `justifiedDays` + `absentDays` + `pendingDays` (días que se trabajan según el horario, dentro de su período laboral y sin feriados), `restDaysWorked` (marcó en descanso o feriado), `lateCount`, `lateMinutes`, `incompleteWorkdays` (jornadas sin salida, sin contar la de hoy) y `workedMinutes` (sin inventar salidas). Cargos de confianza: `controlled` false y null en días y atrasos · `400 PERIODO_NO_VALIDO` · `401` · `403` |
 | `GET /api/admin/company/schedule` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` `current` (el que rige hoy, o null), `upcoming` (programados) y `today` · `401` · `403` |
 | `POST /api/admin/company/schedule` · `DELETE /api/admin/company/schedule/{id}` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` programa una versión desde `from` (hoy o futura; misma fecha = reemplaza) con `toleranceMinutes` (0–120, de gracia: el atraso se cuenta desde que termina) y `days` (solo los que se trabajan: `day`, `start`, `end`) · `204` cancela una que aún no empieza · `400` · `401` · `403` · `404` · `409` `HORARIO_YA_EMPEZO` |
-| `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay), con su `origen` (`TABLET`/`DESK`/`REMOTE` desde la app sin QR), la `sede` donde se marcó, si fue `otraSede` y si fue `teletrabajo`, y en las del celular `ubicacion` (coordenadas, precisión, distancia y `fueraDeZona`) · `401` · `403` |
+| `GET /api/admin/daily-report?date=AAAA-MM-DD` | `REPORT_READ` | Cookie `admin_session` | `200` marcaciones del día de **su** empresa (sin fotos: `conFoto` indica si hay), con su `origen` (`TABLET`/`DESK`/`REMOTE` desde la app sin QR/`MANUAL` agregada por RR. HH.), la `sede` donde se marcó, si fue `otraSede` y si fue `teletrabajo`, y en las del celular `ubicacion` (coordenadas, precisión, distancia y `fueraDeZona`) · `401` · `403` |
 | `GET /api/admin/punches/{id}/photo` | `PHOTO_READ` | Cookie `admin_session` | `200` JPEG de la marcación, sin caché · `401` · `403` · `404` |
+| `GET /api/admin/punches?from&to&employeeId&siteId&includeAnnulled` | `REPORT_READ` | Cookie `admin_session` | `200` las marcaciones tal cual, una por fila, sin cuentas (hasta 92 días): hora, tipo, origen, sede (`siteId` filtra por la sede donde se marcó), «fuera de zona», foto sí/no y, si es manual, el motivo. Sin coordenadas ni notas. Solo las válidas, salvo `includeAnnulled=true`. El panel arma el CSV · `400 MARCACIONES_RANGO_NO_VALIDO` · `401` · `403` · `404` empleado o sede de otra empresa |
+| `GET /api/admin/punch-corrections/day?employeeId&date` | `REPORT_READ` | Cookie `admin_session` | `200` las marcas de ese empleado ese día, también las anuladas, con el motivo y si fue autocorrección · `401` · `403` · `404` |
+| `POST /api/admin/punch-corrections/manual` | `PUNCH_CORRECT` (solo ADMIN) | Cookie `admin_session` | `201` marca manual (`employeeId`, `date`, `time`, `type`, `reason`, `note` opcional): vale como una real (si es tarde, es atraso) y queda con origen `MANUAL`. Solo días del mes en curso, nunca a futuro, dentro de su período laboral · `400` `CORRECCION_NO_VALIDA`/`CORRECCION_FUERA_DEL_MES`/`CORRECCION_FUERA_DEL_EMPLEO` · `401` · `403` · `404` |
+| `POST /api/admin/punch-corrections/annulments` | `PUNCH_CORRECT` (solo ADMIN) | Cookie `admin_session` | `204` anula una marca (`punchId`, `reason`, `note` opcional): no se borra, queda tachada y deja de contar · `400` · `401` · `403` · `404 MARCACION_NO_ENCONTRADA` · `409 MARCACION_YA_ANULADA` |
+| `GET /api/admin/leaves?employeeId=` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` permisos del empleado desde el inicio del mes pasado, también los anulados · `401` · `403` · `404` |
+| `POST /api/admin/leaves` · `POST /api/admin/leaves/{id}/cancel` | `LEAVE_MANAGE` (solo ADMIN) | Cookie `admin_session` | `201` permiso aprobado (`employeeId`, `type`, `from`, `to`, días completos; `note` opcional que nunca va a la bitácora): esos días quedan justificados · `204` anulado (no se borra; esos días vuelven a contar) · `400` `PERMISO_NO_VALIDO`/`PERMISO_FUERA_DEL_EMPLEO` · `401` · `403` · `404` · `409` `PERMISO_SE_CRUZA`/`PERMISO_YA_ANULADO` |
+| `GET /api/admin/company/holidays?year=` | `REPORT_READ` | Cookie `admin_session` | `200` feriados de la empresa en el año y `templateAvailable` (si hay lista nacional para importar) · `401` · `403` |
+| `POST` · `PUT /{id}` · `DELETE /{id}` `/api/admin/company/holidays` | `COMPANY_SETTINGS` | Cookie `admin_session` | `201`/`200`/`204` agregar, cambiar o quitar un feriado (también con fecha pasada: ese día deja de contar ausencias) · `400 FERIADO_NO_VALIDO` · `401` · `403` · `404` · `409 FERIADO_YA_EXISTE` |
+| `POST /api/admin/company/holidays/import?year=` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` copia la lista nacional del año sin duplicar fechas (cuántos se agregaron y cuántos ya estaban) · `401` · `403` · `404 PLANTILLA_DE_FERIADOS_NO_ENCONTRADA` |
 | `GET /api/admin/company/rules` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` reglas de marcación: `minIntervalSeconds`, `maxWorkdayHours`, `outOfZone` (`REGISTRAR`/`RECHAZAR`), `validateNetwork`, `version` y `byDefault` (true si aún usa las del despliegue) · `401` · `403` |
 | `PUT /api/admin/company/rules` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` reglas guardadas; se envían todas con la `version` leída. Cada cambio queda en la bitácora con antes y después · `400` `REGLAS_NO_VALIDAS` · `401` · `403` · `409` `REGLAS_CAMBIARON` |
-| `GET /api/admin/audit?page=0` | `AUDIT_READ` | Cookie `admin_session` | `200` historial de cambios de **su** empresa, lo más reciente primero, de a 50: `at`, `actorType` (`ADMIN`/`OPERATOR`), `actorName`, `action`, `entity`, `changes` (solo los campos que cambiaron, con `before` y `after`) · `401` · `403` |
+| `GET /api/admin/audit?page&action&employeeId&from&to` | `AUDIT_READ` | Cookie `admin_session` | `200` historial de cambios de **su** empresa, lo más reciente primero, de a 50, con filtros opcionales (acción, empleado afectado y fechas, hasta 3 meses): `at`, `actorType` (`ADMIN`/`OPERATOR`), `actorName`, `action`, `entity`, `employeeId`, `changes` (solo los campos que cambiaron, con `before` y `after`; nunca PIN, llaves, enlaces ni notas) · `400 HISTORIAL_FILTRO_NO_VALIDO` · `401` · `403` |
 | `GET /api/admin/company/punch-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo (`TABLET`/`DESK`) y, en escritorio, la ubicación · `401` · `403` |
 | `PUT /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` modo escritorio con la ubicación elegida en el mapa · `400` · `401` · `403` |
 | `DELETE /api/admin/company/desk-settings` | `COMPANY_SETTINGS` | Cookie `admin_session` | `204` vuelve al modo tablet · `401` · `403` |
@@ -251,6 +267,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/administrators/{id}/role` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` · `400` · `401` · `403` · `404` · `409` |
 | `POST /api/admin/administrators/{id}/deactivate` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` · `401` · `403` · `404` · `409` |
 | `POST /api/admin/administrators/{id}/access-link` | `ADMIN_MANAGE` | Cookie `admin_session` | `201` enlace nuevo · `401` · `403` · `404` |
+| `POST /api/admin/administrators/{id}/employee` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` indica qué empleado es esa misma persona (`employeeId`, o null para quitarlo). Sirve para la regla de autocorrección: nadie corrige sus propias marcas si hay otra ADMIN activa · `401` · `403` · `404` · `409 EMPLEADO_YA_VINCULADO` |
 
 **Roles del panel.** En los endpoints de `/api/admin` la columna «Quién» indica el permiso que piden. Cada rol trae estos permisos (la tabla vive en `Administrator.Role`):
 
@@ -258,7 +275,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 |---|---|---|
 | `READER` (lectura) | Gerencia, auditoría | `REPORT_READ`, `PHOTO_READ`, `EMPLOYEE_READ`, `AUDIT_READ` (historial de cambios) |
 | `SUPPORT` (soporte) | Equipo de soporte | Lo de lectura + `PIN_RESET` y `DEVICE_RELEASE` (liberar celular) |
-| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluidos `ADMIN_MANAGE`, `REMOTE_WORK_MANAGE` y `COMPANY_SETTINGS` (modo de marcación, sedes y reglas) |
+| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluidos `ADMIN_MANAGE`, `REMOTE_WORK_MANAGE`, `LEAVE_MANAGE` (permisos), `PUNCH_CORRECT` (corregir marcaciones) y `COMPANY_SETTINGS` (modo de marcación, sedes, horario, reglas y feriados) |
 
 La administradora que crea el operador siempre es `ADMIN`. Nadie cambia su propio rol ni se da de baja, y siempre queda al menos una `ADMIN` activa por empresa. Un cambio de rol toma efecto en la siguiente petición, sin volver a ingresar.
 
@@ -314,6 +331,20 @@ Todos los errores tienen la misma forma:
 | `EMPLEADO_NO_ENCONTRADO` | 404 | Panel: empleado inexistente o de otra empresa (mismo error a propósito) |
 | `EMPLEADO_INACTIVO` | 403 | El empleado fue desactivado: no puede pedir códigos ni marcar, aunque su sesión siga abierta |
 | `MARCACION_MUY_SEGUIDA` | 409 | El empleado marcó hace menos del intervalo mínimo de su empresa |
+| `FECHA_DE_INGRESO_NO_VALIDA` · `FECHA_DE_BAJA_NO_VALIDA` | 400 | Ingreso de más de 366 días atrás o 60 adelante; baja futura o anterior a su ingreso |
+| `EMPLEADO_YA_DE_BAJA` · `EMPLEADO_YA_ACTIVO` | 409 | Dar de baja a quien ya lo está, o reactivar a quien sigue activo |
+| `PERIODO_NO_VALIDO` | 400 | Novedades de nómina de más de 62 días o con las fechas invertidas |
+| `MARCACIONES_RANGO_NO_VALIDO` | 400 | Marcaciones crudas sin fechas, invertidas o de más de 92 días |
+| `HISTORIAL_FILTRO_NO_VALIDO` | 400 | Historial con un rango de más de 3 meses o invertido |
+| `MES_NO_DISPONIBLE` | 400 | App del empleado: un mes futuro o anterior a los 2 últimos |
+| `PERMISO_NO_VALIDO` · `PERMISO_FUERA_DEL_EMPLEO` | 400 | Permiso sin tipo, fechas invertidas o de más de un año, observación larga, o fuera de un mismo período laboral |
+| `PERMISO_SE_CRUZA` · `PERMISO_YA_ANULADO` · `PERMISO_NO_ENCONTRADO` | 409 · 409 · 404 | Se cruza con otro permiso aprobado; ya estaba anulado; de otra empresa o inexistente |
+| `FERIADO_NO_VALIDO` · `FERIADO_YA_EXISTE` · `FERIADO_NO_ENCONTRADO` | 400 · 409 · 404 | Feriado sin fecha o sin nombre; ya hay uno en esa fecha; de otra empresa o inexistente |
+| `PLANTILLA_DE_FERIADOS_NO_VALIDA` · `PLANTILLA_DE_FERIADOS_NO_ENCONTRADA` | 400 · 404 | Lista nacional vacía, con fechas de otro año, repetidas o sin nombre; importar un año sin lista |
+| `CORRECCION_NO_VALIDA` · `CORRECCION_FUERA_DEL_MES` · `CORRECCION_FUERA_DEL_EMPLEO` | 400 | Corrección sin tipo, hora o motivo, a futuro o con nota larga; de un día fuera del mes en curso; de un día en que no trabajaba en la empresa |
+| `AUTOCORRECCION_NO_PERMITIDA` | 403 | Una ADMIN intentó corregir sus propias marcas habiendo otra ADMIN activa que puede hacerlo |
+| `MARCACION_NO_ENCONTRADA` · `MARCACION_YA_ANULADA` | 404 · 409 | Anular una marca de otra empresa o inexistente; o que ya estaba anulada |
+| `EMPLEADO_YA_VINCULADO` | 409 | Ese empleado ya figura como la misma persona que otra administradora |
 | `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
 | `SIN_TOKEN` · `FOTO_INVALIDA` | 400 | Falta el token o la foto no es base64 válido |
 | `FOTO_MUY_GRANDE` | 413 | La foto supera 200 KB |
@@ -432,7 +463,11 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 Modo escritorio, sedes y reglas: `DeskSessionTest`, `DeskPunchTest` y `DeskPunchRejectTest` (sesiones de la PC, marcar con ubicación y foto, fuera de zona con `RECHAZAR`), `RegisteredPhoneTest` (celular registrado), `SitesTest` (sedes y «otra sede»), `FormaDeMarcarTest` (tablet o PC por empleado), `TeletrabajoTest` (períodos y marcar desde casa), `CompanyRulesTest` (reglas por empresa y bitácora de solo agregar) y `ScheduleTest` (horario por versiones, tolerancia de gracia, día no laborable, sin control de horario). `RolesTest`, `PermissionCoverageTest` (todo endpoint del panel declara su permiso) y `ArchitectureTest` (zonas y capas) cuidan el orden.
 
-Pruebas de dominio, sin servidor ni base (milisegundos): `LastPunchTest` (regla de alternancia y su límite) y `WorkdayAssemblerTest` (almuerzo, turno nocturno, almuerzo de madrugada, salida olvidada, pausa larga, jornada en curso).
+Ausencias y novedades: `EmploymentPeriodsTest` (ingreso, baja y reingreso con fecha), `HolidaysTest` (feriados por empresa y lista nacional), `LeavesTest` (permisos), `AbsencesTest` (ausencias, feriados y permisos en los reportes), `PunchCorrectionsTest` (marca manual, anulación y autocorrección), `RawPunchesTest` (marcaciones crudas sin coordenadas ni notas), `MyAttendanceTest` (la app del empleado **ve lo mismo que RR. HH.**: compara sus totales con las novedades de nómina y su atraso con el reporte del día) y `AuditTest` + `AuditCoverageTest` (toda escritura del panel y del operador queda en la bitácora o declara por qué no).
+
+Pruebas de dominio, sin servidor ni base (milisegundos): `LastPunchTest` (regla de alternancia y su límite), `WorkdayAssemblerTest` (almuerzo, turno nocturno, almuerzo de madrugada, salida olvidada, pausa larga, jornada en curso), `DayClassifierTest` (cada estado de un día), `AttendanceSummarizerTest` (novedades que suman, y que los totales salen del detalle día por día), `EmploymentHistoryTest`, `HolidayTest`, `LeaveRequestTest`, `PunchCorrectionTest` y `AuditEntryTest`.
+
+Frontend: `npm test` (node:test, sin navegador). Prueban los presentadores con una vista falsa, el cálculo de los CSV y que el service worker guarde todos los módulos de la app del empleado.
 
 ## Seguridad
 
@@ -453,6 +488,10 @@ Lo que ya hace:
 - **Límite de intentos de ingreso** por empresa + código y por IP. En el panel, usar un enlace de acceso (activación o restablecimiento) borra los fallos de esa cuenta, no los de la IP.
 - **Mismo error** para código inexistente, PIN errado o empleado inactivo.
 - **La IP se lee de la conexión**, nunca de un dato del cuerpo de la petición.
+- **Nada se borra ni se edita a escondidas:** una marca equivocada se **anula** (queda tachada, con motivo, y deja de contar) y una olvidada se agrega como **manual** (se ve distinta). Solo la ADMIN corrige, solo el mes en curso, y **nadie corrige sus propias marcas** si hay otra ADMIN activa; si es la única, queda marcado «Autocorrección». Lo mismo con los permisos: se anulan, no se borran.
+- **Bitácora de solo agregar** (la base rechaza `UPDATE`, `DELETE` y `TRUNCATE`): cada escritura del panel y del operador queda con quién, cuándo y qué cambió. Nunca guarda PIN, llaves, enlaces de activación ni las notas de texto libre. Una prueba hace fallar la build si un endpoint de escritura no audita.
+- **Privacidad en lo que se exporta:** ningún CSV ni la app del empleado llevan coordenadas; solo la sede y si la marca fue fuera de zona. Las notas de las correcciones y de los permisos tampoco salen en los reportes.
+- **El empleado ve lo suyo y nada más:** su asistencia sale de su sesión, sin un id en la URL que se pueda cambiar.
 - **Aislamiento entre empresas:** cada empleado, tablet, token y marcación pertenece a una empresa; la base impide relaciones entre empresas (llaves foráneas compuestas) y el reporte abierto se bloquea si hay más de una empresa activa.
 
 Pendiente antes de producción:
@@ -470,6 +509,7 @@ Pendiente antes de producción:
 - **Datos personales:** no se guardan en el dispositivo; el perfil se pide a `GET /api/yo` en cada apertura.
 - **Estados:** al abrir o volver a primer plano muestra «Actualizando tu credencial…» hasta validar con el servidor. Sin conexión: ni QR ni datos personales, con reintentos espaciados (5, 10, 20, 30 s). En segundo plano no pide tokens ni deja un QR en pantalla.
 - **QR:** el servidor indica cuándo renovarlo (`renovarEnSegundos`); si el siguiente no llega a tiempo, se oculta.
+- **Su asistencia (transparencia):** bajo la credencial, la línea de hoy («Hoy: Entrada 08:03 · Salida 13:05») y los avisos (aún no marca la entrada, le falta la salida, ayer quedó sin salida). **«Ver mis marcaciones»** abre el mes con sus totales y cada día (atraso, ausencia, permiso, feriado) con sus marcas, también las corregidas por RR. HH. con el motivo. Ve **exactamente lo que ve RR. HH.**: el servidor lo calcula con la misma función que las novedades de nómina. El mes en curso y los 2 anteriores. Se actualiza al abrir la app, al marcar y al volver a ella; en segundo plano se borra de la pantalla, igual que el QR.
 - **Salir sin conexión:** borra lo local de inmediato y completa el cierre en el servidor al recuperar conexión, antes de restaurar el acceso.
 - **Caché HTTP:** API `no-store`; páginas, JS, CSS, imágenes y manifest `no-cache` (se revalidan).
 - **Versión:** al pie (`v·3e43170 · app ac16e2`): la del servidor y la del código que usa el teléfono. Si el teléfono quedó con código viejo, agrega «(se está actualizando)» y busca la versión nueva.
@@ -556,8 +596,9 @@ En el lab, cada sentencia se ejecuta con `sudo k3s kubectl -n asistencia exec -i
 
 ```
 src/main/resources/db
-├── migration/          esquema, de V1 a V18 (empresas, sesiones, administradoras y roles, modo escritorio, sedes,
-│                       teletrabajo, reglas por empresa y bitácora, horario): va a todos los ambientes
+├── migration/          esquema, de V1 a V23 (empresas, sesiones, administradoras y roles, modo escritorio, sedes,
+│                       teletrabajo, reglas por empresa y bitácora, horario, auditoría completa, períodos
+│                       laborales, feriados, permisos, corrección de marcaciones): va a todos los ambientes
 └── demo/               empresa demo y sus datos (V1.1, V3.1): solo lab y desarrollo
 
 src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alternancia (V5.1)
@@ -569,7 +610,8 @@ src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el
 ├── panel.html          panel de la administradora (asistencia, empleados, administradoras, configuración, historial)
 ├── activar.html        definir la contraseña con el enlace de acceso
 ├── css/estilos.css     tokens y componentes (un solo color de acento)
-├── js/                 módulos ES con MVP: shared/ y una carpeta por pantalla (ver ARQUITECTURA.md §10)
+├── js/                 módulos ES con MVP: shared/ y una carpeta por pantalla (ver ARQUITECTURA.md §10);
+│                       shared/etiquetas.js: los nombres que el panel y la app muestran igual
 └── vendor/             qrcode-generator y qr-scanner (MIT), copiados sin CDN
 
 src/main/java/com/asistencia
@@ -582,8 +624,10 @@ src/main/java/com/asistencia
 │   ├── domain
 │   │   ├── error/               CoreError
 │   │   ├── model/               Company, Employee, EmployeeSession, QrToken, Punch, LastPunch, OfficeSite,
-│   │   │                        RemoteWorkPeriod, CompanyRules, WorkSchedule, AuditEntry, Administrator…
-│   │   └── service/             SiteLocator (en qué sede cayó una marca), WorkdayAssembler
+│   │   │                        RemoteWorkPeriod, CompanyRules, WorkSchedule, AuditEntry, Administrator,
+│   │   │                        EmploymentHistory, Holiday, LeaveRequest, PunchCorrection, DayStatus…
+│   │   └── service/             SiteLocator (en qué sede cayó una marca), WorkdayAssembler, DayClassifier
+│   │                            (el estado de un día) y AttendanceSummarizer (el detalle y los totales)
 │   ├── application
 │   │   ├── AttendanceRules      vigencias del QR, zona horaria y pausa de jornada (lo técnico)
 │   │   ├── CompanyRulesProvider las reglas de cada empresa, o las del despliegue si no guardó las suyas
@@ -634,10 +678,15 @@ src/main/java/com/asistencia
 - [x] Forma de marcar por empleado (tablet o PC); la de la empresa es la de los empleados nuevos
 - [x] Teletrabajo por fechas (solo ADMIN, sin motivo; con tablet se marca desde la app con foto y ubicación)
 - [x] Reglas de marcación por empresa en el panel (intervalo, jornada máxima, fuera de zona, red de la tablet), con bitácora de auditoría de solo agregar
-- [ ] Auditar las demás acciones del panel y del operador (hoy solo las reglas)
+- [x] Auditar todas las acciones del panel y del operador, con prueba de cobertura e historial con filtros
 - [ ] Mostrar el código de empleado en el panel y el CSV
 - [x] Horario de la empresa por versiones (desde hoy o después) y atrasos calculados en el backend; empleados sin control de horario
-- [x] «Sin marcar» del día y resumen por período para la nómina (CSV), sin cambiar la base de datos: se exige marcar desde la primera marcación de cada persona
-- [ ] Ausencias justificadas (permisos, vacaciones) y fecha de ingreso y baja del empleado (requieren cambios en la base)
-- [ ] Horas extras, almuerzo y jornadas con pausa máxima
+- [x] «Sin marcar» del día y resumen por período para la nómina (CSV)
+- [x] Períodos laborales (ingreso, baja y reingreso con fecha), feriados por empresa (con la lista nacional del operador) y permisos
+- [x] Clasificador de días y novedades de nómina con columnas que suman (asistió + justificados + ausencias + pendiente)
+- [x] Corrección de marcaciones: marca manual y anulación con motivo, regla de autocorrección
+- [x] Marcaciones crudas en pantalla y CSV (sin coordenadas); «Marcas del día» y CSV del día sin mapa
+- [x] App del empleado: línea de hoy, avisos y «Ver mis marcaciones», con el mismo cálculo que RR. HH.
+- [ ] Horas extras, almuerzo y turnos nocturnos (en espera de cómo calcula el cliente; ver `asistencia-mejoras.md` punto 17)
+- [ ] Solicitudes desde la app (el empleado pide un permiso o una corrección y su jefe aprueba): las tablas ya lo soportan
 - [x] Pruebas automatizadas de dominio y API

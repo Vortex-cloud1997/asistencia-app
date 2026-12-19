@@ -48,7 +48,7 @@ Si se borra `mode/desk`, el ingreso sigue funcionando sin celular registrado.
 | Capa | Qué contiene | Reglas |
 |---|---|---|
 | `domain/model` | Entidades y objetos de valor (`Employee`, `QrToken`, `LastPunch`) | **Java puro**: sin `jakarta`, Quarkus, Hibernate ni Vert.x. Las reglas del negocio viven aquí como métodos (`QrToken.usar()`, `Employee.exigirActivo()`) |
-| `domain/service` | Reglas que no pertenecen a una sola entidad (`WorkdayAssembler`) | Java puro |
+| `domain/service` | Reglas que no pertenecen a una sola entidad (`WorkdayAssembler`, `DayClassifier`, `AttendanceSummarizer`) | Java puro |
 | `domain/error` | El enum de errores de la zona (`CoreError`, `TabletError`) | Implementa `ErrorCode` de `shared` |
 | `application/port/in` | Un caso de uso = una interfaz (`LoginUseCase`), con sus records de entrada y salida | Sin anotaciones de OpenAPI ni de JAX-RS |
 | `application/port/out` | Lo que el caso de uso necesita del mundo (`EmployeeRepository`, `SecretProtector`) | Interfaces, en el idioma del negocio |
@@ -103,9 +103,9 @@ con dos ya basta si el código es idéntico).
     `CompanyRulesProvider.de(companyId)`. Sin fila, rigen las de las propiedades (`CompanyRulesDefaults`).
   - `WorkSchedule` (horario por versiones con `vigenteDesde`): el pasado se calcula con la versión que
     regía ese día; nunca hacia atrás.
-- **Todo cambio de configuración de una empresa se audita** con el puerto `AuditLog`, en la misma
+- **Toda escritura del panel y del operador se audita** con el puerto `AuditLog`, en la misma
   transacción (`AuditEntry`: quién, qué, antes → después). La tabla `audit_log` es de solo agregar: un
-  trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`, y su entidad es `@Immutable`.
+  trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`, y su entidad es `@Immutable`. Ver §12.
 - Pendiente: `AttendanceConfig` (en `core`) todavía declara `ventana-latido` y `renovacion-fuera-de-red`
   de la tablet. Moverlas a un `@ConfigMapping` propio del modo tablet queda para un PR aparte.
 
@@ -137,6 +137,11 @@ con dos ya basta si el código es idéntico).
 - [ ] Sin reglas de negocio en recursos REST ni en repositorios.
 - [ ] Los errores nuevos están en el enum de su zona, con categoría y mensaje.
 - [ ] No se renombró nada del contrato público.
+- [ ] Cada endpoint nuevo del panel declara su permiso (`@RequiresPermission`) y, si escribe, `@Audited`
+      o `@NotAudited(reason)`. Lo verifican `PermissionCoverageTest` y `AuditCoverageTest`.
+- [ ] Un cálculo de asistencia nuevo vive en el dominio y lo reutiliza todo el que lo muestra (§11):
+      nunca una segunda versión en un servicio, en el panel o en la app.
+- [ ] Un módulo nuevo que importe la app del empleado está en `ServiceWorkerResource.ARCHIVOS`.
 
 ## 10. Frontend: MVP sin framework
 
@@ -159,17 +164,20 @@ Módulos ES nativos, sin bundler ni dependencias. Cada página separa tres papel
 
 ```
 js/
- ├─ shared/      api.js, tiempo.js, dom.js (porId, crear, mostrarSolo, aviso), almacen.js (localStorage seguro)
+ ├─ shared/      api.js, tiempo.js, dom.js (porId, crear, mostrarSolo, aviso), almacen.js (localStorage seguro),
+ │               etiquetas.js (nombres de permisos, motivos y orígenes: el panel y la app dicen lo mismo)
  ├─ activar/     main · model · view · presenter          ← la plantilla más simple
- ├─ empleado/    main · model · view · presenter · pwa    ← index.html (la guarda el service worker)
+ ├─ empleado/    main · model · view · presenter · pwa · asistencia  ← index.html (la guarda el service worker)
  ├─ validador/   main · model · view · presenter          ← validador.html
  └─ panel/       main · model · view · presenter · reporte ← panel.html
 ```
 
 Reglas:
 - **Solo las vistas tocan el DOM**, y el texto siempre con `textContent` (nunca `innerHTML`).
-- **Las reglas puras van en funciones sin DOM** (`panel/reporte.js`, `problemaDePin`,
-  `problemaDeContrasena`): se prueban directo.
+- **Las reglas puras van en funciones sin DOM** (`panel/reporte.js`, `empleado/asistencia.js`,
+  `problemaDePin`, `problemaDeContrasena`): se prueban directo.
+- **El frontend no calcula asistencia.** Estados, atrasos y totales llegan del servidor; el frontend solo
+  los traduce a palabras y los ordena (§11).
 - **El presentador recibe sus dependencias** (vista, modelo, reloj, PWA): las pruebas pasan versiones falsas.
 - Rutas relativas siempre (`api/qr/token`, no `/api/qr/token`).
 - **Service worker:** `ServiceWorkerResource.ARCHIVOS` debe listar todos los módulos que importa
@@ -177,3 +185,56 @@ Reglas:
 
 Pruebas: `npm test` (node:test, Node 22, sin instalar nada) corre `src/test/js/**/*.test.js`.
 `apoyo.js` trae `vistaFalsa()`, que registra cada llamada del presentador a la vista.
+
+## 11. Un solo cálculo de asistencia
+
+**La regla:** lo que ve RR. HH. y lo que ve el empleado salen del mismo cálculo. Si hubiera dos versiones
+(una para el panel, otra para la app), tarde o temprano dirían cosas distintas, y el empleado reclamaría
+por un atraso que en la nómina no existe, o al revés.
+
+**Analogía:** una sola balanza en la bodega. Si el que vende y el que compra pesan en balanzas
+distintas, nunca cuadran; con una sola, discuten del producto, no de la balanza.
+
+```
+                       ┌─────────────────────────────┐
+  horario, feriados,   │ DayClassifier               │   el estado de UN día
+  permisos, períodos ─▶│  (NO_APLICA … ASISTIO …     │   (orden fijo de reglas)
+  laborales, marcas    │   AUSENTE)                  │
+                       └──────────────┬──────────────┘
+                                      ▼
+                       ┌─────────────────────────────┐
+                       │ AttendanceSummarizer        │
+                       │  clasificarDias() ──────────┼──▶ detalle día por día + atraso
+                       │  resumir() = cuenta sobre ──┘│──▶ totales (novedades de nómina)
+                       └──────────────┬──────────────┘
+          ┌───────────────────────────┼───────────────────────────┐
+          ▼                           ▼                           ▼
+   Reporte del día            Novedades de nómina          App del empleado
+   (LatenessService)          (AttendanceSummaryService)   (MyAttendanceService)
+```
+
+- `DayClassifier.clasificar()` decide el estado de un día. `AttendanceSummarizer.clasificarDias()` lo
+  aplica a cada día y calcula el atraso; `resumir()` **cuenta sobre ese detalle**, no lo recalcula.
+  Las novedades de nómina y la app del empleado pasan por `clasificarDias()`.
+- El reporte del día usa las mismas reglas (`estadoDelDia()` y `WorkSchedule.minutosDeAtraso()`), pero
+  elige la primera entrada con su propio código. Pendiente: que también pase por `clasificarDias()` con
+  un solo día, para que no quede ni esa diferencia. Mientras tanto, la prueba lo vigila.
+- Los servicios solo **buscan los datos** (con las mismas fuentes) y llaman a esas funciones.
+- El frontend traduce y ordena; nunca suma ni clasifica.
+- `MyAttendanceTest` compara los totales de la app con los de las novedades de nómina, y el atraso de hoy
+  con el del reporte del día. `AttendanceSummarizerTest` comprueba que los totales salen del detalle.
+
+## 12. Los datos no se borran ni se editan a escondidas
+
+- **Borrado lógico** en lo que importa para la plata: una marca se **anula** (`marcacion.anulada_por`,
+  con su corrección y motivo) y deja de contar en todas las consultas (`WHERE anulada_por IS NULL`, con
+  un índice parcial); un permiso se **anula** (`ANULADO`). Una marca olvidada se agrega como **manual**
+  (`origen = 'MANUAL'`), siempre con su corrección: la base lo exige con un `CHECK`.
+- **Las reglas importantes van dos veces:** en el dominio, con un mensaje claro, y en la base (`CHECK`,
+  llaves foráneas compuestas por empresa, índices únicos parciales), como último candado.
+- **Auditoría de toda escritura:** cada endpoint de escritura del panel y del operador lleva `@Audited`
+  o `@NotAudited(reason)`; el registro real lo hace el caso de uso (puerto `AuditLog`, misma transacción).
+  Las acciones son de cada zona (`CoreAuditAction`, `TabletAuditAction`, `DeskAuditAction`, que
+  implementan `AuditAction`). `AuditEntry` rechaza claves que suenen a secreto (pin, llave, enlace,
+  token, contraseña…), y las notas de texto libre nunca entran.
+- **Lo que se exporta no lleva coordenadas** (LOPDP): solo la sede y si fue fuera de zona.

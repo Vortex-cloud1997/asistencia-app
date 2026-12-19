@@ -2,6 +2,7 @@ package com.asistencia.core.application.service;
 
 import com.asistencia.core.application.port.in.ManageHolidaysUseCase;
 import com.asistencia.core.application.port.out.AuditLog;
+import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.HolidayRepository;
 import com.asistencia.core.application.port.out.HolidayTemplateRepository;
 import com.asistencia.core.domain.error.CoreError;
@@ -29,12 +30,14 @@ public class ManageHolidaysService implements ManageHolidaysUseCase {
 
     private final HolidayRepository feriados;
     private final HolidayTemplateRepository plantillas;
+    private final CompanyRepository empresas;
     private final AuditLog auditoria;
     private final Clock reloj;
 
-    public ManageHolidaysService(HolidayRepository feriados, HolidayTemplateRepository plantillas, AuditLog auditoria,
-                                 Clock reloj) {
+    public ManageHolidaysService(HolidayRepository feriados, HolidayTemplateRepository plantillas,
+                                 CompanyRepository empresas, AuditLog auditoria, Clock reloj) {
         this.feriados = feriados;
+        this.empresas = empresas;
         this.plantillas = plantillas;
         this.auditoria = auditoria;
         this.reloj = reloj;
@@ -51,6 +54,7 @@ public class ManageHolidaysService implements ManageHolidaysUseCase {
     @Transactional
     public HolidayView agregar(Long companyId, LocalDate fecha, String nombre, Actor quien, String ip) {
         Holiday nuevo = Holiday.manual(companyId, fecha, nombre);
+        empresas.lock(companyId);   // en fila: dos personas no ven «libre» la misma fecha a la vez
         exigirFechaLibre(companyId, nuevo.fecha(), null);
         Holiday guardado = feriados.guardar(nuevo, reloj.instant());
         Map<String, Change> cambios = new LinkedHashMap<>();
@@ -69,6 +73,7 @@ public class ManageHolidaysService implements ManageHolidaysUseCase {
         if (cambiado == actual) {
             return vista(actual);   // nada que guardar ni que auditar
         }
+        empresas.lock(companyId);
         exigirFechaLibre(companyId, cambiado.fecha(), actual.id());
         Holiday guardado = feriados.guardar(cambiado, reloj.instant());
         Map<String, Change> cambios = new LinkedHashMap<>();
@@ -99,6 +104,8 @@ public class ManageHolidaysService implements ManageHolidaysUseCase {
         exigirAnioValido(anio);
         HolidayTemplate plantilla = plantillas.delAnio(anio)
                 .orElseThrow(() -> new DomainException(CoreError.PLANTILLA_DE_FERIADOS_NO_ENCONTRADA));
+        // En fila: si dos personas la cargan a la vez, la segunda espera y ve que las fechas ya están
+        empresas.lock(companyId);
         Set<LocalDate> ocupadas = feriados.delAnio(companyId, anio).stream().map(Holiday::fecha)
                 .collect(Collectors.toSet());
         List<HolidayTemplate.Entry> nuevas = plantilla.entradas().stream()

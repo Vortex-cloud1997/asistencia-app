@@ -3,27 +3,73 @@ package com.asistencia.core.application.port.out;
 import com.asistencia.core.application.port.in.DailyReportUseCase.DailyRecord;
 import com.asistencia.core.domain.model.LastPunch;
 import com.asistencia.core.domain.model.Punch;
+import com.asistencia.core.domain.model.PunchCorrection;
+import com.asistencia.core.domain.model.PunchOrigin;
+import com.asistencia.core.domain.model.PunchType;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 public interface PunchRepository {
 
     Punch guardar(Punch marcacion);
 
-    /** Última marcación del empleado, de cualquier día. */
+    /** Última marcación válida (no anulada) del empleado, de cualquier día. */
     Optional<LastPunch> ultimaDe(Long empleadoId);
 
-    /** Sin los bytes de las fotos: solo si existen. */
+    /** Las válidas (no anuladas), en orden. Sin los bytes de las fotos: solo si existen. */
     List<DailyRecord> registrosEntre(Long companyId, Instant desde, Instant hasta);
 
+    /** Una marcación de la empresa, válida o anulada (para corregirla). */
+    Optional<PunchRef> deLaEmpresa(Long companyId, Long marcacionId);
+
+    /** Todas las del empleado en el rango, también las anuladas, con el motivo de su corrección, en orden. */
+    List<CorrectablePunch> delEmpleadoEntre(Long empleadoId, Instant desde, Instant hasta);
+
     /**
-     * La primera marcación de cada empleado de la empresa (empleadoId → instante). Sin fecha de ingreso en los
-     * datos, es desde cuándo se le exige marcar.
+     * Las marcas tal cual, una por una, en orden (para revisar reclamos o exportar). Sin coordenadas ni fotos.
+     *
+     * @param filtro empleado y sede opcionales (null = todos); las anuladas solo si se piden
      */
-    Map<Long, Instant> primerasMarcaciones(Long companyId);
+    List<RawPunch> crudasEntre(Long companyId, Instant desde, Instant hasta, RawFilter filtro);
+
+    /**
+     * La tacha: queda guardada, pero ya no cuenta.
+     *
+     * @return false si ya estaba anulada (no cambió nada)
+     */
+    boolean anular(Long marcacionId, Long correccionId);
+
+    /** Lo justo para decidir si se puede anular. */
+    record PunchRef(Long id, Long empleadoId, PunchType tipo, Instant fechaHora, boolean anulada) {
+    }
+
+    /**
+     * Una marca vista para corregir.
+     *
+     * @param motivo         de la corrección que la creó (si es manual) o la anuló (si está anulada); null si no
+     * @param autocorreccion esa corrección la hizo el mismo empleado
+     */
+    record CorrectablePunch(Long id, PunchType tipo, Instant fechaHora, PunchOrigin origen, boolean conFoto,
+                            boolean anulada, PunchCorrection.Reason motivo, boolean autocorreccion) {
+    }
+
+
+    /** @param sedeId la sede donde se marcó */
+    record RawFilter(Long empleadoId, Long sedeId, boolean incluirAnuladas) {
+    }
+
+    /**
+     * Una marca cruda, sin coordenadas (LOPDP): solo la sede y si estaba fuera de zona.
+     *
+     * @param fueraDeZona solo en las del celular: lejos de la sede o sin ubicación
+     * @param motivo      de la corrección que la creó (manual) o la anuló; null si no
+     */
+    record RawPunch(Long id, Long empleadoId, String codigo, String nombre, PunchType tipo, Instant fechaHora,
+                    PunchOrigin origen, String sede, boolean otraSede, boolean teletrabajo, boolean fueraDeZona,
+                    boolean conFoto, boolean anulada, PunchCorrection.Reason motivo, boolean autocorreccion) {
+    }
 
     /** La foto de una marcación, solo si pertenece a la empresa. */
     Optional<byte[]> fotoDe(Long marcacionId, Long companyId);

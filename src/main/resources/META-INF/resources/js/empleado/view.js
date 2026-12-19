@@ -1,10 +1,10 @@
 import QrScanner from '../../vendor/qr-scanner.min.js';
-import { aviso, porId } from '../shared/dom.js';
+import { aviso, crear, porId } from '../shared/dom.js';
 import { aplicarIdentidad as pintarIdentidad } from '../shared/identidad.js';
 import { borrarQr, dibujarQr } from '../shared/qr.js';
 import { fechaLarga, hora, relojEn } from '../shared/tiempo.js';
 
-const VISTAS = ['cargando', 'sin-conexion', 'sin-empresa', 'login', 'pin', 'qr'];
+const VISTAS = ['cargando', 'sin-conexion', 'sin-empresa', 'login', 'pin', 'qr', 'mis-marcaciones'];
 /** «marcar» (modo escritorio) usa la misma pantalla que «qr», sin el código y con el botón «Marcar». */
 const SECCION = { marcar: 'qr' };
 const PASOS_MARCAR = {
@@ -43,6 +43,20 @@ export class EmpleadoView {
     for (const id of ['salir', 'salir-pin', 'cambiar-empresa']) {
       porId(id).addEventListener('click', () => manejador());
     }
+  }
+
+  alVerMisMarcaciones(manejador) {
+    porId('ver-mis-marcaciones').addEventListener('click', () => manejador());
+  }
+
+  alVolverACredencial(manejador) {
+    porId('volver-credencial').addEventListener('click', () => manejador());
+  }
+
+  /** paso: -1 (mes anterior) o 1 (siguiente). */
+  alCambiarMes(manejador) {
+    porId('mes-anterior').addEventListener('click', () => manejador(-1));
+    porId('mes-siguiente').addEventListener('click', () => manejador(1));
   }
 
   alReintentarQr(manejador) {
@@ -123,9 +137,59 @@ export class EmpleadoView {
     for (const id of ['iniciales', 'nombre', 'cargo', 'codigo-empleado']) {
       porId(id).textContent = '';
     }
+    this.mostrarHoy(null);
+    for (const id of ['mes-totales', 'mes-dias']) {
+      porId(id).replaceChildren();
+    }
+    porId('mes-nombre').textContent = '';
     this.ocultarQr();
     this.cancelarEscaneo();
     this.prepararMarcar();
+  }
+
+  // ---------- Hoy y mis marcaciones ----------
+  /** linea: { marcas, avisos } (lineaDeHoy) o null para ocultarla. */
+  mostrarHoy(linea) {
+    porId('mi-hoy').hidden = !linea || (!linea.marcas && !linea.avisos.length);
+    porId('mi-hoy-marcas').textContent = linea?.marcas ? `Hoy: ${linea.marcas}` : '';
+    porId('mi-hoy-marcas').hidden = !linea?.marcas;
+    porId('mi-hoy-avisos').replaceChildren(...(linea?.avisos ?? []).map((texto) => crear('p', 'aviso aviso--naranja', texto)));
+  }
+
+  /** mes: { nombre, totales: [[nombre, valor]], dias (diasDelMes), anterior, siguiente } */
+  mostrarMes({ nombre, totales, dias, anterior, siguiente }) {
+    porId('mes-nombre').textContent = nombre;
+    porId('mes-anterior').disabled = !anterior;
+    porId('mes-siguiente').disabled = !siguiente;
+    porId('mes-totales').replaceChildren(...totales.map(([etiqueta, valor]) => {
+      const caja = crear('div');
+      caja.append(crear('dt', null, etiqueta), crear('dd', null, valor ?? '—'));
+      return caja;
+    }));
+    porId('mes-dias').replaceChildren(...dias.map((d) => {
+      const li = crear('li');
+      const detalles = crear('details');
+      const resumen = crear('summary');
+      const [tono, texto] = d.estado;
+      resumen.append(crear('span', 'dia-mes__titulo', d.titulo), crear('span', `chip chip--${tono}`, texto),
+        crear('span', 'dia-mes__resumen', d.resumen));
+      const marcas = crear('ul', 'dia-mes__marcas');
+      marcas.append(...(d.marcas.length ? d.marcas : [null]).map((m) => {
+        if (!m) return crear('li', 'dia-mes__detalle', 'Sin marcas este día.');
+        const item = crear('li', `dia-mes__marca${m.anulada ? ' dia-mes__marca--anulada' : ''}`);
+        item.append(crear('span', 'dia-mes__hora', m.texto), crear('span', 'dia-mes__detalle', m.detalle));
+        if (m.nota) item.append(crear('span', 'dia-mes__nota', m.nota));
+        return item;
+      }));
+      detalles.append(resumen, marcas);
+      li.append(detalles);
+      return li;
+    }));
+    porId('mes-vacio').hidden = dias.length > 0;
+  }
+
+  mostrarErrorMes(mensaje) {
+    aviso(porId('error-mes'), mensaje);
   }
 
   prepararSinConexion({ cierrePendiente, espera }) {

@@ -84,7 +84,8 @@
     <section id="seccion-asistencia" class="seccion" role="tabpanel" aria-label="Asistencia">
       <div class="segmentos" role="group" aria-label="Cómo ver la asistencia">
         <button class="segmento" type="button" data-vista="DIA" aria-pressed="true">Por día</button>
-        <button class="segmento" type="button" data-vista="PERIODO" aria-pressed="false">Por período (nómina)</button>
+        <button class="segmento" type="button" data-vista="PERIODO" aria-pressed="false">Novedades de nómina</button>
+        <button class="segmento" type="button" data-vista="MARCAS" aria-pressed="false">Marcaciones</button>
       </div>
 
       <div id="vista-dia" class="seccion">
@@ -185,7 +186,7 @@
           </div>
           <button id="exportar-periodo" class="boton boton--secundario boton--compacto barra__final" type="button">
             <svg class="icono" aria-hidden="true"><use href="#i-descargar"/></svg>
-            Exportar CSV para nómina
+            Exportar novedades (CSV)
           </button>
         </div>
         <p id="periodo-texto" class="subtitulo-dia"></p>
@@ -196,27 +197,97 @@
             <thead>
               <tr>
                 <th scope="col">Empleado</th>
-                <th scope="col" class="num">Debía marcar</th>
-                <th scope="col" class="num">Marcó</th>
-                <th scope="col" class="num">Sin marcar</th>
+                <th scope="col" class="num">Días laborables</th>
+                <th scope="col" class="num">Asistió</th>
+                <th scope="col" class="num">Justificados</th>
+                <th scope="col" class="num">Ausencias</th>
+                <th scope="col" class="num">Pendiente</th>
                 <th scope="col" class="num">Atrasos</th>
                 <th scope="col" class="num">Min. de atraso</th>
                 <th scope="col" class="num">Sin salida</th>
+                <th scope="col" class="num">Descanso trabajado</th>
                 <th scope="col" class="num">Horas trabajadas</th>
               </tr>
             </thead>
             <tbody id="filas-periodo"></tbody>
           </table>
-          <p id="vacio-periodo" class="vacio" hidden>No hay empleados activos.</p>
+          <p id="vacio-periodo" class="vacio" hidden>Nadie trabajó en la empresa en este período.</p>
         </div>
         <details class="ayuda-desplegable">
           <summary>¿Cómo se cuenta cada columna?</summary>
           <ul class="lista-ayuda">
-            <li><strong>Debía marcar:</strong> días que se trabajan según el horario, desde la primera marcación de cada persona (así quien entró a mitad de mes no tiene faltas falsas). Hoy cuenta pasada la entrada y la gracia.</li>
-            <li><strong>Sin marcar:</strong> días que debía marcar y no marcó entrada. Son faltas por justificar: permisos y vacaciones no se registran aquí.</li>
+            <li><strong>Días laborables</strong> = Asistió + Justificados + Ausencias + Pendiente. Son los días que se trabajan según el horario, mientras la persona trabajaba en la empresa (desde su fecha de ingreso y hasta su baja), sin contar feriados.</li>
+            <li><strong>Asistió:</strong> días laborables con al menos una marcación (en la oficina, en otra sede o en teletrabajo).</li>
+            <li><strong>Justificados:</strong> días cubiertos por un permiso (vacaciones, permiso médico…), registrado en su ficha.</li>
+            <li><strong>Ausencias:</strong> días laborables sin ninguna marcación ni permiso.</li>
+            <li><strong>Pendiente:</strong> hoy, si todavía no marca y no ha llegado su hora de salida: aún puede llegar.</li>
             <li><strong>Sin salida:</strong> jornadas con entrada y sin salida. Sus horas no se suman: nunca se inventa la hora de salida.</li>
-            <li><strong>Cargos de confianza:</strong> no tienen atrasos ni días sin marcar (se ve «—»).</li>
-            <li>Las horas extra (suplementarias y extraordinarias) irán en su propio módulo.</li>
+            <li><strong>Descanso trabajado:</strong> fines de semana o feriados en que marcó. No es asistencia: sirve para las horas extras.</li>
+            <li><strong>Cargos de confianza:</strong> no tienen atrasos ni ausencias (se ve «—»).</li>
+            <li>Aparece también quien ya está de baja, si trabajó algún día del período.</li>
+          </ul>
+        </details>
+      </div>
+
+      <!-- Marcaciones tal cual, una por fila: para reclamos, cálculos aparte (almuerzo, horas extras) u otro sistema -->
+      <div id="vista-marcas" class="seccion" hidden>
+        <div class="barra">
+          <div class="rango-fechas" role="group" aria-label="Rango de las marcaciones">
+            <div class="campo">
+              <label for="marcas-desde">Desde</label>
+              <input id="marcas-desde" class="campo-fecha" type="date">
+            </div>
+            <div class="campo">
+              <label for="marcas-hasta">Hasta</label>
+              <input id="marcas-hasta" class="campo-fecha" type="date">
+            </div>
+            <div class="campo">
+              <label for="marcas-empleado">Empleado</label>
+              <select id="marcas-empleado"></select>
+            </div>
+            <div id="campo-marcas-sede" class="campo" hidden>
+              <label for="marcas-sede">Sede</label>
+              <select id="marcas-sede"></select>
+            </div>
+          </div>
+          <div class="atajos" role="group" aria-label="Rangos de un toque">
+            <button class="boton boton--secundario boton--compacto" type="button" data-rango-marcas="ESTE_MES">Este mes</button>
+            <button class="boton boton--secundario boton--compacto" type="button" data-rango-marcas="MES_PASADO">Mes pasado</button>
+            <button class="boton boton--secundario boton--compacto" type="button" data-rango-marcas="ULTIMOS_7">Últimos 7 días</button>
+          </div>
+          <button id="exportar-marcas" class="boton boton--secundario boton--compacto barra__final" type="button">
+            <svg class="icono" aria-hidden="true"><use href="#i-descargar"/></svg>
+            Exportar marcaciones (CSV)
+          </button>
+        </div>
+        <p id="marcas-texto" class="subtitulo-dia"></p>
+        <p id="marcas-recorte" class="aviso aviso--naranja" hidden></p>
+        <p id="error-marcas" class="aviso aviso--peligro" role="alert" hidden></p>
+        <div class="tabla-caja">
+          <table class="tabla-marcas">
+            <thead>
+              <tr>
+                <th scope="col">Fecha</th>
+                <th scope="col">Hora</th>
+                <th scope="col">Empleado</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Origen</th>
+                <th scope="col">Sede</th>
+                <th scope="col">Detalle</th>
+              </tr>
+            </thead>
+            <tbody id="filas-marcas"></tbody>
+          </table>
+          <p id="vacio-marcas" class="vacio" hidden>No hay marcaciones en este rango.</p>
+        </div>
+        <details class="ayuda-desplegable">
+          <summary>¿Para qué sirve esta lista?</summary>
+          <ul class="lista-ayuda">
+            <li>Muestra <strong>cada marca tal cual</strong>, también las del almuerzo, sin hacer cuentas. Los atrasos y las ausencias están en «Por día» y en «Novedades de nómina».</li>
+            <li>Sirve para revisar un reclamo («yo sí marqué a las 13:58»), para calcular aparte (almuerzo, horas extras) o para pasar las marcas a otro sistema.</li>
+            <li><strong>Manual:</strong> la agregó RR. HH. desde la ficha del empleado; se ve el motivo. Las marcas anuladas no aparecen.</li>
+            <li>No incluye ubicaciones: solo la sede y si la marca fue fuera de zona.</li>
+            <li>Hasta 92 días por consulta. La tabla muestra las primeras 500; el CSV trae todas.</li>
           </ul>
         </details>
       </div>
@@ -258,6 +329,11 @@
               <option value="TABLET">Con la tablet de la entrada</option>
               <option value="DESK">Desde su computadora</option>
             </select>
+          </div>
+          <div class="campo">
+            <label for="nuevo-ingreso">Fecha de ingreso</label>
+            <input id="nuevo-ingreso" type="date" required>
+            <span class="silencioso">Su primer día de trabajo: desde ahí cuentan sus ausencias.</span>
           </div>
           <div id="campo-sede-empleado" class="campo" hidden>
             <label for="nueva-sede">Sede</label>
@@ -345,7 +421,7 @@
       <div class="tabla-caja">
         <table>
           <thead>
-            <tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Qué puede hacer</th><th scope="col">Estado</th><th scope="col"><span class="solo-lectores">Acciones</span></th></tr>
+            <tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Qué puede hacer</th><th scope="col">También es el empleado</th><th scope="col">Estado</th><th scope="col"><span class="solo-lectores">Acciones</span></th></tr>
           </thead>
           <tbody id="filas-administradoras"></tbody>
         </table>
@@ -359,6 +435,7 @@
         <button class="subpestana" type="button" data-parte="sedes">Sedes</button>
         <button class="subpestana" type="button" data-parte="horario">Horario</button>
         <button class="subpestana" type="button" data-parte="reglas">Reglas</button>
+        <button class="subpestana" type="button" data-parte="feriados">Feriados</button>
       </nav>
 
       <p id="error-configuracion" class="aviso aviso--peligro" role="alert" hidden></p>
@@ -538,6 +615,42 @@
           </div>
         </form>
       </div>
+
+      <!-- Feriados: valen hacia atrás (agregar uno pasado quita las ausencias de ese día) -->
+      <div id="parte-feriados" class="parte" hidden>
+        <div class="configuracion">
+          <h2 class="titulo-seccion">Feriados</h2>
+          <p class="silencioso">Esos días nadie queda ausente. Si alguien marca, la marca se guarda igual.</p>
+          <div class="barra" role="group" aria-label="Año">
+            <button id="feriados-anterior" class="boton boton--secundario boton--compacto" type="button" aria-label="Año anterior">‹</button>
+            <strong id="feriados-anio" class="feriados__anio" aria-live="polite"></strong>
+            <button id="feriados-siguiente" class="boton boton--secundario boton--compacto" type="button" aria-label="Año siguiente">›</button>
+            <button id="feriados-importar" class="boton boton--secundario boton--compacto barra__final" type="button" hidden></button>
+          </div>
+          <p id="feriados-sin-plantilla" class="silencioso" hidden>Todavía no hay feriados nacionales cargados para este año. Puedes agregarlos uno por uno.</p>
+          <ul id="lista-feriados" class="periodos"></ul>
+          <p id="feriados-vacio" class="silencioso" hidden>Este año no tiene feriados.</p>
+          <form id="form-feriado" class="configuracion" novalidate>
+            <h3 id="titulo-form-feriado" class="ficha__titulo">Agregar un feriado</h3>
+            <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
+              <div class="campo">
+                <label for="feriado-fecha">Fecha</label>
+                <input id="feriado-fecha" type="date" required>
+              </div>
+              <div class="campo campo--ancho">
+                <label for="feriado-nombre">Nombre</label>
+                <input id="feriado-nombre" maxlength="80" autocomplete="off" required>
+                <span class="silencioso">Por ejemplo, la fiesta de tu ciudad.</span>
+              </div>
+            </div>
+            <p id="error-feriados" class="aviso aviso--peligro" role="alert" hidden></p>
+            <div class="acciones-form">
+              <button id="guardar-feriado" class="boton boton--primario" type="submit">Agregar feriado</button>
+              <button id="cancelar-feriado" class="boton boton--secundario" type="button" hidden>Cancelar</button>
+            </div>
+          </form>
+        </div>
+      </div>
     </section>
 
     <!-- ===== Historial: la bitácora de auditoría (todos los roles la ven; nadie la edita) ===== -->
@@ -546,8 +659,30 @@
         <h2 class="titulo-seccion">Historial de cambios</h2>
         <p class="silencioso">Quién cambió qué y cuándo. No se puede editar ni borrar.</p>
       </div>
+      <form id="filtros-historial" class="barra" role="search" aria-label="Filtrar el historial">
+        <div class="campo">
+          <label for="historial-accion">Acción</label>
+          <select id="historial-accion"><option value="">Todas</option></select>
+        </div>
+        <div class="campo">
+          <label for="historial-empleado">Empleado</label>
+          <select id="historial-empleado"><option value="">Todos</option></select>
+        </div>
+        <div class="rango-fechas" role="group" aria-label="Fechas">
+          <div class="campo">
+            <label for="historial-desde">Desde</label>
+            <input id="historial-desde" class="campo-fecha" type="date">
+          </div>
+          <div class="campo">
+            <label for="historial-hasta">Hasta</label>
+            <input id="historial-hasta" class="campo-fecha" type="date">
+          </div>
+        </div>
+        <button class="boton boton--compacto" type="submit">Filtrar</button>
+        <button id="limpiar-historial" class="boton boton--secundario boton--compacto" type="button">Limpiar</button>
+      </form>
       <p id="error-historial" class="aviso aviso--peligro" role="alert" hidden></p>
-      <p id="historial-vacio" class="silencioso" hidden>Todavía no hay cambios.</p>
+      <p id="historial-vacio" class="silencioso" hidden>No hay cambios que mostrar.</p>
       <div class="tabla-caja">
         <table>
           <thead>
@@ -576,6 +711,12 @@
       <p id="ficha-de-baja" class="ficha__texto" hidden>Está de baja: no puede ingresar ni marcar. Su historial se conserva.</p>
       <button id="ficha-reactivar" class="boton boton--primario boton--compacto" type="button" hidden>Reactivar</button>
     </div>
+
+    <section id="ficha-bloque-laboral" class="ficha__bloque">
+      <h3 class="ficha__titulo">Historial laboral</h3>
+      <p id="ficha-laboral" class="ficha__texto"></p>
+      <ul id="ficha-periodos" class="periodos" hidden></ul>
+    </section>
     <p id="error-ficha" class="aviso aviso--peligro" role="alert" hidden></p>
 
     <form id="form-ficha" class="ficha__bloque" novalidate>
@@ -616,6 +757,72 @@
       <p id="error-teletrabajo" class="aviso aviso--peligro" role="alert" hidden></p>
     </section>
 
+    <section id="ficha-bloque-correcciones" class="ficha__bloque" hidden>
+      <h3 class="ficha__titulo">Corregir marcaciones</h3>
+      <p class="ficha__texto">Solo días del mes en curso. Nada se borra: la marca agregada se ve como «Manual» y la anulada queda tachada, las dos con su motivo.</p>
+      <div class="campo">
+        <label for="correccion-dia">Día</label>
+        <input id="correccion-dia" type="date">
+      </div>
+      <ul id="marcas-del-dia" class="periodos"></ul>
+      <p id="sin-marcas-del-dia" class="ficha__texto" hidden>Ese día no tiene marcas.</p>
+      <form id="form-marca-manual" class="configuracion" novalidate>
+        <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
+          <div class="campo">
+            <label for="manual-tipo">Marca</label>
+            <select id="manual-tipo">
+              <option value="ENTRADA">Entrada</option>
+              <option value="SALIDA">Salida</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="manual-hora">Hora</label>
+            <input id="manual-hora" type="time" required>
+          </div>
+          <div class="campo">
+            <label for="manual-motivo">Motivo</label>
+            <select id="manual-motivo" required></select>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="manual-nota">Nota <span class="opcional">(opcional)</span></label>
+          <input id="manual-nota" maxlength="200" autocomplete="off">
+        </div>
+        <button class="boton boton--secundario boton--compacto" type="submit">Agregar marca</button>
+      </form>
+      <p id="error-correcciones" class="aviso aviso--peligro" role="alert" hidden></p>
+    </section>
+
+    <section id="ficha-bloque-permisos" class="ficha__bloque">
+      <h3 class="ficha__titulo">Permisos</h3>
+      <p class="ficha__texto">Vacaciones, permisos médicos y otras justificaciones: esos días no cuentan como ausencia. Se pueden registrar después (cuando llega el certificado).</p>
+      <ul id="lista-permisos" class="periodos"></ul>
+      <p id="sin-permisos" class="ficha__texto" hidden>No tiene permisos desde el mes pasado.</p>
+      <form id="form-permiso" class="configuracion" novalidate>
+        <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
+          <div class="campo">
+            <label for="permiso-tipo">Tipo</label>
+            <select id="permiso-tipo" required></select>
+          </div>
+          <div class="campo">
+            <label for="permiso-desde">Desde</label>
+            <input id="permiso-desde" type="date" required>
+          </div>
+          <div class="campo">
+            <label for="permiso-hasta">Hasta</label>
+            <input id="permiso-hasta" type="date" required>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="permiso-nota">Observación <span class="opcional">(opcional)</span></label>
+          <input id="permiso-nota" maxlength="200" autocomplete="off">
+          <span class="silencioso">Sin datos médicos: el certificado lo guarda Recursos Humanos.</span>
+        </div>
+        <button class="boton boton--secundario boton--compacto" type="submit">Registrar permiso</button>
+      </form>
+      <p id="error-permisos" class="aviso aviso--peligro" role="alert" hidden></p>
+    </section>
+
     <section id="ficha-bloque-horario" class="ficha__bloque">
       <h3 class="ficha__titulo">Control de horario</h3>
       <div class="ficha__fila">
@@ -653,8 +860,16 @@
     <form method="dialog" class="confirmar">
       <h2 id="confirmar-pregunta" class="confirmar__pregunta"></h2>
       <p id="confirmar-detalle" class="confirmar__detalle"></p>
+      <div id="confirmar-campo-opcion" class="campo" hidden>
+        <label id="confirmar-etiqueta-opcion" for="confirmar-opcion"></label>
+        <select id="confirmar-opcion"></select>
+      </div>
+      <div id="confirmar-campo-fecha" class="campo" hidden>
+        <label id="confirmar-etiqueta-fecha" for="confirmar-fecha"></label>
+        <input id="confirmar-fecha" type="date">
+      </div>
       <div class="acciones-form acciones-form--fin">
-        <button class="boton boton--secundario" type="submit" value="no">Cancelar</button>
+        <button class="boton boton--secundario" type="submit" value="no" formnovalidate>Cancelar</button>
         <button id="confirmar-si" class="boton boton--primario" type="submit" value="si"></button>
       </div>
     </form>

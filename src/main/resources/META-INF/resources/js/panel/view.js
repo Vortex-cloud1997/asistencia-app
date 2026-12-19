@@ -1,10 +1,10 @@
 import { aviso, crear, mostrarSolo, porId } from '../shared/dom.js';
 import { fechaCorta, fechaLarga, hora } from '../shared/tiempo.js';
-import { DIAS, duracion, urlFoto } from './model.js';
+import { DIAS, diaDeFeriado, duracion, MOTIVOS_CORRECCION, periodoLaboral, TIPOS_PERMISO, urlFoto } from './model.js';
 import { horasYMinutos } from './reporte.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
-const PARTES = ['modo', 'sedes', 'horario', 'reglas'];
+const PARTES = ['modo', 'sedes', 'horario', 'reglas', 'feriados'];
 const TOAST_MS = 4500;
 
 const MODOS = { TABLET: 'Tablet de la entrada', DESK: 'Su computadora' };
@@ -203,6 +203,23 @@ export class PanelView {
     porId('exportar-periodo').addEventListener('click', () => manejador());
   }
 
+  /** { predefinido } con un atajo, o { desde, hasta, empleadoId, sedeId } al cambiar un filtro. */
+  alFiltrarMarcas(manejador) {
+    for (const atajo of document.querySelectorAll('[data-rango-marcas]')) {
+      atajo.addEventListener('click', () => manejador({ predefinido: atajo.dataset.rangoMarcas }));
+    }
+    for (const id of ['marcas-desde', 'marcas-hasta', 'marcas-empleado', 'marcas-sede']) {
+      porId(id).addEventListener('change', () => manejador({
+        desde: porId('marcas-desde').value, hasta: porId('marcas-hasta').value,
+        empleadoId: porId('marcas-empleado').value || null, sedeId: porId('marcas-sede').value || null,
+      }));
+    }
+  }
+
+  alExportarMarcas(manejador) {
+    porId('exportar-marcas').addEventListener('click', () => manejador());
+  }
+
   alDarDeAlta(manejador) {
     porId('form-empleado').addEventListener('submit', (evento) => {
       evento.preventDefault();
@@ -212,6 +229,7 @@ export class PanelView {
         cargo: porId('nuevo-cargo').value,
         sede: porId('campo-sede-empleado').hidden ? null : Number(porId('nueva-sede').value),
         modo: porId('nuevo-modo').value,
+        ingreso: porId('nuevo-ingreso').value,
       });
     });
   }
@@ -257,6 +275,72 @@ export class PanelView {
     this.manejadorQuitarTeletrabajo = manejador;
   }
 
+  /** cambiarDia(dia) · agregar({ dia, hora, tipo, motivo, nota }) · anular(marca) */
+  alCorrecciones({ cambiarDia, agregar, anular }) {
+    porId('manual-motivo').replaceChildren(opcion('', 'Elige…'),
+      ...Object.entries(MOTIVOS_CORRECCION).map(([valor, texto]) => opcion(valor, texto)));
+    porId('correccion-dia').addEventListener('change', () => cambiarDia(porId('correccion-dia').value));
+    porId('form-marca-manual').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      agregar({ dia: porId('correccion-dia').value, hora: porId('manual-hora').value, tipo: porId('manual-tipo').value,
+        motivo: porId('manual-motivo').value, nota: porId('manual-nota').value });
+    });
+    this.manejadorAnularMarca = anular;
+  }
+
+  /** El día propuesto (hoy) y los límites: del primero del mes hasta hoy. */
+  prepararCorrecciones({ hoy }) {
+    const dia = porId('correccion-dia');
+    dia.value = hoy;
+    dia.max = hoy;
+    dia.min = `${hoy.slice(0, 8)}01`;
+  }
+
+  /** Cada marca con su hora y origen; las anuladas, tachadas; las manuales, con su motivo. */
+  mostrarMarcasDelDia(empleado, marcas) {
+    if (this.empleadoFicha?.id !== empleado.id) return;
+    porId('marcas-del-dia').replaceChildren(...marcas.map((m) => {
+      const li = crear('li', 'periodos__fila');
+      const texto = crear('span', null, `${m.type === 'ENTRADA' ? 'Entrada' : 'Salida'} ${hora(m.at)}`);
+      li.append(texto);
+      if (m.origin === 'MANUAL') li.append(crear('span', 'chip chip--neutro', 'Manual'));
+      if (m.selfCorrection) li.append(crear('span', 'chip chip--ambar', 'Autocorrección'));
+      if (m.reason) texto.title = MOTIVOS_CORRECCION[m.reason] ?? m.reason;
+      if (m.annulled) {
+        texto.classList.add('tachado');
+        li.append(crear('span', 'chip', 'Anulada'));
+      } else {
+        const anular = crear('button', 'boton boton--secundario boton--compacto', 'Anular');
+        anular.type = 'button';
+        anular.addEventListener('click', () => this.manejadorAnularMarca(m));
+        li.append(anular);
+      }
+      return li;
+    }));
+    porId('sin-marcas-del-dia').hidden = marcas.length > 0;
+  }
+
+  mostrarErrorCorrecciones(mensaje) {
+    aviso(porId('error-correcciones'), mensaje);
+  }
+
+  limpiarFormMarcaManual() {
+    porId('manual-hora').value = '';
+    porId('manual-motivo').value = '';
+    porId('manual-nota').value = '';
+  }
+
+  /** registrar({ tipo, desde, hasta, nota }) · anular(permiso) */
+  alPermisos({ registrar, anular }) {
+    porId('permiso-tipo').replaceChildren(...Object.entries(TIPOS_PERMISO).map(([valor, texto]) => opcion(valor, texto)));
+    porId('form-permiso').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      registrar({ tipo: porId('permiso-tipo').value, desde: porId('permiso-desde').value,
+        hasta: porId('permiso-hasta').value, nota: porId('permiso-nota').value });
+    });
+    this.manejadorAnularPermiso = anular;
+  }
+
   /** Los valores del formulario de reglas, como números (NaN si el campo está vacío). */
   alGuardarReglas(manejador) {
     porId('form-reglas').addEventListener('submit', (evento) => {
@@ -292,6 +376,34 @@ export class PanelView {
     porId('ver-mas-historial').addEventListener('click', () => manejador());
   }
 
+  /** manejador({ accion, empleadoId, desde, hasta }): los vacíos llegan como ''. */
+  alFiltrarHistorial(manejador) {
+    porId('filtros-historial').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      manejador(this.#filtroHistorial());
+    });
+    porId('limpiar-historial').addEventListener('click', () => {
+      porId('filtros-historial').reset();
+      manejador(this.#filtroHistorial());
+    });
+  }
+
+  #filtroHistorial() {
+    return {
+      accion: porId('historial-accion').value,
+      empleadoId: porId('historial-empleado').value,
+      desde: porId('historial-desde').value,
+      hasta: porId('historial-hasta').value,
+    };
+  }
+
+  /** acciones: [[codigo, texto]] · empleados: [{ id, code, name }]. Conserva lo que estaba elegido. */
+  llenarFiltrosHistorial({ acciones, empleados }) {
+    llenarOpciones(porId('historial-accion'), 'Todas', acciones.map(([valor, texto]) => [valor, texto]));
+    llenarOpciones(porId('historial-empleado'), 'Todos',
+      empleados.map(({ id, code, name }) => [String(id), `${name} (${code})`]));
+  }
+
   alAgregarSede(manejador) {
     porId('agregar-sede').addEventListener('click', () => manejador());
   }
@@ -325,6 +437,48 @@ export class PanelView {
    * mensaje: «¿Pregunta? Detalle.»; accion: el verbo del botón; peligro: botón rojo para lo que no se deshace fácil.
    */
   confirmar(mensaje, accion = 'Confirmar', peligro = false) {
+    this.#sinCamposExtra();
+    return this.#preguntar(mensaje, accion, peligro);
+  }
+
+  /** Como confirmar, pero pide elegir una opción. Devuelve la elegida o null si se canceló. opciones: [[valor, texto]] */
+  async confirmarConOpcion(mensaje, accion, peligro, { etiqueta, opciones, valor = '' }) {
+    this.#sinCamposExtra();
+    const selector = porId('confirmar-opcion');
+    porId('confirmar-etiqueta-opcion').textContent = etiqueta;
+    selector.replaceChildren(opcion('', 'Elige…'), ...opciones.map(([v, t]) => opcion(v, t)));
+    selector.value = valor;
+    selector.required = true;
+    porId('confirmar-campo-opcion').hidden = false;
+    const si = await this.#preguntar(mensaje, accion, peligro);
+    return si && selector.value ? selector.value : null;
+  }
+
+  #sinCamposExtra() {
+    porId('confirmar-campo-fecha').hidden = true;
+    porId('confirmar-fecha').required = false;
+    porId('confirmar-campo-opcion').hidden = true;
+    porId('confirmar-opcion').required = false;
+  }
+
+  /**
+   * Como confirmar, pero pide también una fecha. Devuelve la fecha elegida (AAAA-MM-DD) o null si se canceló.
+   * fecha: { etiqueta, valor, min, max }.
+   */
+  async confirmarConFecha(mensaje, accion, peligro, { etiqueta, valor, min = '', max = '' }) {
+    this.#sinCamposExtra();
+    const campo = porId('confirmar-fecha');
+    porId('confirmar-etiqueta-fecha').textContent = etiqueta;
+    campo.value = valor;
+    campo.min = min ?? '';
+    campo.max = max ?? '';
+    campo.required = true;
+    porId('confirmar-campo-fecha').hidden = false;
+    const si = await this.#preguntar(mensaje, accion, peligro);
+    return si && campo.value ? campo.value : null;
+  }
+
+  #preguntar(mensaje, accion, peligro) {
     const corte = mensaje.indexOf('?');
     porId('confirmar-pregunta').textContent = corte === -1 ? mensaje : mensaje.slice(0, corte + 1);
     const detalle = corte === -1 ? '' : mensaje.slice(corte + 1).trim();
@@ -483,6 +637,7 @@ export class PanelView {
     }
     porId('vista-dia').hidden = vista !== 'DIA';
     porId('vista-periodo').hidden = vista !== 'PERIODO';
+    porId('vista-marcas').hidden = vista !== 'MARCAS';
   }
 
   mostrarPeriodo({ desde, hasta }) {
@@ -502,9 +657,10 @@ export class PanelView {
       const tr = document.createElement('tr');
       const persona = celda();
       persona.firstChild.className = 'persona-celda';
+      const baja = e.active ? null : `De baja${e.leftOn ? ` desde el ${fechaDia(e.leftOn)}` : ''}`;
       persona.firstChild.append(crear('span', 'persona-celda__nombre', e.name), crear('span', 'persona-celda__detalle',
-        [`Código ${e.code}`, variasSedes ? nombreSede.get(e.siteId) : null, e.controlled ? null : 'Cargo de confianza']
-          .filter(Boolean).join(' · ')));
+        [`Código ${e.code}`, variasSedes ? nombreSede.get(e.siteId) : null, e.controlled ? null : 'Cargo de confianza',
+          baja].filter(Boolean).join(' · ')));
       const numero = (valor, { alerta = false } = {}) => {
         const td = crear('td', 'num');
         if (valor == null) {
@@ -518,10 +674,10 @@ export class PanelView {
         }
         return td;
       };
-      tr.append(persona, numero(e.workingDays), numero(e.daysWithEntry),
-        numero(e.daysWithoutPunch, { alerta: true }), numero(e.lateCount, { alerta: true }),
+      tr.append(persona, numero(e.workingDays), numero(e.attendedDays), numero(e.justifiedDays),
+        numero(e.absentDays, { alerta: true }), numero(e.pendingDays), numero(e.lateCount, { alerta: true }),
         numero(e.controlled ? e.lateMinutes : null), numero(e.incompleteWorkdays, { alerta: true }),
-        numero(horasYMinutos(e.workedMinutes)));
+        numero(e.restDaysWorked), numero(horasYMinutos(e.workedMinutes)));
       return tr;
     }));
     etiquetarCeldas(porId('filas-periodo'));
@@ -530,6 +686,60 @@ export class PanelView {
 
   mostrarErrorPeriodo(mensaje) {
     aviso(porId('error-periodo'), mensaje);
+  }
+
+  // ---------- Marcaciones crudas ----------
+  /** Los selectores: todos los empleados (también los de baja) y, si hay más de una, las sedes. */
+  prepararFiltrosMarcas(empleados, sedes) {
+    const elegido = porId('marcas-empleado').value;
+    const sedeElegida = porId('marcas-sede').value;   // al volver a la pestaña se ve lo que de verdad filtra
+    porId('marcas-empleado').replaceChildren(opcion('', 'Todos'), ...[...empleados]
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+      .map((e) => opcion(e.id, `${e.name} (${e.code})${e.active ? '' : ' · de baja'}`)));
+    porId('marcas-empleado').value = elegido;
+    porId('marcas-sede').replaceChildren(opcion('', 'Todas'), ...sedes.map((s) => opcion(s.id, s.name)));
+    porId('marcas-sede').value = sedeElegida;
+    porId('campo-marcas-sede').hidden = sedes.length < 2;
+  }
+
+  mostrarRangoMarcas({ desde, hasta }) {
+    porId('marcas-desde').value = desde;
+    porId('marcas-hasta').value = hasta;
+    porId('marcas-hasta').min = desde;
+  }
+
+  /** filas: ya recortadas y listas (filaDeMarca); total: cuántas trajo el backend. */
+  pintarMarcas(filas, total, { desde, hasta }) {
+    const dia = (iso) => fechaLarga(`${iso}T12:00:00-05:00`);
+    porId('marcas-texto').textContent = `Del ${dia(desde)} al ${dia(hasta)} · ${total} `
+      + `${total === 1 ? 'marcación' : 'marcaciones'}`;
+    const recorte = porId('marcas-recorte');
+    recorte.hidden = filas.length >= total;
+    recorte.textContent = `Se muestran ${filas.length} de ${total}. El CSV trae todas.`;
+    porId('filas-marcas').replaceChildren(...filas.map((f) => {
+      const tr = document.createElement('tr');
+      const persona = celda();
+      persona.firstChild.className = 'persona-celda';
+      persona.firstChild.append(crear('span', 'persona-celda__nombre', f.empleado),
+        crear('span', 'persona-celda__detalle', `Código ${f.codigo}`));
+      const detalle = celda();
+      const chips = [
+        f.motivo ? ['chip--neutro', `Manual · ${f.motivo}`] : null,
+        f.autocorreccion ? ['chip--ambar', 'Autocorrección'] : null,
+        f.otraSede ? ['chip--neutro', 'Otra sede'] : null,
+        f.teletrabajo ? ['chip--neutro', 'Teletrabajo'] : null,
+        f.fueraDeZona ? ['chip--ambar', 'Fuera de zona'] : null,
+      ].filter(Boolean);
+      detalle.firstChild.append(...chips.map(([clase, texto]) => crear('span', `chip ${clase}`, texto)));
+      tr.append(texto(f.fecha), texto(f.hora), persona, texto(f.tipo), texto(f.origen), texto(f.sede), detalle);
+      return tr;
+    }));
+    etiquetarCeldas(porId('filas-marcas'));
+    porId('vacio-marcas').hidden = total > 0;
+  }
+
+  mostrarErrorMarcas(mensaje) {
+    aviso(porId('error-marcas'), mensaje);
   }
 
   /** El BOM al inicio hace que Excel lea bien las tildes. */
@@ -541,8 +751,8 @@ export class PanelView {
     URL.revokeObjectURL(enlace.href);
   }
 
-  #filaReporte({ nombre, iniciales, entrada, salida, atraso, estado, fotoEntrada, fotoSalida, lugarEntrada, lugarSalida },
-    conSede) {
+  #filaReporte({ nombre, iniciales, entrada, salida, atraso, estado, permiso, fotoEntrada, fotoSalida, lugarEntrada,
+    lugarSalida }, conSede) {
     const tr = document.createElement('tr');
     const persona = celda();
     persona.firstChild.className = 'persona';
@@ -555,7 +765,9 @@ export class PanelView {
 
     const celdaEstado = celda();
     const [clase, etiqueta] = ESTADOS[estado] ?? ['chip--neutro', '—'];
-    celdaEstado.firstChild.append(crear('span', `chip ${clase}`, estado === 'ATRASO' ? `Atraso ${atraso} min` : etiqueta));
+    const texto = estado === 'ATRASO' ? `Atraso ${atraso} min`
+      : estado === 'JUSTIFICADO' ? (TIPOS_PERMISO[permiso] ?? etiqueta) : etiqueta;
+    celdaEstado.firstChild.append(crear('span', `chip ${clase}`, texto));
 
     tr.append(persona, marcacion(entrada, lugarEntrada, conSede), marcacion(salida, lugarSalida, conSede), celdaEstado);
     return tr;
@@ -655,6 +867,14 @@ export class PanelView {
     porId('nuevo-modo').value = modo;
   }
 
+  /** La fecha de ingreso propone hoy y se limita al mismo rango que el servidor. */
+  prepararAltaIngreso({ hoy, min, max }) {
+    const campo = porId('nuevo-ingreso');
+    if (!campo.value) campo.value = hoy;
+    campo.min = min;
+    campo.max = max;
+  }
+
   /** Las sedes activas para el alta; con una sola, el campo no se muestra (va a la principal). */
   prepararAltaSedes(sedes) {
     porId('campo-sede-empleado').hidden = sedes.length < 2;
@@ -711,10 +931,23 @@ export class PanelView {
     porId('form-teletrabajo').hidden = true;
     porId('form-teletrabajo').reset();
     this.mostrarErrorTeletrabajo(null);
+    porId('ficha-periodos').replaceChildren();
+    porId('ficha-periodos').hidden = true;
+    porId('marcas-del-dia').replaceChildren();
+    porId('form-marca-manual').reset();
+    this.mostrarErrorCorrecciones(null);
+    porId('ficha-bloque-correcciones').hidden = !this.permitidas.corregirMarcas;
+    porId('lista-permisos').replaceChildren();
+    porId('form-permiso').reset();
+    porId('form-permiso').hidden = true;
+    this.mostrarErrorPermisos(null);
     this.#pintarFicha(empleado);
     aviso(porId('error-ficha'), null);
     const ficha = porId('ficha-empleado');
     if (!ficha.open) ficha.showModal();
+    this.manejadorAccion('historial-laboral', empleado);
+    this.manejadorAccion('permisos', empleado);
+    if (this.permitidas.corregirMarcas) this.manejadorAccion('correcciones', empleado);
     if (empleado.active && this.permitidas.teletrabajo) this.manejadorAccion('teletrabajo', empleado);
   }
 
@@ -732,6 +965,7 @@ export class PanelView {
     porId('ficha-estado').hidden = !chips.length;
     porId('ficha-de-baja').hidden = active;
     porId('ficha-reactivar').hidden = !(!active && p.bajaYReactivar);
+    porId('ficha-laboral').textContent = textoLaboral(empleado);
 
     // Dónde y cómo marca: editable solo con permiso y si está activo; se guarda con un botón, nunca al instante
     const sedes = p.sedes ?? [];
@@ -825,6 +1059,38 @@ export class PanelView {
     porId('teletrabajo-hasta').min = hoy;
   }
 
+  /** Los anulados se ven tachados: el historial no se borra. */
+  mostrarPermisos(empleado, permisos, puedeCambiar) {
+    if (this.empleadoFicha?.id !== empleado.id) return;   // la ficha ya se cerró o es de otra persona
+    porId('lista-permisos').replaceChildren(...permisos.map((p) => {
+      const li = crear('li', 'periodos__fila');
+      const fechas = p.from === p.to ? fechaDia(p.from) : `Del ${fechaDia(p.from)} al ${fechaDia(p.to)}`;
+      const texto = crear('span', null, `${TIPOS_PERMISO[p.type] ?? p.type} · ${fechas}`);
+      if (p.note) texto.title = p.note;
+      li.append(texto);
+      if (p.status === 'ANULADO') {
+        texto.classList.add('tachado');
+        li.append(crear('span', 'chip', 'Anulado'));
+      } else if (puedeCambiar && p.status === 'APROBADO') {
+        const anular = crear('button', 'boton boton--secundario boton--compacto', 'Anular');
+        anular.type = 'button';
+        anular.addEventListener('click', () => this.manejadorAnularPermiso(p));
+        li.append(anular);
+      }
+      return li;
+    }));
+    porId('sin-permisos').hidden = permisos.length > 0;
+    porId('form-permiso').hidden = !puedeCambiar;
+  }
+
+  mostrarErrorPermisos(mensaje) {
+    aviso(porId('error-permisos'), mensaje);
+  }
+
+  limpiarFormPermiso() {
+    porId('form-permiso').reset();
+  }
+
   mostrarErrorTeletrabajo(mensaje) {
     aviso(porId('error-teletrabajo'), mensaje);
   }
@@ -835,7 +1101,9 @@ export class PanelView {
 
   // ---------- Accesos al panel ----------
   /** Su propia fila no tiene acciones: nadie cambia su rol ni se quita el acceso. */
-  pintarAdministradoras(administradoras, miCorreo) {
+  /** empleados: para elegir qué empleado es cada persona (la contadora que también marca). */
+  pintarAdministradoras(administradoras, miCorreo, empleados = []) {
+    this.empleadosParaVincular = empleados;
     porId('filas-administradoras').replaceChildren(
       ...administradoras.map((a) => this.#filaAdministradora(a, a.email === miCorreo)));
     etiquetarCeldas(porId('filas-administradoras'));
@@ -897,6 +1165,31 @@ export class PanelView {
       rol.firstChild.append(selector, guardar, cancelar);
     }
 
+    const vinculo = celda();
+    const empleados = this.empleadosParaVincular ?? [];
+    const vinculado = empleados.find((e) => e.id === administradora.employeeId);
+    if (!active) {
+      vinculo.firstChild.append(crear('span', null, vinculado ? vinculado.name : '—'));
+    } else if (esElla && vinculado) {
+      // Su propio vínculo no lo cambia ella (lo hace otra ADMIN): así nadie se desvincula para corregirse
+      const texto = crear('span', null, `${vinculado.name} (${vinculado.code})`);
+      texto.title = 'Solo otra persona con Administración puede cambiarlo';
+      vinculo.firstChild.append(texto);
+    } else {
+      const actual = administradora.employeeId == null ? '' : String(administradora.employeeId);
+      const selector = crear('select', 'selector-tabla');
+      selector.setAttribute('aria-label', `Qué empleado es ${name}`);
+      selector.append(opcion('', '— No marca'), ...empleados.map((e) => opcion(e.id, `${e.name} (${e.code})`)));
+      selector.value = actual;
+      const guardar = crear('button', 'boton boton--primario boton--compacto', 'Guardar');
+      guardar.type = 'button';
+      guardar.hidden = true;
+      selector.addEventListener('change', () => { guardar.hidden = selector.value === actual; });
+      guardar.addEventListener('click', () => this.manejadorAccionAdministradora('empleado', administradora,
+        selector.value ? Number(selector.value) : null));
+      vinculo.firstChild.append(selector, guardar);
+    }
+
     const estado = celda();
     if (!active) {
       estado.firstChild.append(crear('span', 'chip chip--neutro', 'Sin acceso'));
@@ -917,7 +1210,7 @@ export class PanelView {
         this.#botonAdministradora('Quitar acceso', 'baja', administradora, 'boton--peligro-texto'));
     }
 
-    tr.append(texto(name), texto(email), rol, estado, acciones);
+    tr.append(texto(name), texto(email), rol, vinculo, estado, acciones);
     return tr;
   }
 
@@ -944,6 +1237,71 @@ export class PanelView {
     porId('regla-validar-red').checked = validateNetwork;
     porId('reglas-por-defecto').hidden = !byDefault;
     delete porId('form-reglas').dataset.sucio;
+  }
+
+  // ---------- Feriados ----------
+  /** cambiarAnio(-1 | +1) · importar() · guardar({ id, fecha, nombre }) · quitar(feriado) */
+  alFeriados({ cambiarAnio, importar, guardar, quitar }) {
+    porId('feriados-anterior').addEventListener('click', () => cambiarAnio(-1));
+    porId('feriados-siguiente').addEventListener('click', () => cambiarAnio(1));
+    porId('feriados-importar').addEventListener('click', () => importar());
+    porId('form-feriado').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      guardar({ id: this.feriadoEditado?.id ?? null, fecha: porId('feriado-fecha').value,
+        nombre: porId('feriado-nombre').value });
+    });
+    porId('cancelar-feriado').addEventListener('click', () => this.editarFeriado(null));
+    this.quitarFeriado = quitar;
+  }
+
+  /** editable: solo la ADMIN ve los botones y el formulario. */
+  pintarFeriados({ year, holidays, templateAvailable }, { editable }) {
+    porId('feriados-anio').textContent = String(year);
+    const importar = porId('feriados-importar');
+    importar.textContent = `Cargar feriados nacionales de ${year}`;
+    importar.hidden = !(editable && templateAvailable);
+    porId('feriados-sin-plantilla').hidden = !(editable && !templateAvailable);
+    porId('feriados-vacio').hidden = holidays.length > 0;
+    porId('lista-feriados').replaceChildren(...holidays.map((f) => this.#filaFeriado(f, editable)));
+    porId('form-feriado').hidden = !editable;
+    if (!this.feriadoEditado) {
+      porId('feriado-fecha').min = `${year}-01-01`;
+      porId('feriado-fecha').max = `${year}-12-31`;
+    }
+  }
+
+  #filaFeriado(feriado, editable) {
+    const li = crear('li', 'periodos__fila');
+    li.append(crear('span', null, `${diaDeFeriado(feriado.date)} · ${feriado.name}`));
+    if (feriado.origin === 'PLANTILLA') li.append(crear('span', 'chip', 'Nacional'));
+    if (editable) {
+      const cambiar = crear('button', 'boton boton--secundario boton--compacto', 'Cambiar');
+      cambiar.type = 'button';
+      cambiar.addEventListener('click', () => this.editarFeriado(feriado));
+      const quitar = crear('button', 'boton boton--secundario boton--compacto', 'Quitar');
+      quitar.type = 'button';
+      quitar.addEventListener('click', () => this.quitarFeriado(feriado));
+      li.append(cambiar, quitar);
+    }
+    return li;
+  }
+
+  /** feriado null = volver a «Agregar». */
+  editarFeriado(feriado) {
+    this.feriadoEditado = feriado;
+    porId('titulo-form-feriado').textContent = feriado ? 'Cambiar feriado' : 'Agregar un feriado';
+    porId('guardar-feriado').textContent = feriado ? 'Guardar cambio' : 'Agregar feriado';
+    porId('cancelar-feriado').hidden = !feriado;
+    porId('feriado-fecha').value = feriado?.date ?? '';
+    porId('feriado-nombre').value = feriado?.name ?? '';
+    porId('feriado-fecha').min = '';   // un traslado puede cambiar de año (31/12 → 02/01)
+    porId('feriado-fecha').max = '';
+    aviso(porId('error-feriados'), null);
+    if (feriado) porId('feriado-nombre').focus();
+  }
+
+  mostrarErrorFeriados(mensaje) {
+    aviso(porId('error-feriados'), mensaje);
   }
 
   mostrarErrorReglas(mensaje) {
@@ -1042,6 +1400,13 @@ export class PanelView {
     etiquetarCeldas(porId('filas-historial'));
     porId('historial-vacio').hidden = agregar || entradas.length > 0;
     porId('ver-mas-historial').hidden = !hayMas;
+  }
+
+  /** Sus períodos en la empresa; la lista solo aporta si se fue y volvió (más de uno). */
+  mostrarHistorialLaboral(periodos) {
+    const lista = porId('ficha-periodos');
+    lista.replaceChildren(...periodos.map((p) => crear('li', 'periodos__fila', periodoLaboral(p))));
+    lista.hidden = periodos.length < 2;
   }
 
   mostrarErrorHistorial(mensaje) {
@@ -1400,8 +1765,11 @@ const ESTADOS = {
   SIN_CONTROL: ['chip--neutro', 'Sin control de horario'],
   SIN_HORARIO: ['chip--neutro', 'Sin horario'],
   NO_LABORABLE: ['chip--neutro', 'Día no laborable'],
+  FERIADO: ['chip--neutro', 'Feriado'],
+  JUSTIFICADO: ['chip--neutro', 'Justificado'],
   A_TIEMPO: ['chip--exito', 'A tiempo'],
-  SIN_MARCAR: ['chip--ambar', 'Sin marcar'],
+  SIN_MARCAR: ['chip--ambar', 'No ha marcado'],
+  AUSENTE: ['chip--ambar', 'Ausente'],
   ATRASO: ['chip--ambar', ''],
 };
 
@@ -1439,6 +1807,21 @@ function opcion(valor, etiqueta) {
  * La hora y, debajo, desde dónde: «Tablet», o «Celular · a 55 m · Ver mapa» con «Fuera de zona» si corresponde.
  * La precisión del GPS va en el título (al pasar el mouse).
  */
+/** «Trabaja desde el 05/01/2027» o «Trabajó del 05/01/2027 al 20/03/2027». */
+function textoLaboral({ active, employedSince, leftOn }) {
+  if (!employedSince) return 'Sin fecha de ingreso registrada.';
+  return active || !leftOn
+    ? `Trabaja desde el ${fechaDia(employedSince)}.`
+    : `Trabajó del ${fechaDia(employedSince)} al ${fechaDia(leftOn)}.`;
+}
+
+/** Rehace las opciones de un select: la primera vacía («Todas»), y conserva el valor elegido si sigue existiendo. */
+function llenarOpciones(select, vacia, opciones) {
+  const elegido = select.value;
+  select.replaceChildren(opcion('', vacia), ...opciones.map(([valor, texto]) => opcion(valor, texto)));
+  if (opciones.some(([valor]) => valor === elegido)) select.value = elegido;
+}
+
 function marcacion(instante, lugar, conSede) {
   if (!instante) {
     const td = texto('—');

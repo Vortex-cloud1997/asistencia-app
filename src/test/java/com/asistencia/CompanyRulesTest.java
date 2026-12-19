@@ -40,6 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class CompanyRulesTest {
 
     private static final String REGLAS = "/api/admin/company/rules";
+    /** Solo las filas de reglas: el alta de la empresa y de sus administradoras también quedan en la bitácora. */
+    private static final String HISTORIAL_REGLAS = "/api/admin/audit?action=COMPANY_RULES_UPDATED";
 
     @Inject
     TestClock reloj;
@@ -78,7 +80,7 @@ class CompanyRulesTest {
                 .body("minIntervalSeconds", is(60)).body("maxWorkdayHours", is(16))
                 .body("outOfZone", is("REGISTRAR")).body("validateNetwork", is(true))
                 .body("version", is(0)).body("byDefault", is(true));
-        panel(admin).get("/api/admin/audit").then().statusCode(200).body("$", hasSize(0));
+        panel(admin).get(HISTORIAL_REGLAS).then().statusCode(200).body("$", hasSize(0));
     }
 
     @Test
@@ -89,7 +91,7 @@ class CompanyRulesTest {
                 .body("minIntervalSeconds", is(120)).body("outOfZone", is("RECHAZAR"))
                 .body("version", is(1)).body("byDefault", is(false));
 
-        panel(admin).get("/api/admin/audit").then().statusCode(200)
+        panel(admin).get(HISTORIAL_REGLAS).then().statusCode(200)
                 .body("$", hasSize(1))
                 .body("[0].action", is("COMPANY_RULES_UPDATED"))
                 .body("[0].entity", is("COMPANY"))
@@ -104,10 +106,10 @@ class CompanyRulesTest {
 
         // Sin cambios: no sube la versión ni se agrega otra línea
         guardar(admin, 120, 16, "RECHAZAR", true, 1).then().statusCode(200).body("version", is(1));
-        panel(admin).get("/api/admin/audit").then().body("$", hasSize(1));
+        panel(admin).get(HISTORIAL_REGLAS).then().body("$", hasSize(1));
 
         guardar(admin, 120, 12, "RECHAZAR", false, 1).then().statusCode(200).body("version", is(2));
-        panel(admin).get("/api/admin/audit").then().body("$", hasSize(2))
+        panel(admin).get(HISTORIAL_REGLAS).then().body("$", hasSize(2))
                 .body("[0].changes.maxWorkdayHours.after", is(12))   // lo más reciente primero
                 .body("[0].changes.validateNetwork.after", is(false));
     }
@@ -128,7 +130,7 @@ class CompanyRulesTest {
         guardar(admin, 60, 1, "REGISTRAR", true, 0).then().statusCode(400);
         guardar(admin, 60, 25, "REGISTRAR", true, 0).then().statusCode(400);
         panel(admin).body(Map.of("minIntervalSeconds", 60, "version", 0)).put(REGLAS).then().statusCode(400);
-        panel(admin).get("/api/admin/audit").then().body("$", hasSize(0));
+        panel(admin).get(HISTORIAL_REGLAS).then().body("$", hasSize(0));
     }
 
     @Test
@@ -140,7 +142,7 @@ class CompanyRulesTest {
             String sesion = conRol(admin, "rg-roles", rol);
             guardar(sesion, 30, 16, "REGISTRAR", true, 1).then().statusCode(403);
             panel(sesion).get(REGLAS).then().statusCode(403);
-            panel(sesion).get("/api/admin/audit").then().statusCode(200).body("$", hasSize(1));
+            panel(sesion).get(HISTORIAL_REGLAS).then().statusCode(200).body("$", hasSize(1));
         }
     }
 
@@ -150,7 +152,7 @@ class CompanyRulesTest {
         guardar(propia, 90, 16, "RECHAZAR", true, 0).then().statusCode(200);
 
         String ajena = empresaEnEscritorio("rg-ajena");
-        panel(ajena).get("/api/admin/audit").then().statusCode(200).body("$", hasSize(0));
+        panel(ajena).get(HISTORIAL_REGLAS).then().statusCode(200).body("$", hasSize(0));
         panel(ajena).get(REGLAS).then().body("minIntervalSeconds", is(60)).body("outOfZone", is("REGISTRAR"));
     }
 
@@ -203,7 +205,7 @@ class CompanyRulesTest {
             assertThrows(SQLException.class, () -> sql.executeUpdate("DELETE FROM audit_log"));
             assertThrows(SQLException.class, () -> sql.executeUpdate("TRUNCATE audit_log"));
         }
-        panel(admin).get("/api/admin/audit").then().body("$", hasSize(1))
+        panel(admin).get(HISTORIAL_REGLAS).then().body("$", hasSize(1))
                 .body("[0].actorName", is("Administradora de prueba"));
     }
 }

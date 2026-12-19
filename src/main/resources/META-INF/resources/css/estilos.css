@@ -893,6 +893,8 @@
   .opcion-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 
   .periodos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .tachado { text-decoration: line-through; color: var(--tinta-2); }
+  .feriados__anio { min-width: 4ch; text-align: center; font-size: var(--t-l); font-variant-numeric: tabular-nums; }
   .periodos__fila {
     display: flex;
     flex-wrap: wrap;
@@ -1289,4 +1291,42 @@
     .navegador-fecha { flex-wrap: wrap; }
     .dia-escrito { flex-basis: 100%; margin-left: 0; }
   }
+}
+
+/* ===== App del empleado: hoy y mis marcaciones ===== */
+@layer componentes {
+  .chip--peligro { background: var(--error-fondo); color: var(--error-texto); }
+}
+@layer pantallas {
+  .mi-hoy { display: flex; flex-direction: column; gap: 8px; }
+  .mi-hoy__marcas { margin: 0; text-align: center; font-family: var(--letra-cifras); color: var(--tinta-2); }
+  .mi-hoy__avisos { display: flex; flex-direction: column; gap: 6px; }
+  .mi-hoy__avisos .aviso { margin: 0; }
+
+  .mis-marcaciones__encabezado { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .mis-marcaciones__titulo { margin: 0; font-size: var(--t-xl); }
+  .mis-marcaciones__nota { text-align: center; }
+
+  .navegador-mes { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .navegador-mes__nombre { font-weight: 600; }
+  .navegador-mes__boton { min-width: 44px; }
+
+  .totales-mes { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 8px; margin: 0; }
+  .totales-mes > div { display: flex; flex-direction: column; align-items: center; padding: 8px;
+    border-radius: 10px; background: #f3f5f6; }
+  .totales-mes dt { font-size: var(--t-xs); color: var(--tinta-3); }
+  .totales-mes dd { margin: 0; font-family: var(--letra-cifras); font-size: var(--t-l); font-weight: 600; }
+
+  .dias-mes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .dias-mes details { border: 1px solid #e3e7ea; border-radius: 10px; padding: 10px 12px; }
+  .dias-mes summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+  .dias-mes summary::-webkit-details-marker { display: none; }
+  .dia-mes__titulo { font-weight: 600; min-width: 3.5rem; }
+  .dia-mes__resumen { margin-left: auto; font-family: var(--letra-cifras); color: var(--tinta-2); }
+  .dia-mes__marcas { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .dia-mes__marca { display: flex; flex-direction: column; }
+  .dia-mes__marca--anulada .dia-mes__hora { text-decoration: line-through; color: var(--tinta-3); }
+  .dia-mes__hora { font-family: var(--letra-cifras); font-weight: 600; }
+  .dia-mes__detalle, .dia-mes__nota { font-size: var(--t-xs); color: var(--tinta-3); }
+  .dia-mes__nota { color: var(--tinta-2); }
 }

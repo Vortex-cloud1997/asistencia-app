@@ -6,6 +6,7 @@ import com.asistencia.core.application.port.out.AuditLog;
 import com.asistencia.core.application.port.out.CompanyRulesRepository;
 import com.asistencia.core.domain.model.AuditEntry.Actor;
 import com.asistencia.core.domain.model.AuditEntry;
+import com.asistencia.core.domain.model.CoreAuditAction;
 import com.asistencia.core.domain.model.CompanyRules;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -46,8 +47,8 @@ public class CompanyRulesService implements CompanyRulesUseCase {
         }
         repositorio.guardar(companyId, despues);
         // El acta va en la misma transacción: si no se guarda el cambio, tampoco queda el acta (y al revés)
-        auditoria.registrar(AuditEntry.nueva(companyId, quien, AuditEntry.REGLAS_CAMBIADAS, AuditEntry.EMPRESA,
-                companyId, cambios, ip, reloj.instant()));
+        auditoria.registrar(AuditEntry.nueva(companyId, quien, CoreAuditAction.COMPANY_RULES_UPDATED, companyId,
+                null, cambios, ip, reloj.instant()));
         return vista(despues);
     }
 

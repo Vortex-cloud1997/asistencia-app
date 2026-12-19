@@ -5,12 +5,15 @@ import com.asistencia.core.application.port.in.ManageSitesUseCase.SiteSummary;
 import com.asistencia.core.application.port.in.ManageSitesUseCase;
 import com.asistencia.core.domain.model.Permission;
 import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.quarkus.logging.Log;
+import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -64,10 +67,12 @@ public class SitesResource {
             content = @Content(schema = @Schema(implementation = SiteSummary.class)))
     @APIResponse(responseCode = "400", description = "Nombre vacío o ubicación incompleta o fuera de rango")
     @APIResponse(responseCode = "409", description = "Ya existe una sede con ese nombre")
-    public Response create(SiteRequest request) {
+    @Audited
+    public Response create(SiteRequest request, @Context HttpServerRequest http) {
         SiteRequest r = request == null ? new SiteRequest(null, null, null, null) : request;
         CurrentAdministrator yo = sesion.actual();
-        SiteSummary creada = sedes.crear(yo.companyId(), r.name(), r.latitude(), r.longitude(), r.radiusM());
+        SiteSummary creada = sedes.crear(yo.companyId(), r.name(), r.latitude(), r.longitude(), r.radiusM(),
+                yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d creó la sede %d", yo.id(), creada.id());
         return Response.status(Response.Status.CREATED).entity(creada).build();
     }
@@ -81,10 +86,12 @@ public class SitesResource {
     @APIResponse(responseCode = "400", description = "Nombre vacío o ubicación incompleta o fuera de rango")
     @APIResponse(responseCode = "404", description = "Sede no encontrada en la empresa")
     @APIResponse(responseCode = "409", description = "Nombre repetido, o la principal sin ubicación en el modo escritorio")
-    public SiteSummary update(@PathParam("id") Long id, SiteRequest request) {
+    @Audited
+    public SiteSummary update(@PathParam("id") Long id, SiteRequest request, @Context HttpServerRequest http) {
         SiteRequest r = request == null ? new SiteRequest(null, null, null, null) : request;
         CurrentAdministrator yo = sesion.actual();
-        SiteSummary sede = sedes.actualizar(yo.companyId(), id, r.name(), r.latitude(), r.longitude(), r.radiusM());
+        SiteSummary sede = sedes.actualizar(yo.companyId(), id, r.name(), r.latitude(), r.longitude(), r.radiusM(),
+                yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d cambió la sede %d", yo.id(), id);
         return sede;
     }
@@ -96,9 +103,10 @@ public class SitesResource {
     @APIResponse(responseCode = "204", description = "Sede desactivada")
     @APIResponse(responseCode = "404", description = "Sede no encontrada en la empresa")
     @APIResponse(responseCode = "409", description = "Es la principal o tiene empleados activos")
-    public Response deactivate(@PathParam("id") Long id) {
+    @Audited
+    public Response deactivate(@PathParam("id") Long id, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
-        sedes.desactivar(yo.companyId(), id);
+        sedes.desactivar(yo.companyId(), id, yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d desactivó la sede %d", yo.id(), id);
         return Response.noContent().build();
     }
@@ -109,9 +117,10 @@ public class SitesResource {
     @Operation(summary = "Reactivar una sede")
     @APIResponse(responseCode = "204", description = "Sede reactivada")
     @APIResponse(responseCode = "404", description = "Sede no encontrada en la empresa")
-    public Response reactivate(@PathParam("id") Long id) {
+    @Audited
+    public Response reactivate(@PathParam("id") Long id, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
-        sedes.reactivar(yo.companyId(), id);
+        sedes.reactivar(yo.companyId(), id, yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d reactivó la sede %d", yo.id(), id);
         return Response.noContent().build();
     }

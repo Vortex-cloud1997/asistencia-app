@@ -180,12 +180,13 @@ class ScheduleTest {
         panel(admin).get(HORARIO).then().body("upcoming", hasSize(0));
 
         // Bitácora: programó (hoy), programó y corrigió (futuro), canceló; lo más reciente primero
-        panel(admin).get("/api/admin/audit").then()
-                .body("action", is(List.of("SCHEDULE_CANCELLED", "SCHEDULE_SAVED", "SCHEDULE_SAVED", "SCHEDULE_SAVED")))
-                .body("[3].changes.monday.before", nullValue())
-                .body("[3].changes.monday.after", is("08:00–16:00"))
-                .body("[1].changes.toleranceMinutes.before", is(5))
-                .body("[1].changes.toleranceMinutes.after", is(10));
+        panel(admin).get("/api/admin/audit?action=SCHEDULE_CANCELLED").then().body("$", hasSize(1));
+        panel(admin).get("/api/admin/audit?action=SCHEDULE_SAVED").then()
+                .body("$", hasSize(3))
+                .body("[2].changes.monday.before", nullValue())
+                .body("[2].changes.monday.after", is("08:00–16:00"))
+                .body("[0].changes.toleranceMinutes.before", is(5))
+                .body("[0].changes.toleranceMinutes.after", is(10));
     }
 
     @Test
@@ -199,7 +200,7 @@ class ScheduleTest {
         Map<String, Object> igual = Map.of("from", hoy().toString(), "toleranceMinutes", 5,
                 "days", List.of(Map.of("day", "MONDAY", "start", "08:00", "end", "08:00")));
         panel(admin).body(igual).post(HORARIO).then().statusCode(400);
-        panel(admin).get("/api/admin/audit").then().body("$", hasSize(0));
+        panel(admin).get("/api/admin/audit?action=SCHEDULE_SAVED").then().body("$", hasSize(0));
     }
 
     @Test
@@ -221,33 +222,39 @@ class ScheduleTest {
     private static final String RESUMEN = "/api/admin/attendance-summary";
 
     @Test
-    void quienYaMarcabaYHoyNoMarcoApareceSinMarcarYElResumenLoCuenta() {
+    void quienNoMarcoApareceDesdeSuIngresoYLasNovedadesSuman() {
         String admin = empresaEnEscritorio("hr-faltan");
         DeskPunchTest.Empleado ana = empleado("hr-faltan", admin, "A1");
-        empleado("hr-faltan", admin, "B1");   // nunca marcó: no se sabe desde cuándo debe marcar
+        empleado("hr-faltan", admin, "B1");   // nunca marcó: igual debe marcar desde su ingreso (hoy)
         LocalDate ayer = hoy();
         programar(admin, ayer, 5, ahora().minusMinutes(30), DayOfWeek.values()).then().statusCode(200);
         marcar(ana, qrDeLaPc(ana), LAT, LNG).then().statusCode(200);   // 25 minutos tarde, sin salida
-        atrasos(admin).then().statusCode(200).body("missing", hasSize(0));
+        // B1 ya pasó su entrada y su gracia, pero su jornada no terminó: todavía no es ausencia
+        atrasos(admin).then().statusCode(200)
+                .body("missing", hasSize(1)).body("missing[0].code", is("B1")).body("missing[0].absent", is(false));
 
-        // Al día siguiente, a la misma hora: Ana ya marcaba y hoy no marcó; B1 sigue sin aparecer
+        // Al día siguiente, a la misma hora: ninguno marcó todavía (los dos pendientes)
         reloj.adelantar(Duration.ofDays(1));
         String sesion = login("admin@hr-faltan.test", CONTRASENA).getCookie("admin_session");
         atrasos(sesion).then().statusCode(200)
-                .body("missing", hasSize(1)).body("missing[0].code", is("A1")).body("employees", hasSize(0));
+                .body("missing.code", is(List.of("A1", "B1"))).body("employees", hasSize(0));
 
+        // Días laborables = asistió + justificados + ausencias + pendiente
         panel(sesion).queryParam("from", ayer.toString()).queryParam("to", hoy().toString()).get(RESUMEN)
                 .then().statusCode(200)
                 .body("configured", is(true))
                 .body("employees", hasSize(2))
                 .body("employees.find { it.code == 'A1' }.workingDays", is(2))
-                .body("employees.find { it.code == 'A1' }.daysWithEntry", is(1))
-                .body("employees.find { it.code == 'A1' }.daysWithoutPunch", is(1))
+                .body("employees.find { it.code == 'A1' }.attendedDays", is(1))
+                .body("employees.find { it.code == 'A1' }.absentDays", is(0))
+                .body("employees.find { it.code == 'A1' }.pendingDays", is(1))
                 .body("employees.find { it.code == 'A1' }.lateCount", is(1))
                 .body("employees.find { it.code == 'A1' }.lateMinutes", is(25))
                 .body("employees.find { it.code == 'A1' }.incompleteWorkdays", is(1))
                 .body("employees.find { it.code == 'A1' }.workedMinutes", is(0))
-                .body("employees.find { it.code == 'B1' }.workingDays", is(0));
+                .body("employees.find { it.code == 'B1' }.workingDays", is(2))
+                .body("employees.find { it.code == 'B1' }.absentDays", is(1))   // ayer: ausencia
+                .body("employees.find { it.code == 'B1' }.pendingDays", is(1));
     }
 
     @Test

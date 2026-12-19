@@ -1,11 +1,12 @@
 import { hora, hoyIso, sumarDias } from '../shared/tiempo.js';
 import {
-  describirCambio, filtrarEmpleados, problemaDeHorario, problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
-  ROLES, TAMANO_HISTORIAL,
+  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, MOTIVOS_CORRECCION, problemaDeFeriado, problemaDeMarcaManual,
+  problemaDePermiso, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
+  problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
 } from './model.js';
 import {
-  csv, csvPeriodo, filtrarFilas, indicadores, ordenarPorAtraso, periodoPredefinido, problemaDePeriodo, resumir,
-  subtitulo,
+  csv, csvMarcas, csvPeriodo, DIAS_MAXIMOS_MARCAS, filaDeMarca, filtrarFilas, indicadores, MARCAS_EN_PANTALLA,
+  ordenarPorAtraso, periodoPredefinido, problemaDePeriodo, resumir, subtitulo,
 } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
@@ -23,10 +24,17 @@ export class PanelPresenter {
   empleados = [];
   busquedaEmpleados = '';
   permitidasEmpleados = {};
-  /** Asistencia: 'DIA' (el reporte del día) o 'PERIODO' (resumen para la nómina). */
+  /** Marcaciones crudas: los filtros ({ desde, hasta, empleadoId, sedeId }) y lo que trajo el backend. */
+  filtroMarcas = null;
+  marcas = null;
+  /** Asistencia: 'DIA' (el reporte del día), 'PERIODO' (resumen para la nómina) o 'MARCAS' (una por una). */
   vistaAsistencia = 'DIA';
   periodo = null;   // { desde, hasta }
   resumenPeriodo = null;
+  /** Feriados: el año que se está viendo (null = el actual). */
+  anioFeriados = null;
+  /** Historial: lo que se filtra ({ accion, empleadoId, desde, hasta }; vacío = todo). */
+  filtroHistorial = {};
   /** De la sesión: correo y permisos de su rol. El panel oculta lo que no puede; el servidor valida siempre. */
   perfil = { correo: null, permisos: new Set() };
 
@@ -56,6 +64,8 @@ export class PanelPresenter {
     this.vista.alCambiarVistaAsistencia((vista) => this.cambiarVistaAsistencia(vista));
     this.vista.alElegirPeriodo((eleccion) => this.elegirPeriodo(eleccion));
     this.vista.alExportarPeriodo(() => this.exportarPeriodo());
+    this.vista.alFiltrarMarcas((cambio) => this.filtrarMarcas(cambio));
+    this.vista.alExportarMarcas(() => this.exportarMarcas());
     this.vista.alExportar(() => this.exportar());
     this.vista.alDarDeAlta((datos) => this.darDeAlta(datos));
     this.vista.alAccionEmpleado((accion, empleado) => this.accionEmpleado(accion, empleado));
@@ -66,12 +76,28 @@ export class PanelPresenter {
     this.vista.alAgregarSede(() => this.editarSede(null));
     this.vista.alAgregarTeletrabajo((fechas) => this.agregarTeletrabajo(fechas));
     this.vista.alQuitarTeletrabajo((periodo) => this.quitarTeletrabajo(periodo));
+    this.vista.alCorrecciones({
+      cambiarDia: (dia) => this.cargarMarcasDelDia(dia),
+      agregar: (datos) => this.agregarMarcaManual(datos),
+      anular: (marca) => this.anularMarca(marca),
+    });
+    this.vista.alPermisos({
+      registrar: (datos) => this.registrarPermiso(datos),
+      anular: (permiso) => this.anularPermiso(permiso),
+    });
     this.vista.alAccionSede((accion, sede) => this.accionSede(accion, sede));
     this.vista.alGuardarSede((datos) => this.guardarSede(datos));
     this.vista.alGuardarReglas((datos) => this.guardarReglas(datos));
     this.vista.alGuardarHorario((datos) => this.guardarHorario(datos));
     this.vista.alCancelarHorario((horario) => this.cancelarHorario(horario));
     this.vista.alVerMasHistorial(() => this.cargarHistorial({ masAntiguos: true }));
+    this.vista.alFiltrarHistorial((filtro) => this.filtrarHistorial(filtro));
+    this.vista.alFeriados({
+      cambiarAnio: (delta) => this.cambiarAnioFeriados(delta),
+      importar: () => this.importarFeriados(),
+      guardar: (datos) => this.guardarFeriado(datos),
+      quitar: (feriado) => this.quitarFeriado(feriado),
+    });
     return this.revisarSesion();
   }
 
@@ -146,6 +172,7 @@ export class PanelPresenter {
     } else if (seccion === 'configuracion') {
       this.cargarConfiguracion();
     } else if (seccion === 'historial') {
+      this.prepararFiltrosHistorial();
       this.cargarHistorial();
     }
   }
@@ -215,6 +242,7 @@ export class PanelPresenter {
       this.vista.mostrarPeriodo(this.periodo);
       return this.cargarPeriodo();
     }
+    if (vista === 'MARCAS') return this.abrirMarcas();
     return this.cargar();
   }
 
@@ -250,7 +278,58 @@ export class PanelPresenter {
   exportarPeriodo() {
     if (!this.resumenPeriodo) return;
     const { from, to, employees } = this.resumenPeriodo;
-    this.vista.descargarCsv(csvPeriodo(employees, this.sedes ?? []), `resumen-asistencia-${from}-a-${to}.csv`);
+    this.vista.descargarCsv(csvPeriodo(employees, this.sedes ?? []), `novedades-nomina-${from}-a-${to}.csv`);
+  }
+
+  // ---------- Marcaciones crudas ----------
+  async abrirMarcas() {
+    if (!this.filtroMarcas) {
+      this.filtroMarcas = { ...periodoPredefinido('ESTE_MES', hoyIso()), empleadoId: null, sedeId: null };
+    }
+    this.vista.mostrarRangoMarcas(this.filtroMarcas);
+    const [empleados, sedes] = await Promise.all([
+      this.puede('EMPLOYEE_READ') ? this.modelo.empleados().catch(() => []) : [], this.sedesActivas()]);
+    this.vista.prepararFiltrosMarcas(empleados, sedes);
+    return this.cargarMarcas();
+  }
+
+  /** cambio: { predefinido } (mantiene empleado y sede) o { desde, hasta, empleadoId, sedeId }. */
+  filtrarMarcas(cambio) {
+    const filtro = cambio.predefinido
+      ? { ...this.filtroMarcas, ...periodoPredefinido(cambio.predefinido, hoyIso()) }
+      : cambio;
+    const problema = problemaDePeriodo(filtro, DIAS_MAXIMOS_MARCAS);
+    if (problema) {
+      this.vista.mostrarErrorMarcas(problema);
+      return undefined;
+    }
+    this.filtroMarcas = filtro;
+    this.vista.mostrarRangoMarcas(filtro);
+    return this.cargarMarcas();
+  }
+
+  async cargarMarcas() {
+    const filtro = this.filtroMarcas;
+    try {
+      const marcas = await this.modelo.marcaciones(filtro);
+      this.marcas = { filtro, lista: marcas };
+      const filas = marcas.slice(0, MARCAS_EN_PANTALLA).map((m) => filaDeMarca(m, MOTIVOS_CORRECCION));
+      this.vista.pintarMarcas(filas, marcas.length, filtro);
+      this.vista.mostrarErrorMarcas(null);
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorMarcas(error.mensaje);
+    }
+  }
+
+  /** Todas las que trajo (no solo las de la pantalla), con el rango en el nombre. */
+  exportarMarcas() {
+    if (!this.marcas) return;
+    const { filtro, lista } = this.marcas;
+    this.vista.descargarCsv(csvMarcas(lista, MOTIVOS_CORRECCION), `marcaciones-${filtro.desde}-a-${filtro.hasta}.csv`);
   }
 
   // ---------- Empleados ----------
@@ -262,6 +341,9 @@ export class PanelPresenter {
       const celulares = escritorio ? await this.modelo.celulares() : [];
       this.vista.prepararAltaSedes(activas);
       this.vista.prepararAltaModo(this.modo);
+      const hoy = hoyIso();
+      this.vista.prepararAltaIngreso({ hoy, min: sumarDias(hoy, -DIAS_ATRAS_INGRESO),
+        max: sumarDias(hoy, DIAS_ADELANTE_INGRESO) });
       this.empleados = conSede(conCelular(empleados, celulares), this.sedes);
       this.permitidasEmpleados = {
         restablecerPin: this.puede('PIN_RESET'),
@@ -273,6 +355,7 @@ export class PanelPresenter {
         cambiarModo: this.puede('EMPLOYEE_WRITE'),
         teletrabajo: true,   // todos ven el teletrabajo; solo la ADMIN lo cambia (en el diálogo)
         controlHorario: this.puede('EMPLOYEE_WRITE'),
+        corregirMarcas: this.puede('PUNCH_CORRECT'),
       };
       this.pintarEmpleados();
       this.vista.mostrarErrorEmpleados(null);
@@ -306,8 +389,11 @@ export class PanelPresenter {
     const { id, name, siteId, punchMode } = empleado;
     switch (accion) {
       case 'restablecer-pin': return this.restablecerPin(id, name);
-      case 'dar-de-baja': return this.darDeBaja(id, name);
-      case 'reactivar': return this.accionSimple(() => this.modelo.reactivar(id));
+      case 'dar-de-baja': return this.darDeBaja(empleado);
+      case 'reactivar': return this.reactivar(empleado);
+      case 'historial-laboral': return this.mostrarHistorialLaboral(id);
+      case 'permisos': return this.abrirPermisos(empleado);
+      case 'correcciones': return this.abrirCorrecciones(empleado);
       case 'liberar-celular': return this.liberarCelular(id, name);
       case 'cambiar-sede': return this.accionSimple(() => this.modelo.cambiarSede(id, siteId));
       case 'cambiar-modo': return this.cambiarModo(id, name, punchMode);
@@ -330,10 +416,33 @@ export class PanelPresenter {
     }
   }
 
-  async darDeBaja(id, nombre) {
-    if (!(await this.vista.confirmar(`¿Dar de baja a ${nombre}? No podrá ingresar ni marcar; su historial se conserva.`,
-      'Dar de baja', true))) return;
-    await this.accionSimple(() => this.modelo.darDeBaja(id), `Listo: ${nombre} quedó de baja.`);
+  /** Pide su último día: desde el siguiente ya no cuenta como ausente. */
+  async darDeBaja({ id, name, employedSince }) {
+    const hoy = hoyIso();
+    const fecha = await this.vista.confirmarConFecha(
+      `¿Dar de baja a ${name}? No podrá ingresar ni marcar; su historial se conserva.`, 'Dar de baja', true,
+      { etiqueta: 'Último día de trabajo', valor: hoy, min: employedSince ?? '', max: hoy });
+    if (!fecha) return;
+    await this.accionSimple(() => this.modelo.darDeBaja(id, fecha), `Listo: ${name} quedó de baja.`);
+  }
+
+  /** Pide su primer día de vuelta: el tiempo que estuvo fuera no cuenta como ausencia. */
+  async reactivar({ id, name, leftOn }) {
+    const hoy = hoyIso();
+    const fecha = await this.vista.confirmarConFecha(
+      `¿Reactivar a ${name}? Vuelve a ingresar con su PIN de siempre. Si regresa al día siguiente de su baja, `
+        + 'se toma como si nunca se hubiera ido.', 'Reactivar', false,
+      { etiqueta: 'Primer día de vuelta', valor: hoy, min: leftOn ?? '', max: sumarDias(hoy, DIAS_ADELANTE_INGRESO) });
+    if (!fecha) return;
+    await this.accionSimple(() => this.modelo.reactivar(id, fecha), `Listo: ${name} está activo de nuevo.`);
+  }
+
+  async mostrarHistorialLaboral(id) {
+    try {
+      this.vista.mostrarHistorialLaboral(await this.modelo.historialLaboral(id));
+    } catch {
+      this.vista.mostrarHistorialLaboral([]);   // la ficha igual muestra desde cuándo trabaja
+    }
   }
 
   async liberarCelular(id, nombre) {
@@ -384,6 +493,113 @@ export class PanelPresenter {
     } catch (error) {
       this.vista.mostrarErrorTeletrabajo(error.mensaje);
     }
+  }
+
+  // ---------- Corrección de marcaciones ----------
+  async abrirCorrecciones(empleado) {
+    this.empleadoEnCorreccion = empleado;
+    const hoy = hoyIso();
+    this.vista.prepararCorrecciones({ hoy });
+    await this.cargarMarcasDelDia(hoy);
+  }
+
+  async cargarMarcasDelDia(dia) {
+    this.diaEnCorreccion = dia;
+    if (!dia) return;
+    try {
+      const marcas = await this.modelo.marcasDelDia(this.empleadoEnCorreccion.id, dia);
+      this.vista.mostrarMarcasDelDia(this.empleadoEnCorreccion, marcas);
+      this.vista.mostrarErrorCorrecciones(null);
+    } catch (error) {
+      this.errorCorrecciones(error);
+    }
+  }
+
+  async agregarMarcaManual(datos) {
+    const problema = problemaDeMarcaManual(datos, hoyIso());
+    if (problema) {
+      this.vista.mostrarErrorCorrecciones(problema);
+      return;
+    }
+    try {
+      await this.modelo.agregarMarcaManual(this.empleadoEnCorreccion.id, datos);
+      this.vista.limpiarFormMarcaManual();
+      this.vista.mostrarExito('Listo: marca agregada. Se ve como «Manual» y quedó en el Historial.');
+      await this.cargarMarcasDelDia(datos.dia);
+    } catch (error) {
+      this.errorCorrecciones(error);
+    }
+  }
+
+  /** Anular pide el motivo: la marca no se borra, queda tachada con él. */
+  async anularMarca(marca) {
+    const motivo = await this.vista.confirmarConOpcion(
+      `¿Anular la ${marca.type === 'ENTRADA' ? 'entrada' : 'salida'} de las ${hora(marca.at)}? No se borra: queda `
+        + 'tachada y deja de contar.', 'Anular marca', true,
+      { etiqueta: 'Motivo', opciones: Object.entries(MOTIVOS_CORRECCION), valor: 'MARCO_POR_ERROR' });
+    if (!motivo) return;
+    try {
+      await this.modelo.anularMarca(marca.id, { motivo });
+      this.vista.mostrarExito('Listo: marca anulada. Quedó en el Historial.');
+      await this.cargarMarcasDelDia(this.diaEnCorreccion);
+    } catch (error) {
+      this.errorCorrecciones(error);
+    }
+  }
+
+  errorCorrecciones(error) {
+    if (error.estado === 401) {
+      this.prepararIngreso(error.mensaje);
+      return;
+    }
+    this.vista.mostrarErrorCorrecciones(error.mensaje);
+  }
+
+  // ---------- Permisos (justificaciones) ----------
+  async abrirPermisos(empleado) {
+    this.empleadoEnPermisos = empleado;
+    try {
+      const permisos = await this.modelo.permisos(empleado.id);
+      this.vista.mostrarPermisos(empleado, permisos, this.puede('LEAVE_MANAGE'));
+    } catch (error) {
+      this.errorPermisos(error);
+    }
+  }
+
+  async registrarPermiso(datos) {
+    const problema = problemaDePermiso(datos);
+    if (problema) {
+      this.vista.mostrarErrorPermisos(problema);
+      return;
+    }
+    try {
+      await this.modelo.registrarPermiso(this.empleadoEnPermisos.id, datos);
+      this.vista.mostrarErrorPermisos(null);
+      this.vista.limpiarFormPermiso();
+      this.vista.mostrarExito('Listo: permiso registrado. Esos días no cuentan como ausencia.');
+      await this.abrirPermisos(this.empleadoEnPermisos);
+    } catch (error) {
+      this.errorPermisos(error);
+    }
+  }
+
+  async anularPermiso(permiso) {
+    if (!(await this.vista.confirmar('¿Anular este permiso? Esos días vuelven a contar: si no marcó, quedará ausente. '
+      + 'El permiso no se borra, queda como anulado.', 'Anular permiso', true))) return;
+    try {
+      await this.modelo.anularPermiso(permiso.id);
+      await this.abrirPermisos(this.empleadoEnPermisos);
+    } catch (error) {
+      this.errorPermisos(error);
+    }
+  }
+
+  errorPermisos(error) {
+    if (error.estado === 401) {
+      this.prepararIngreso(error.mensaje);
+      return;
+    }
+    this.vista.mostrarErrorPermisos(error.mensaje);
   }
 
   /** El aviso antes de cambiar la forma de marcar: cierra sesiones, así que siempre se confirma. */
@@ -439,7 +655,9 @@ export class PanelPresenter {
   // ---------- Administradoras ----------
   async cargarAdministradoras() {
     try {
-      this.vista.pintarAdministradoras(await this.modelo.administradoras(), this.perfil.correo);
+      const [administradoras, empleados] = await Promise.all([this.modelo.administradoras(),
+        this.puede('EMPLOYEE_READ') ? this.modelo.empleados().catch(() => []) : []]);
+      this.vista.pintarAdministradoras(administradoras, this.perfil.correo, empleados.filter((e) => e.active));
       this.vista.mostrarErrorAdministradoras(null);
     } catch (error) {
       this.errorAdministradoras(error);
@@ -457,7 +675,7 @@ export class PanelPresenter {
     }
   }
 
-  /** accion: 'rol' (valor = rol nuevo) | 'enlace' | 'baja' */
+  /** accion: 'rol' (valor = rol nuevo) | 'empleado' (valor = id del empleado o null) | 'enlace' | 'baja' */
   async accionAdministradora(accion, { id, name }, valor) {
     try {
       if (accion === 'rol') {
@@ -466,6 +684,11 @@ export class PanelPresenter {
           return;
         }
         await this.modelo.cambiarRol(id, valor);
+      } else if (accion === 'empleado') {
+        await this.modelo.vincularEmpleado(id, valor);
+        this.vista.mostrarExito(valor
+          ? `Listo: ${name} no podrá corregir sus propias marcaciones mientras haya otra persona con rol de administración.`
+          : `Listo: ${name} ya no está vinculada a un empleado.`);
       } else if (accion === 'enlace') {
         const { link } = await this.modelo.nuevoEnlace(id);
         this.vista.mostrarEnlace(`Nuevo enlace de acceso de ${name}`, link);
@@ -517,6 +740,76 @@ export class PanelPresenter {
     } catch (error) {
       this.errorConfiguracion(error);
     }
+    await this.cargarFeriados();   // aparte: si fallan, el resto de la configuración igual se ve
+  }
+
+  // ---------- Feriados ----------
+  async cargarFeriados() {
+    this.anioFeriados ??= Number(hoyIso().slice(0, 4));
+    try {
+      const anio = await this.modelo.feriados(this.anioFeriados);
+      this.vista.pintarFeriados(anio, { editable: this.puede('COMPANY_SETTINGS') });
+      this.vista.mostrarErrorFeriados(null);
+    } catch (error) {
+      this.errorFeriados(error);
+    }
+  }
+
+  async cambiarAnioFeriados(delta) {
+    this.anioFeriados = (this.anioFeriados ?? Number(hoyIso().slice(0, 4))) + delta;
+    this.vista.editarFeriado(null);
+    await this.cargarFeriados();
+  }
+
+  async importarFeriados() {
+    try {
+      const { added, skipped } = await this.modelo.importarFeriados(this.anioFeriados);
+      this.vista.mostrarExito(added
+        ? `Listo: se agregaron ${added} feriados nacionales${skipped ? ` (${skipped} ya estaban)` : ''}.`
+        : 'Ya tenías todos los feriados nacionales de este año.');
+      await this.cargarFeriados();
+    } catch (error) {
+      this.errorFeriados(error);
+    }
+  }
+
+  async guardarFeriado(datos) {
+    const problema = problemaDeFeriado(datos);
+    if (problema) {
+      this.vista.mostrarErrorFeriados(problema);
+      return;
+    }
+    try {
+      await this.modelo.guardarFeriado({ ...datos, nombre: datos.nombre.trim() });
+      this.vista.mostrarExito(datos.id
+        ? 'Listo: feriado cambiado. Las ausencias de esos días se recalculan solas.'
+        : 'Listo: feriado agregado. Ese día nadie queda ausente.');
+      this.vista.editarFeriado(null);
+      this.anioFeriados = Number(datos.fecha.slice(0, 4));   // muestra el año donde quedó
+      await this.cargarFeriados();
+    } catch (error) {
+      this.errorFeriados(error);
+    }
+  }
+
+  async quitarFeriado({ id, name }) {
+    if (!(await this.vista.confirmar(`¿Quitar «${name}»? Ese día vuelve a ser laborable si el horario lo dice, `
+      + 'y quien no marcó quedará ausente.', 'Quitar feriado', true))) return;
+    try {
+      await this.modelo.quitarFeriado(id);
+      this.vista.mostrarExito('Listo: feriado quitado.');
+      await this.cargarFeriados();
+    } catch (error) {
+      this.errorFeriados(error);
+    }
+  }
+
+  errorFeriados(error) {
+    if (error.estado === 401) {
+      this.prepararIngreso(error.mensaje);
+      return;
+    }
+    this.vista.mostrarErrorFeriados(error.mensaje);
   }
 
   /** datos: { modo }. El modo escritorio usa la ubicación de la sede principal. */
@@ -694,11 +987,35 @@ export class PanelPresenter {
   }
 
   // ---------- Historial de cambios ----------
+  /** Las acciones siempre; los empleados, si su rol los puede ver (si no, el filtro queda en «Todos»). */
+  async prepararFiltrosHistorial() {
+    let empleados = [];
+    if (this.puede('EMPLOYEE_READ')) {
+      try {
+        empleados = await this.modelo.empleados();
+      } catch {
+        empleados = [];   // sin la lista igual se puede filtrar por acción y fechas
+      }
+    }
+    this.vista.llenarFiltrosHistorial({ acciones: Object.entries(ACCIONES), empleados });
+  }
+
+  /** Valida el rango como el servidor y vuelve a la primera página con el filtro nuevo. */
+  async filtrarHistorial(filtro) {
+    const problema = problemaDeFiltroHistorial(filtro);
+    if (problema) {
+      this.vista.mostrarErrorHistorial(problema);
+      return;
+    }
+    this.filtroHistorial = filtro;
+    await this.cargarHistorial();
+  }
+
   /** masAntiguos: «Ver más» trae la página siguiente y la suma al final. */
   async cargarHistorial({ masAntiguos = false } = {}) {
     this.paginaHistorial = masAntiguos ? (this.paginaHistorial ?? 0) + 1 : 0;
     try {
-      const entradas = await this.modelo.historial(this.paginaHistorial);
+      const entradas = await this.modelo.historial(this.paginaHistorial, this.filtroHistorial);
       this.vista.pintarHistorial(entradas.map((e) => ({ fecha: e.at, quien: quienHizo(e), ...describirCambio(e) })),
         { agregar: masAntiguos, hayMas: entradas.length === TAMANO_HISTORIAL });
       this.vista.mostrarErrorHistorial(null);

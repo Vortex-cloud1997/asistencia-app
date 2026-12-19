@@ -7,6 +7,7 @@ import com.asistencia.core.application.port.out.WorkScheduleRepository;
 import com.asistencia.core.domain.error.CoreError;
 import com.asistencia.core.domain.model.AuditEntry.Actor;
 import com.asistencia.core.domain.model.AuditEntry;
+import com.asistencia.core.domain.model.CoreAuditAction;
 import com.asistencia.core.domain.model.WorkSchedule.WorkHours;
 import com.asistencia.core.domain.model.WorkSchedule;
 import com.asistencia.shared.domain.error.DomainException;
@@ -68,8 +69,8 @@ public class ManageScheduleService implements ManageScheduleUseCase {
         conFecha.put("from", new AuditEntry.Change(reemplazada.map(h -> h.vigenteDesde().toString()).orElse(null),
                 nuevo.vigenteDesde().toString()));
         conFecha.putAll(cambios);
-        auditoria.registrar(AuditEntry.nueva(companyId, quien, AuditEntry.HORARIO_PROGRAMADO, AuditEntry.HORARIO,
-                guardado.id(), conFecha, ip, reloj.instant()));
+        auditoria.registrar(AuditEntry.nueva(companyId, quien, CoreAuditAction.SCHEDULE_SAVED, guardado.id(),
+                null, conFecha, ip, reloj.instant()));
         return vista(guardado);
     }
 
@@ -83,8 +84,8 @@ public class ManageScheduleService implements ManageScheduleUseCase {
             throw new DomainException(CoreError.HORARIO_YA_EMPEZO);
         }
         horarios.borrar(horario.id());
-        auditoria.registrar(AuditEntry.nueva(companyId, quien, AuditEntry.HORARIO_CANCELADO, AuditEntry.HORARIO,
-                horario.id(), horario.comoCancelada(), ip, reloj.instant()));
+        auditoria.registrar(AuditEntry.nueva(companyId, quien, CoreAuditAction.SCHEDULE_CANCELLED, horario.id(),
+                null, horario.comoCancelada(), ip, reloj.instant()));
     }
 
     /** Un día repetido o incompleto no es un horario válido. */

@@ -5,13 +5,16 @@ import com.asistencia.core.application.port.in.ManageRemoteWorkUseCase.RemoteWor
 import com.asistencia.core.application.port.in.ManageRemoteWorkUseCase;
 import com.asistencia.core.domain.model.Permission;
 import com.asistencia.shared.infrastructure.rest.ApiError;
+import com.asistencia.shared.infrastructure.rest.ClientIp;
 import io.quarkus.logging.Log;
+import io.vertx.core.http.HttpServerRequest;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -70,11 +73,12 @@ public class RemoteWorkResource {
     @APIResponse(responseCode = "400", description = "Fechas no válidas: invertidas, ya terminado o más de un año")
     @APIResponse(responseCode = "404", description = "Empleado no encontrado en la empresa")
     @APIResponse(responseCode = "409", description = "Se cruza con otro período suyo")
-    public Response add(RemoteWorkRequest request) {
+    @Audited
+    public Response add(RemoteWorkRequest request, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
         Long id = request == null ? null : request.employeeId();
         RemoteWorkSummary periodo = teletrabajo.agregar(yo.companyId(), id, request == null ? null : request.from(),
-                request == null ? null : request.to(), yo.id());
+                request == null ? null : request.to(), yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d registró teletrabajo para el empleado %d (período %d)", yo.id(), id, periodo.id());
         return Response.status(Response.Status.CREATED).entity(periodo).build();
     }
@@ -85,9 +89,10 @@ public class RemoteWorkResource {
     @Operation(summary = "Quitar un período de teletrabajo", description = "Si es el de hoy, termina desde ya.")
     @APIResponse(responseCode = "204", description = "Período quitado")
     @APIResponse(responseCode = "404", description = "Período no encontrado en la empresa")
-    public Response remove(@PathParam("periodId") Long periodId) {
+    @Audited
+    public Response remove(@PathParam("periodId") Long periodId, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
-        teletrabajo.quitar(yo.companyId(), periodId);
+        teletrabajo.quitar(yo.companyId(), periodId, yo.comoActor(), ClientIp.de(http));
         Log.infof("Panel: administradora %d quitó el período de teletrabajo %d", yo.id(), periodId);
         return Response.noContent().build();
     }

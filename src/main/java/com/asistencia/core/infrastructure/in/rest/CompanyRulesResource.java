@@ -65,6 +65,7 @@ public class CompanyRulesResource {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @APIResponse(responseCode = "409", description = "Otra administradora las cambió desde que se leyeron",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @Audited
     public RulesView put(ChangeRules cambio, @Context HttpServerRequest request) {
         CurrentAdministrator yo = sesion.actual();
         ChangeRules c = cambio == null ? new ChangeRules(null, null, null, null, null) : cambio;

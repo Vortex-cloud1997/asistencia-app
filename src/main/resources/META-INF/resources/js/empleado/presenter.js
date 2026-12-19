@@ -1,5 +1,6 @@
 import { esTokenDeAsistencia } from '../shared/qr.js';
 import { PROBLEMAS_UBICACION, seguirUbicacion } from '../shared/ubicacion.js';
+import { diasDelMes, lineaDeHoy, mesesDisponibles, nombreDelMes, totalesDelMes } from './asistencia.js';
 import { problemaDePin } from './model.js';
 
 const MARGEN_OCULTAR_S = 4;           // la vigencia supera a la renovación en ≥ 5 s (lo exige el servidor)
@@ -15,7 +16,8 @@ const RELOJ = { despues: (f, ms) => setTimeout(f, ms), cancelar: (id) => clearTi
 const SENSORES = { ubicacion: () => seguirUbicacion() };
 
 /**
- * Máquina de estados de la credencial: cargando → login / pin / qr / marcar / sin-conexion / sin-empresa.
+ * Máquina de estados de la credencial: cargando → login / pin / qr / marcar / mis-marcaciones / sin-conexion /
+ * sin-empresa.
  * «qr» es el modo tablet (el celular muestra su código); «marcar», el modo escritorio (el celular escanea
  * el código de la PC del empleado y envía su ubicación y una foto).
  * Cada cambio de pantalla abre un «ciclo» nuevo: las respuestas que llegan de un ciclo anterior se descartan.
@@ -28,6 +30,8 @@ export class EmpleadoPresenter {
   reintentos = 0;
   reintentar = () => this.iniciarSesion();
   marcando = false;      // modo escritorio: hay una marcación en curso (cámara, foto o envío)
+  meses = [];            // mis marcaciones: los que puede ver, del actual hacia atrás
+  mesVisto = 0;          // índice en meses
 
   /** @param pwa { iniciar({ esMomentoSeguro, antesDeActualizar }), revisar() } */
   constructor(vista, modelo, pwa, reloj = RELOJ, sensores = SENSORES) {
@@ -45,6 +49,9 @@ export class EmpleadoPresenter {
     v.alSalir(() => this.salir());   // también «cambiar de empresa»: al salir se presenta la del enlace
     v.alReintentarQr(() => this.refrescar());
     v.alMarcar(() => this.marcar());
+    v.alVerMisMarcaciones(() => this.abrirMisMarcaciones());
+    v.alVolverACredencial(() => this.iniciarSesion());   // vuelve a pedir el perfil: la credencial siempre al día
+    v.alCambiarMes((paso) => this.cambiarMes(paso));
     v.alReintentarConexion(() => this.reintentarAhora());
     v.alCambiarVisibilidad((oculta) => this.cambioDeVisibilidad(oculta));
     v.alConectar(() => {
@@ -153,8 +160,8 @@ export class EmpleadoPresenter {
 
   cambioDeVisibilidad(oculta) {
     if (oculta) {
-      // En segundo plano no se piden tokens ni queda un QR (ni la cámara) en pantalla
-      if (this.vistaActual === 'qr' || this.vistaActual === 'marcar') this.vaciarPantalla();
+      // En segundo plano no se piden tokens ni queda un QR (ni la cámara, ni su asistencia) en pantalla
+      if (['qr', 'marcar', 'mis-marcaciones'].includes(this.vistaActual)) this.vaciarPantalla();
     } else if (this.vistaActual === 'cargando' || this.vistaActual === 'sin-conexion') {
       this.reintentos = 0;
       this.iniciarSesion();
@@ -231,10 +238,12 @@ export class EmpleadoPresenter {
     if (desdeSuPc || this.desdeCasa) {
       this.vista.prepararMarcar({ desdeCasa: this.desdeCasa, teletrabajo: Boolean(perfil.teletrabajoHoy) });
       this.mostrar('marcar');
+      this.cargarHoy();
       return;
     }
     this.mostrar('qr');
     this.refrescar();
+    this.cargarHoy();
   }
 
   async definirPin(pin, confirmacion) {
@@ -357,6 +366,7 @@ export class EmpleadoPresenter {
         : await this.modelo.marcar({ token, ...datos });
       if (mio !== this.ciclo) return;
       this.vista.mostrarMarcado(resultado, avisoDeZona(resultado, lugar));
+      this.cargarHoy();
       this.temporizador = this.reloj.despues(() => {
         if (mio === this.ciclo) this.vista.mostrarPasoMarcar('listo');
       }, MOSTRAR_RESULTADO_S * 1000);
@@ -366,6 +376,56 @@ export class EmpleadoPresenter {
       this.marcando = false;
       ubicacion.detener();
       this.vista.cancelarEscaneo();
+    }
+  }
+
+  // ---------- Hoy y mis marcaciones (lo mismo que ve RR. HH.) ----------
+  /** La línea de hoy bajo la credencial. Si falla, simplemente no se muestra: nunca estorba para marcar. */
+  async cargarHoy() {
+    const mio = this.ciclo;
+    try {
+      const hoy = await this.modelo.miHoy();
+      if (mio === this.ciclo) this.vista.mostrarHoy(lineaDeHoy(hoy));
+    } catch {
+      if (mio === this.ciclo) this.vista.mostrarHoy(null);
+    }
+  }
+
+  /** El mes actual lo dice el servidor (sin «mes»), no el reloj del celular, que puede estar mal. */
+  abrirMisMarcaciones() {
+    if (this.marcando) return undefined;
+    this.meses = [];
+    this.mesVisto = 0;
+    this.mostrar('mis-marcaciones');
+    return this.cargarMes();
+  }
+
+  /** paso: -1 = el mes anterior, 1 = el siguiente; nunca fuera de los que puede ver. */
+  cambiarMes(paso) {
+    if (!this.meses.length) return this.cargarMes();   // el primero no llegó (sin conexión): se reintenta
+    const indice = this.mesVisto - paso;
+    if (indice < 0 || indice >= this.meses.length) return undefined;
+    this.mesVisto = indice;
+    return this.cargarMes();
+  }
+
+  async cargarMes() {
+    const mio = this.nuevoCiclo();   // un toque rápido en ‹ › descarta la respuesta anterior
+    const mes = this.meses[this.mesVisto] ?? null;   // null: el que el servidor considera actual
+    this.vista.mostrarErrorMes(null);
+    try {
+      const datos = await this.modelo.miMes(mes);
+      if (mio !== this.ciclo) return;
+      if (!this.meses.length) this.meses = mesesDisponibles(`${datos.month}-01`);
+      this.vista.mostrarMes({ nombre: nombreDelMes(datos.month), totales: totalesDelMes(datos), dias: diasDelMes(datos),
+        anterior: this.mesVisto < this.meses.length - 1, siguiente: this.mesVisto > 0 });
+    } catch (error) {
+      if (mio !== this.ciclo) return;
+      if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
+        await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
+      } else {
+        this.vista.mostrarErrorMes(error.estado === 0 ? SIN_CONEXION : error.mensaje);
+      }
     }
   }
 

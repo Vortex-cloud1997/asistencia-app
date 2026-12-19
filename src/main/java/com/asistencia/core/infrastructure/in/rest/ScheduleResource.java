@@ -68,6 +68,7 @@ public class ScheduleResource {
             content = @Content(schema = @Schema(implementation = ScheduleView.class)))
     @APIResponse(responseCode = "400", description = "Fecha pasada, sin días, entrada igual a salida o tolerancia fuera "
             + "de 0 a 120 min", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @Audited
     public ScheduleView save(ScheduleRequest request, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
         ScheduleView guardado = horario.programar(yo.companyId(), request, Actor.administradora(yo.id(), yo.nombre()),
@@ -85,6 +86,7 @@ public class ScheduleResource {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @APIResponse(responseCode = "409", description = "Ya empezó a regir: se reemplaza con otro desde hoy",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @Audited
     public Response cancel(@PathParam("id") Long id, @Context HttpServerRequest http) {
         CurrentAdministrator yo = sesion.actual();
         horario.cancelar(yo.companyId(), id, Actor.administradora(yo.id(), yo.nombre()), ClientIp.de(http));

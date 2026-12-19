@@ -35,6 +35,11 @@ public enum CoreError implements ErrorCode {
     // Empleados y PIN
     EMPLEADO_INACTIVO(FORBIDDEN, "Tu usuario está desactivado. Consulta con Recursos Humanos."),
     EMPLEADO_NO_ENCONTRADO(NOT_FOUND, "Empleado no encontrado."),
+    EMPLEADO_YA_DE_BAJA(CONFLICT, "Ese empleado ya está de baja."),
+    EMPLEADO_YA_ACTIVO(CONFLICT, "Ese empleado ya está activo."),
+    FECHA_DE_INGRESO_NO_VALIDA(INVALID_INPUT, "La fecha de ingreso puede ser de hasta un año atrás o hasta 60 días "
+            + "adelante, y un reingreso no puede ser anterior a su ingreso anterior."),
+    FECHA_DE_BAJA_NO_VALIDA(INVALID_INPUT, "La fecha de baja no puede ser futura ni anterior a su ingreso."),
     CODIGO_YA_REGISTRADO(CONFLICT, "Ya existe un empleado con ese código en la empresa."),
     PIN_TEMPORAL(FORBIDDEN, "Define tu PIN antes de mostrar tu código."),
     PIN_NO_VALIDO(INVALID_INPUT,
@@ -82,6 +87,45 @@ public enum CoreError implements ErrorCode {
     PERIODO_NO_VALIDO(INVALID_INPUT, "Elige un período de hasta 62 días, con la fecha final igual o posterior "
             + "a la inicial."),
 
+    // Vista del empleado
+    MES_NO_DISPONIBLE(INVALID_INPUT, "Puedes ver el mes en curso y los 2 anteriores."),
+
+    // Marcaciones crudas
+    MARCACIONES_RANGO_NO_VALIDO(INVALID_INPUT, "Elige un rango de hasta 92 días (unos 3 meses), con la fecha final "
+            + "igual o posterior a la inicial."),
+
+    // Corrección de marcaciones
+    CORRECCION_NO_VALIDA(INVALID_INPUT, "Revisa la corrección: tipo, día y hora (no a futuro), un motivo y una nota "
+            + "de hasta 200 caracteres."),
+    CORRECCION_FUERA_DEL_MES(INVALID_INPUT, "Solo se pueden corregir días del mes en curso: lo anterior ya pudo "
+            + "pagarse en la nómina."),
+    CORRECCION_FUERA_DEL_EMPLEO(INVALID_INPUT, "Ese día no trabajaba en la empresa."),
+    AUTOCORRECCION_NO_PERMITIDA(FORBIDDEN, "No puedes corregir tus propias marcaciones: pídeselo a otra persona con "
+            + "rol de administración."),
+    MARCACION_NO_ENCONTRADA(NOT_FOUND, "Marcación no encontrada."),
+    MARCACION_YA_ANULADA(CONFLICT, "Esa marcación ya estaba anulada."),
+
+    // Permisos (justificaciones)
+    PERMISO_NO_VALIDO(INVALID_INPUT, "Revisa el permiso: tipo, fechas en orden (hasta un año) y una observación de "
+            + "hasta 200 caracteres."),
+    PERMISO_FUERA_DEL_EMPLEO(INVALID_INPUT, "Las fechas del permiso deben caer mientras trabaja en la empresa."),
+    PERMISO_SE_CRUZA(CONFLICT, "Ya tiene un permiso en esas fechas."),
+    PERMISO_NO_ENCONTRADO(NOT_FOUND, "Permiso no encontrado."),
+    PERMISO_YA_ANULADO(CONFLICT, "Ese permiso ya estaba anulado."),
+
+    // Feriados
+    FERIADO_NO_VALIDO(INVALID_INPUT, "Revisa el feriado: una fecha y un nombre de hasta 80 caracteres."),
+    FERIADO_YA_EXISTE(CONFLICT, "Ya hay un feriado en esa fecha."),
+    FERIADO_NO_ENCONTRADO(NOT_FOUND, "Feriado no encontrado."),
+    PLANTILLA_DE_FERIADOS_NO_ENCONTRADA(NOT_FOUND, "Todavía no hay feriados nacionales cargados para ese año. "
+            + "Puedes agregarlos uno por uno."),
+    PLANTILLA_DE_FERIADOS_NO_VALIDA(INVALID_INPUT, "Revisa la lista: fechas de ese año, sin repetir, cada una con "
+            + "su nombre."),
+
+    // Historial de cambios
+    HISTORIAL_FILTRO_NO_VALIDO(INVALID_INPUT, "Elige un rango de hasta 3 meses, con la fecha final igual o posterior "
+            + "a la inicial."),
+
     // Panel de administración
     ACCESO_INVALIDO(UNAUTHENTICATED, "Correo o contraseña incorrectos."),
     ENLACE_NO_VALIDO(INVALID_INPUT, "El enlace no es válido o ya venció. Pide uno nuevo."),
@@ -91,6 +135,9 @@ public enum CoreError implements ErrorCode {
     ADMINISTRADOR_NO_ENCONTRADO(NOT_FOUND, "Administradora no encontrada."),
     SIN_PERMISO(FORBIDDEN, "Tu rol no permite esta acción."),
     ULTIMO_ADMINISTRADOR(CONFLICT, "Debe quedar al menos una administradora con rol de administración."),
+    EMPLEADO_YA_VINCULADO(CONFLICT, "Ese empleado ya está vinculado a otra persona del panel."),
+    VINCULO_PROPIO(CONFLICT, "No puedes quitar ni cambiar tu propio vínculo con un empleado: pídeselo a otra persona "
+            + "con Administración."),
     OPERACION_SOBRE_SI_MISMA(CONFLICT, "No puedes cambiar tu propio rol ni darte de baja.");
 
     private final ErrorCategory category;

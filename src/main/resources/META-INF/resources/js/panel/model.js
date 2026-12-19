@@ -1,5 +1,9 @@
 import { ESPERA_INGRESO_MS, api } from '../shared/api.js';
 import { coincide } from './reporte.js';
+import { MOTIVOS_CORRECCION, TIPOS_PERMISO } from '../shared/etiquetas.js';
+
+// El panel y la app del empleado usan las mismas palabras
+export { MOTIVOS_CORRECCION, TIPOS_PERMISO };
 
 /** Llamadas del panel a la API. La empresa sale siempre de la sesión del servidor, nunca del enlace. */
 export class PanelModel {
@@ -23,12 +27,24 @@ export class PanelModel {
     return this.llamar(`api/admin/attendance-summary?from=${desde}&to=${hasta}`, { metodo: 'GET' });
   }
 
+  /** Una por una, tal cual (hasta 92 días); empleado y sede opcionales. */
+  marcaciones({ desde, hasta, empleadoId = null, sedeId = null }) {
+    const filtros = new URLSearchParams({ from: desde, to: hasta });
+    if (empleadoId) filtros.set('employeeId', empleadoId);
+    if (sedeId) filtros.set('siteId', sedeId);
+    return this.llamar(`api/admin/punches?${filtros}`, { metodo: 'GET' });
+  }
+
   // Empleados
   empleados() { return this.llamar('api/admin/employees', { metodo: 'GET' }); }
-  crearEmpleado({ codigo, nombre, cargo, sede = null, modo = null }) {
-    return this.llamar('api/admin/employees',
-      { cuerpo: { code: codigo, name: nombre, position: cargo, siteId: sede, punchMode: modo } });
+  /** ingreso: su primer día (AAAA-MM-DD); sin él, el servidor usa hoy. */
+  crearEmpleado({ codigo, nombre, cargo, sede = null, modo = null, ingreso = null }) {
+    return this.llamar('api/admin/employees', {
+      cuerpo: { code: codigo, name: nombre, position: cargo, siteId: sede, punchMode: modo, startDate: ingreso || null },
+    });
   }
+  /** Sus períodos en la empresa: [{ from, to }], to null si sigue trabajando. */
+  historialLaboral(id) { return this.llamar(`api/admin/employees/${id}/employment-periods`, { metodo: 'GET' }); }
   // Teletrabajo (verlo: quien ve empleados; registrarlo y quitarlo: rol ADMIN)
   teletrabajo(empleadoId) { return this.llamar(`api/admin/remote-work?employeeId=${empleadoId}`, { metodo: 'GET' }); }
   agregarTeletrabajo(empleadoId, { desde, hasta }) {
@@ -38,8 +54,10 @@ export class PanelModel {
   cambiarModo(id, modo) { return this.llamar(`api/admin/employees/${id}/punch-mode`, { cuerpo: { punchMode: modo } }); }
   cambiarSede(id, sede) { return this.llamar(`api/admin/employees/${id}/site`, { cuerpo: { siteId: sede } }); }
   restablecerPin(id) { return this.llamar(`api/admin/employees/${id}/reset-pin`); }
-  darDeBaja(id) { return this.llamar(`api/admin/employees/${id}/deactivate`); }
-  reactivar(id) { return this.llamar(`api/admin/employees/${id}/reactivate`); }
+  /** fecha: su último día de trabajo. */
+  darDeBaja(id, fecha) { return this.llamar(`api/admin/employees/${id}/deactivate${conFecha(fecha)}`); }
+  /** fecha: su primer día de vuelta. */
+  reactivar(id, fecha) { return this.llamar(`api/admin/employees/${id}/reactivate${conFecha(fecha)}`); }
 
   // Celulares registrados (modo escritorio)
   celulares() { return this.llamar('api/admin/mobile-devices', { metodo: 'GET' }); }
@@ -52,6 +70,10 @@ export class PanelModel {
   }
   cambiarRol(id, rol) { return this.llamar(`api/admin/administrators/${id}/role`, { cuerpo: { role: rol } }); }
   darDeBajaAdministradora(id) { return this.llamar(`api/admin/administrators/${id}/deactivate`); }
+  /** empleadoId: el empleado que es esta misma persona, o null para quitarlo. */
+  vincularEmpleado(id, empleadoId) {
+    return this.llamar(`api/admin/administrators/${id}/employee`, { cuerpo: { employeeId: empleadoId } });
+  }
   nuevoEnlace(id) { return this.llamar(`api/admin/administrators/${id}/access-link`); }
 
   // Configuración: cómo marca la empresa (solo rol ADMIN)
@@ -83,7 +105,42 @@ export class PanelModel {
   cambiarControlHorario(id, controlado) {
     return this.llamar(`api/admin/employees/${id}/attendance-control`, { cuerpo: { controlled: controlado } });
   }
-  historial(pagina = 0) { return this.llamar(`api/admin/audit?page=${pagina}`, { metodo: 'GET' }); }
+  /** filtro: { accion, empleadoId, desde, hasta }, todos opcionales. */
+  historial(pagina = 0, filtro = {}) {
+    return this.llamar(`api/admin/audit?${consultaHistorial(pagina, filtro)}`, { metodo: 'GET' });
+  }
+
+  // Corrección de marcaciones (verlas: quien ve el reporte; corregir: rol ADMIN, mes en curso)
+  marcasDelDia(empleadoId, dia) {
+    return this.llamar(`api/admin/punch-corrections/day?employeeId=${empleadoId}&date=${dia}`, { metodo: 'GET' });
+  }
+  agregarMarcaManual(empleadoId, { dia, hora, tipo, motivo, nota }) {
+    return this.llamar('api/admin/punch-corrections/manual', {
+      cuerpo: { employeeId: empleadoId, date: dia, time: hora, type: tipo, reason: motivo, note: nota?.trim() || null },
+    });
+  }
+  anularMarca(id, { motivo, nota = null }) {
+    return this.llamar('api/admin/punch-corrections/annulments', { cuerpo: { punchId: id, reason: motivo, note: nota } });
+  }
+
+  // Permisos (verlos: quien ve empleados; registrarlos y anularlos: rol ADMIN)
+  permisos(empleadoId) { return this.llamar(`api/admin/leaves?employeeId=${empleadoId}`, { metodo: 'GET' }); }
+  registrarPermiso(empleadoId, { tipo, desde, hasta, nota }) {
+    return this.llamar('api/admin/leaves',
+      { cuerpo: { employeeId: empleadoId, type: tipo, from: desde, to: hasta, note: nota?.trim() || null } });
+  }
+  anularPermiso(id) { return this.llamar(`api/admin/leaves/${id}/cancel`); }
+
+  // Feriados (verlos: todos; cambiarlos: rol ADMIN). Valen hacia atrás.
+  feriados(anio) { return this.llamar(`api/admin/company/holidays?year=${anio}`, { metodo: 'GET' }); }
+  guardarFeriado({ id = null, fecha, nombre }) {
+    const cuerpo = { date: fecha, name: nombre };
+    return id
+      ? this.llamar(`api/admin/company/holidays/${id}`, { metodo: 'PUT', cuerpo })
+      : this.llamar('api/admin/company/holidays', { cuerpo });
+  }
+  quitarFeriado(id) { return this.llamar(`api/admin/company/holidays/${id}`, { metodo: 'DELETE' }); }
+  importarFeriados(anio) { return this.llamar(`api/admin/company/holidays/import?year=${anio}`); }
 
   // Sedes (verlas: quien ve empleados; cambiarlas: rol ADMIN)
   sedes() { return this.llamar('api/admin/sites', { metodo: 'GET' }); }
@@ -167,15 +224,143 @@ export function problemaDeHorario({ desde, tolerancia, dias }, hoy) {
   return null;
 }
 
+/** El mismo rango que el servidor para la fecha de ingreso. */
+export const DIAS_ATRAS_INGRESO = 366;
+export const DIAS_ADELANTE_INGRESO = 60;
+
+const conFecha = (fecha) => (fecha ? `?date=${encodeURIComponent(fecha)}` : '');
+
+/** Un período laboral en palabras: «05/01/2027 – hoy» o «05/01/2027 – 20/03/2027». */
+export const periodoLaboral = ({ from, to }) => `${fechaDia(from)} – ${to ? fechaDia(to) : 'hoy'}`;
+
+/** Lo mismo que valida el servidor: un día del mes en curso (hasta hoy), hora, tipo, motivo y nota corta. */
+export function problemaDeMarcaManual({ dia, hora, tipo, motivo, nota }, hoy) {
+  if (!dia || dia > hoy || dia < `${hoy.slice(0, 8)}01`) return 'Elige un día del mes en curso, hasta hoy.';
+  if (!hora) return 'Pon la hora de la marca.';
+  if (tipo !== 'ENTRADA' && tipo !== 'SALIDA') return 'Elige si es entrada o salida.';
+  if (!MOTIVOS_CORRECCION[motivo]) return 'Elige el motivo.';
+  if ((nota ?? '').trim().length > 200) return 'La nota puede tener hasta 200 caracteres.';
+  return null;
+}
+
+/** Lo mismo que valida el servidor: tipo, fechas en orden (hasta un año) y observación corta. */
+export function problemaDePermiso({ tipo, desde, hasta, nota }) {
+  if (!TIPOS_PERMISO[tipo]) return 'Elige el tipo de permiso.';
+  if (!desde || !hasta) return 'Pon la fecha de inicio y la de fin.';
+  if (hasta < desde) return 'La fecha «Hasta» debe ser igual o posterior a «Desde».';
+  if (sumarDiasIso(desde, 365) < hasta) return 'Un permiso puede durar hasta un año.';
+  if ((nota ?? '').trim().length > 200) return 'La observación puede tener hasta 200 caracteres.';
+  return null;
+}
+
+function sumarDiasIso(iso, dias) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Lo mismo que valida el servidor: fecha y un nombre de hasta 80 caracteres. */
+export function problemaDeFeriado({ fecha, nombre }) {
+  if (!fecha) return 'Elige la fecha del feriado.';
+  const limpio = (nombre ?? '').trim();
+  if (!limpio) return 'Ponle un nombre al feriado.';
+  if (limpio.length > 80) return 'El nombre puede tener hasta 80 caracteres.';
+  return null;
+}
+
+/** «Viernes 01/01/2027» (la fecha de un feriado, sin zona horaria). */
+export function diaDeFeriado(iso) {
+  const [anio, mes, dia] = iso.split('-').map(Number);
+  const nombre = DIAS_SEMANA[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()];
+  return `${nombre} ${fechaDia(iso)}`;
+}
+
+const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
 /** Cada página del historial trae como mucho esto (si trae menos, no hay más). */
 export const TAMANO_HISTORIAL = 50;
 
-const ACCIONES = {
+/** Un rango de fechas del historial abarca como mucho esto (igual que el servidor). */
+export const MESES_HISTORIAL = 3;
+
+/** Lo que se hizo, en palabras. El orden es el del filtro «Acción». */
+export const ACCIONES = {
+  EMPLOYEE_CREATED: 'Dio de alta un empleado',
+  EMPLOYEE_DEACTIVATED: 'Dio de baja un empleado',
+  EMPLOYEE_REACTIVATED: 'Reactivó un empleado',
+  EMPLOYEE_PIN_RESET: 'Restableció el PIN de un empleado',
+  EMPLOYEE_SITE_CHANGED: 'Cambió de sede a un empleado',
+  EMPLOYEE_PUNCH_MODE_CHANGED: 'Cambió cómo marca un empleado',
+  EMPLOYEE_ATTENDANCE_CONTROL_CHANGED: 'Cambió el control de horario de un empleado',
+  MOBILE_DEVICE_RELEASED: 'Liberó el celular de un empleado',
+  REMOTE_WORK_ADDED: 'Registró teletrabajo',
+  REMOTE_WORK_REMOVED: 'Quitó un período de teletrabajo',
   COMPANY_RULES_UPDATED: 'Cambió las reglas de marcación',
   SCHEDULE_SAVED: 'Programó el horario',
   SCHEDULE_CANCELLED: 'Canceló un horario programado',
-  EMPLOYEE_ATTENDANCE_CONTROL_CHANGED: 'Cambió el control de horario de un empleado',
+  SITE_CREATED: 'Agregó una sede',
+  SITE_UPDATED: 'Cambió una sede',
+  SITE_DEACTIVATED: 'Desactivó una sede',
+  SITE_REACTIVATED: 'Reactivó una sede',
+  DESK_MODE_CONFIGURED: 'Configuró el modo escritorio',
+  DESK_MODE_DISABLED: 'Volvió al modo tablet',
+  ADMINISTRATOR_CREATED: 'Dio acceso al panel a una persona',
+  ADMINISTRATOR_ROLE_CHANGED: 'Cambió el rol de una administradora',
+  ADMINISTRATOR_DEACTIVATED: 'Quitó el acceso al panel a una persona',
+  ADMINISTRATOR_ACCESS_LINK_ISSUED: 'Emitió un enlace de acceso al panel',
+  TABLET_REGISTERED: 'Registró una tablet',
+  TABLET_DEACTIVATED: 'Desactivó una tablet',
+  PUNCH_ADDED_MANUAL: 'Agregó una marca manual',
+  PUNCH_ANNULLED: 'Anuló una marca',
+  ADMINISTRATOR_EMPLOYEE_LINKED: 'Indicó qué empleado es una persona del panel',
+  LEAVE_CREATED: 'Registró un permiso',
+  LEAVE_CANCELLED: 'Anuló un permiso',
+  HOLIDAY_ADDED: 'Agregó un feriado',
+  HOLIDAY_UPDATED: 'Cambió un feriado',
+  HOLIDAY_REMOVED: 'Quitó un feriado',
+  HOLIDAYS_IMPORTED: 'Cargó los feriados nacionales',
+  COMPANY_CREATED: 'Creó la empresa',
 };
+
+/** Acciones cuyos datos son valores (un alta, un período), no un «antes → después». */
+const SIN_FLECHA = new Set(['EMPLOYEE_CREATED', 'REMOTE_WORK_ADDED', 'REMOTE_WORK_REMOVED', 'SITE_CREATED',
+  'ADMINISTRATOR_CREATED', 'ADMINISTRATOR_ACCESS_LINK_ISSUED', 'TABLET_REGISTERED', 'COMPANY_CREATED', 'HOLIDAY_ADDED',
+  'HOLIDAY_REMOVED', 'HOLIDAYS_IMPORTED', 'LEAVE_CREATED', 'LEAVE_CANCELLED', 'PUNCH_ADDED_MANUAL', 'PUNCH_ANNULLED']);
+
+/** Un mismo campo puede leerse distinto según la acción (en teletrabajo, «from» es «Desde», no «Rige desde»). */
+const ETIQUETAS_POR_ACCION = {
+  REMOTE_WORK_ADDED: { from: 'Desde' },
+  REMOTE_WORK_REMOVED: { from: 'Desde' },
+  LEAVE_CREATED: { from: 'Desde' },
+  LEAVE_CANCELLED: { from: 'Desde' },
+  EMPLOYEE_REACTIVATED: { startDate: 'Vuelve desde' },
+};
+
+/** Campos que, sin valor anterior, se leen como un dato y no como un cambio (de quién se trata, una fecha). */
+const CONTEXTO = new Set(['employee', 'administrator', 'tablet', 'site', 'startDate', 'endDate']);
+
+const MODOS = { TABLET: 'con tablet', DESK: 'desde su computadora' };
+const PROPOSITOS = { ACTIVATE: 'activar la cuenta', RESET: 'restablecer la contraseña' };
+
+/** La consulta del historial: solo los filtros que vienen. */
+export function consultaHistorial(pagina, { accion, empleadoId, desde, hasta } = {}) {
+  const q = new URLSearchParams({ page: String(pagina) });
+  if (accion) q.set('action', accion);
+  if (empleadoId) q.set('employeeId', String(empleadoId));
+  if (desde) q.set('from', desde);
+  if (hasta) q.set('to', hasta);
+  return q.toString();
+}
+
+/** El mismo límite que el servidor: con las dos fechas, en orden y hasta 3 meses. */
+export function problemaDeFiltroHistorial({ desde, hasta } = {}) {
+  if (!desde || !hasta) return null;
+  if (hasta < desde) return 'La fecha «Hasta» debe ser igual o posterior a «Desde».';
+  const limite = new Date(`${desde}T00:00:00Z`);
+  limite.setUTCMonth(limite.getUTCMonth() + MESES_HISTORIAL);
+  if (hasta > limite.toISOString().slice(0, 10)) return `Elige un rango de hasta ${MESES_HISTORIAL} meses.`;
+  return null;
+}
 
 /** 30 → «30 s»; 60 → «1 min»; 90 → «90 s». */
 export const duracion = (segundos) => (segundos % 60 === 0 ? `${segundos / 60} min` : `${segundos} s`);
@@ -185,16 +370,45 @@ const conGuion = (formato) => (v) => (v == null ? '—' : formato(v));
 /** «2027-01-05» → «05/01/2027» (es una fecha, no un instante: sin zona horaria). */
 const fechaDia = (iso) => iso.split('-').reverse().join('/');
 
+const siNo = (v) => (v ? 'sí' : 'no');
+
 const CAMPOS = {
   employee: ['Empleado', conGuion(String)],
+  administrator: ['Persona', conGuion(String)],
+  tablet: ['Tablet', conGuion(String)],
+  site: ['Sede', conGuion(String)],
+  leaveType: ['Tipo', conGuion((v) => TIPOS_PERMISO[v] ?? v)],
+  punchType: ['Marca', conGuion((v) => (v === 'ENTRADA' ? 'Entrada' : 'Salida'))],
+  at: ['Hora', conGuion((v) => `${fechaDia(v.slice(0, 10))} ${v.slice(11, 16)}`)],
+  reason: ['Motivo', conGuion((v) => MOTIVOS_CORRECCION[v] ?? v)],
+  selfCorrection: ['Autocorrección', siNo],
+  sameAsEmployee: ['Es el empleado', conGuion(String)],
+  code: ['Código', conGuion(String)],
+  name: ['Nombre', conGuion(String)],
+  position: ['Cargo', conGuion(String)],
+  email: ['Correo', conGuion(String)],
+  role: ['Rol', conGuion((v) => ROLES[v] ?? v)],
+  purpose: ['Para', conGuion((v) => PROPOSITOS[v] ?? v)],
+  active: ['Activo', siNo],
+  punchMode: ['Cómo marca', conGuion((v) => MODOS[v] ?? v)],
+  latitude: ['Latitud', conGuion(String)],
+  longitude: ['Longitud', conGuion(String)],
+  radiusM: ['Radio', conGuion((v) => `${v} m`)],
+  primaryColor: ['Color', conGuion(String)],
   minIntervalSeconds: ['Espera mínima entre marcaciones', (v) => duracion(v)],
   maxWorkdayHours: ['Jornada máxima', (v) => `${v} h`],
   outOfZone: ['Fuera de zona', (v) => (v === 'RECHAZAR' ? 'no se registra' : 'se registra')],
   validateNetwork: ['La tablet verifica la red', (v) => (v ? 'sí' : 'no')],
   from: ['Rige desde', conGuion(fechaDia)],
+  to: ['Hasta', conGuion(fechaDia)],
+  date: ['Fecha', conGuion(fechaDia)],
+  year: ['Año', conGuion(String)],
+  added: ['Agregados', conGuion(String)],
+  startDate: ['Fecha de ingreso', conGuion(fechaDia)],
+  endDate: ['Último día', conGuion(fechaDia)],
   toleranceMinutes: ['Tolerancia', conGuion((v) => `${v} min`)],
   ...Object.fromEntries(DIAS.map(([dia, nombre]) => [dia.toLowerCase(), [nombre, (v) => v ?? 'no se trabaja']])),
-  attendanceControl: ['Control de horario', (v) => (v ? 'sí' : 'no')],
+  attendanceControl: ['Control de horario', siNo],
 };
 
 /**
@@ -205,8 +419,10 @@ export function describirCambio({ action, changes = {} }) {
   const detalles = Object.entries(changes)
     .sort(([a], [b]) => orden(a) - orden(b))
     .map(([campo, { before, after }]) => {
-      const [etiqueta, formato] = CAMPOS[campo] ?? [campo, (v) => String(v ?? '—')];
-      if (campo === 'employee') return `${etiqueta}: ${formato(after)}`;   // a quién, no un cambio
+      const [general, formato] = CAMPOS[campo] ?? [campo, (v) => String(v ?? '—')];
+      const etiqueta = ETIQUETAS_POR_ACCION[action]?.[campo] ?? general;
+      if (CONTEXTO.has(campo) && before == null) return `${etiqueta}: ${formato(after)}`;   // de quién, no un cambio
+      if (SIN_FLECHA.has(action)) return `${etiqueta}: ${formato(after ?? before)}`;      // un alta o un período
       return `${etiqueta}: ${formato(before)} → ${formato(after)}`;
     });
   return { accion: ACCIONES[action] ?? action, detalles };

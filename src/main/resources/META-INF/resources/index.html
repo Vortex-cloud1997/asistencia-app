@@ -172,10 +172,35 @@
     <p id="estado-red" class="aviso aviso--neutro" role="status"></p>
     <p id="indicacion" class="indicacion">Muestra este código a la tablet de la entrada.</p>
 
+    <!-- Hoy: lo mismo que ve RR. HH. (las marcas válidas y los avisos que correspondan) -->
+    <div id="mi-hoy" class="mi-hoy" hidden>
+      <p id="mi-hoy-marcas" class="mi-hoy__marcas"></p>
+      <div id="mi-hoy-avisos" class="mi-hoy__avisos" role="status"></div>
+    </div>
+    <button id="ver-mis-marcaciones" class="boton boton--secundario" type="button">Ver mis marcaciones</button>
+
     <footer class="pie">
       <span id="codigo-empleado"></span>
       <button id="salir" class="enlace" type="button">Salir</button>
     </footer>
+  </section>
+
+  <!-- ===== Mis marcaciones: el mes, calculado igual que para RR. HH. ===== -->
+  <section id="vista-mis-marcaciones" hidden aria-labelledby="titulo-mis-marcaciones">
+    <header class="mis-marcaciones__encabezado">
+      <button id="volver-credencial" class="enlace" type="button">‹ Volver</button>
+      <h1 id="titulo-mis-marcaciones" class="mis-marcaciones__titulo">Mis marcaciones</h1>
+    </header>
+    <div class="navegador-mes" role="group" aria-label="Mes">
+      <button id="mes-anterior" class="boton boton--secundario navegador-mes__boton" type="button" aria-label="Mes anterior">‹</button>
+      <span id="mes-nombre" class="navegador-mes__nombre" aria-live="polite"></span>
+      <button id="mes-siguiente" class="boton boton--secundario navegador-mes__boton" type="button" aria-label="Mes siguiente">›</button>
+    </div>
+    <dl id="mes-totales" class="totales-mes"></dl>
+    <p id="error-mes" class="aviso aviso--peligro" role="alert" hidden></p>
+    <ol id="mes-dias" class="dias-mes"></ol>
+    <p id="mes-vacio" class="silencioso" hidden>No hay nada que mostrar en este mes.</p>
+    <p class="silencioso mis-marcaciones__nota">Toca un día para ver sus marcas. Si algo no corresponde, avísale a RR. HH.</p>
   </section>
 
   <!-- ===== Instalación opcional (solo en ingreso y credencial) ===== -->

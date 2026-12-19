@@ -87,6 +87,9 @@ public enum CoreError implements ErrorCode {
     PERIODO_NO_VALIDO(INVALID_INPUT, "Elige un período de hasta 62 días, con la fecha final igual o posterior "
             + "a la inicial."),
 
+    // Vista del empleado
+    MES_NO_DISPONIBLE(INVALID_INPUT, "Puedes ver el mes en curso y los 2 anteriores."),
+
     // Marcaciones crudas
     MARCACIONES_RANGO_NO_VALIDO(INVALID_INPUT, "Elige un rango de hasta 92 días (unos 3 meses), con la fecha final "
             + "igual o posterior a la inicial."),

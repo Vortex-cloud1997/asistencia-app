@@ -73,6 +73,15 @@ public final class AttendanceSummarizer {
     }
 
     /**
+     * Un día ya clasificado: lo mismo que ve RR. HH. en las novedades y el empleado en su app.
+     *
+     * @param minutosTarde solo en un día ASISTIO con horario: los minutos de atraso de su primera ENTRADA (0 = a
+     *                     tiempo); null en cualquier otro estado
+     */
+    public record DayResult(LocalDate dia, DayStatus estado, Integer minutosTarde, boolean marco) {
+    }
+
+    /**
      * Cómo estuvo ese día, con los hechos ya buscados.
      *
      * @param marco    tiene alguna marcación ese día
@@ -90,6 +99,38 @@ public final class AttendanceSummarizer {
         return clasificador.yaDebiaEntrar(dia, horario, ahora);
     }
 
+    /** ¿Ya pasó su hora de salida? */
+    public boolean yaDebiaSalir(LocalDate dia, WorkSchedule horario, Instant ahora) {
+        return clasificador.yaDebiaSalir(dia, horario, ahora);
+    }
+
+    /**
+     * Cada día del período, clasificado y con su atraso. Es la única fuente: {@link #resumir} cuenta sobre esto.
+     *
+     * @param dias      los días del período, en orden
+     * @param horarioDe el horario que regía cada día (null = la empresa no tenía horario)
+     * @param feriados  los feriados de la empresa en el período
+     * @param marcas    las marcas válidas del empleado en el período
+     * @param ahora     el momento de la consulta
+     */
+    public List<DayResult> clasificarDias(Person persona, List<LocalDate> dias,
+                                          Function<LocalDate, WorkSchedule> horarioDe, Set<LocalDate> feriados,
+                                          List<PunchTime> marcas, Instant ahora) {
+        Set<LocalDate> conMarcas = marcas.stream()
+                .map(m -> LocalDate.ofInstant(m.momento(), zonaHoraria))
+                .collect(Collectors.toSet());
+        Map<LocalDate, LocalDateTime> primeraEntrada = primerasEntradas(marcas, new HashSet<>(dias));
+        return dias.stream().map(dia -> {
+            WorkSchedule horario = horarioDe.apply(dia);
+            boolean marco = conMarcas.contains(dia);
+            DayStatus estado = estadoDelDia(persona, dia, horario, feriados.contains(dia), marco, ahora);
+            // El atraso solo existe en un día laborable en que asistió (no en feriados ni con permiso)
+            LocalDateTime entrada = primeraEntrada.get(dia);
+            Integer tarde = estado == DayStatus.ASISTIO && entrada != null ? horario.minutosDeAtraso(entrada) : null;
+            return new DayResult(dia, estado, tarde, marco);
+        }).toList();
+    }
+
     /**
      * @param dias      los días del período, en orden
      * @param horarioDe el horario que regía cada día (null = la empresa no tenía horario)
@@ -101,29 +142,19 @@ public final class AttendanceSummarizer {
                            Set<LocalDate> feriados, List<PunchTime> marcas, Instant ahora) {
         Set<LocalDate> periodo = new HashSet<>(dias);
         LocalDate hoy = LocalDate.ofInstant(ahora, zonaHoraria);
-        Set<LocalDate> conMarcas = marcas.stream()
-                .map(m -> LocalDate.ofInstant(m.momento(), zonaHoraria))
-                .collect(Collectors.toSet());
-        Map<LocalDate, LocalDateTime> primeraEntrada = primerasEntradas(marcas, periodo);
 
         Map<DayStatus, Integer> cuenta = new EnumMap<>(DayStatus.class);
         int descansoTrabajado = 0;
         int atrasos = 0;
         int minutosTarde = 0;
-        for (LocalDate dia : dias) {
-            WorkSchedule horario = horarioDe.apply(dia);
-            boolean marco = conMarcas.contains(dia);
-            DayStatus estado = estadoDelDia(persona, dia, horario, feriados.contains(dia), marco, ahora);
-            cuenta.merge(estado, 1, Integer::sum);
-            if (marco && (estado == DayStatus.NO_LABORABLE || estado == DayStatus.FERIADO)) {
+        for (DayResult d : clasificarDias(persona, dias, horarioDe, feriados, marcas, ahora)) {
+            cuenta.merge(d.estado(), 1, Integer::sum);
+            if (d.marco() && (d.estado() == DayStatus.NO_LABORABLE || d.estado() == DayStatus.FERIADO)) {
                 descansoTrabajado++;
             }
-            // El atraso solo existe en un día laborable en que asistió (no en feriados ni con permiso)
-            LocalDateTime entrada = primeraEntrada.get(dia);
-            Integer tarde = estado == DayStatus.ASISTIO && entrada != null ? horario.minutosDeAtraso(entrada) : null;
-            if (tarde != null && tarde > 0) {
+            if (d.minutosTarde() != null && d.minutosTarde() > 0) {
                 atrasos++;
-                minutosTarde += tarde;
+                minutosTarde += d.minutosTarde();
             }
         }
 

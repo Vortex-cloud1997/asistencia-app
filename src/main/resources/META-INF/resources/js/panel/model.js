@@ -1,5 +1,9 @@
 import { ESPERA_INGRESO_MS, api } from '../shared/api.js';
 import { coincide } from './reporte.js';
+import { MOTIVOS_CORRECCION, TIPOS_PERMISO } from '../shared/etiquetas.js';
+
+// El panel y la app del empleado usan las mismas palabras
+export { MOTIVOS_CORRECCION, TIPOS_PERMISO };
 
 /** Llamadas del panel a la API. La empresa sale siempre de la sesión del servidor, nunca del enlace. */
 export class PanelModel {
@@ -229,14 +233,6 @@ const conFecha = (fecha) => (fecha ? `?date=${encodeURIComponent(fecha)}` : '');
 /** Un período laboral en palabras: «05/01/2027 – hoy» o «05/01/2027 – 20/03/2027». */
 export const periodoLaboral = ({ from, to }) => `${fechaDia(from)} – ${to ? fechaDia(to) : 'hoy'}`;
 
-/** Por qué se corrige una marcación. */
-export const MOTIVOS_CORRECCION = {
-  OLVIDO: 'Olvidó marcar',
-  FALLA_SISTEMA: 'Falla del sistema o del internet',
-  MARCO_POR_ERROR: 'Marcó por error',
-  OTRO: 'Otro',
-};
-
 /** Lo mismo que valida el servidor: un día del mes en curso (hasta hoy), hora, tipo, motivo y nota corta. */
 export function problemaDeMarcaManual({ dia, hora, tipo, motivo, nota }, hoy) {
   if (!dia || dia > hoy || dia < `${hoy.slice(0, 8)}01`) return 'Elige un día del mes en curso, hasta hoy.';
@@ -246,16 +242,6 @@ export function problemaDeMarcaManual({ dia, hora, tipo, motivo, nota }, hoy) {
   if ((nota ?? '').trim().length > 200) return 'La nota puede tener hasta 200 caracteres.';
   return null;
 }
-
-/** Los tipos de permiso, en el orden del formulario. */
-export const TIPOS_PERMISO = {
-  VACACIONES: 'Vacaciones',
-  PERMISO_MEDICO: 'Permiso médico',
-  CALAMIDAD: 'Calamidad doméstica',
-  MATERNIDAD: 'Licencia por maternidad',
-  PATERNIDAD: 'Licencia por paternidad',
-  OTRO: 'Otro',
-};
 
 /** Lo mismo que valida el servidor: tipo, fechas en orden (hasta un año) y observación corta. */
 export function problemaDePermiso({ tipo, desde, hasta, nota }) {

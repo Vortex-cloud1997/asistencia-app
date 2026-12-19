@@ -88,6 +88,12 @@ public final class DayClassifier {
         return !ahora.isBefore(limite);
     }
 
+    /** ¿Ya pasó la hora de salida de ese día? (para avisar «te falta marcar la salida») */
+    public boolean yaDebiaSalir(LocalDate dia, WorkSchedule horario, Instant ahora) {
+        WorkHours horas = horario == null ? null : horario.dias().get(dia.getDayOfWeek());
+        return horas != null && !ahora.isBefore(salida(dia, horas));
+    }
+
     /** La hora de salida de ese día; si es menor que la entrada, la jornada termina al día siguiente. */
     private Instant salida(LocalDate dia, WorkHours horas) {
         LocalDateTime fin = dia.atTime(horas.salida());

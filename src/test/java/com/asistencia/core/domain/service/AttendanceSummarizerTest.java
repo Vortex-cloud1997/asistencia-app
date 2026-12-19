@@ -1,5 +1,6 @@
 package com.asistencia.core.domain.service;
 
+import com.asistencia.core.domain.model.DayStatus;
 import com.asistencia.core.domain.model.EmploymentHistory;
 import com.asistencia.core.domain.model.EmploymentPeriod;
 import com.asistencia.core.domain.model.LeaveRequest;
@@ -8,6 +9,7 @@ import com.asistencia.core.domain.model.PunchTime;
 import com.asistencia.core.domain.model.PunchType;
 import com.asistencia.core.domain.model.WorkSchedule;
 import com.asistencia.core.domain.model.WorkSchedule.WorkHours;
+import com.asistencia.core.domain.service.AttendanceSummarizer.DayResult;
 import com.asistencia.core.domain.service.AttendanceSummarizer.Person;
 import com.asistencia.core.domain.service.AttendanceSummarizer.Summary;
 import org.junit.jupiter.api.Test;
@@ -90,6 +92,25 @@ class AttendanceSummarizerTest {
         assertEquals(16, s.lateMinutes());
         assertEquals(1, s.incompleteWorkdays());
         assertEquals(9 * 60 + 5 + 8 * 60 + 40, s.workedMinutes());
+    }
+
+    @Test
+    void elDetalleDiaPorDiaEsLaFuenteDeLosTotales() {
+        // Lo que ve el empleado en su app (cada día) y lo que ve RR. HH. (los totales) salen de lo mismo
+        List<PunchTime> marcas = List.of(entrada(LUNES, 7, 55), entrada(LUNES.plusDays(1), 8, 20));
+        Instant sabado = a(LUNES.plusDays(5), 10, 0);
+        List<DayResult> dias = RESUMEN.clasificarDias(persona(1L, true), SEMANA, d -> HORARIO, Set.of(), marcas,
+                sabado);
+        Summary s = RESUMEN.resumir(persona(1L, true), SEMANA, d -> HORARIO, Set.of(), marcas, sabado);
+
+        assertEquals(List.of(DayStatus.ASISTIO, DayStatus.ASISTIO, DayStatus.AUSENTE, DayStatus.AUSENTE,
+                DayStatus.AUSENTE), dias.stream().map(DayResult::estado).toList());
+        assertEquals(Integer.valueOf(0), dias.get(0).minutosTarde());   // a tiempo
+        assertEquals(Integer.valueOf(15), dias.get(1).minutosTarde());
+        assertNull(dias.get(2).minutosTarde());                           // sin marcas no hay atraso
+        assertEquals(s.absentDays().intValue(), dias.stream().filter(d -> d.estado() == DayStatus.AUSENTE).count());
+        assertEquals(s.lateMinutes(), dias.stream().mapToInt(d -> d.minutosTarde() == null ? 0 : d.minutosTarde())
+                .sum());
     }
 
     @Test

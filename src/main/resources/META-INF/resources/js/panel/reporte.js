@@ -1,3 +1,4 @@
+import { nombreOrigen } from '../shared/etiquetas.js';
 import { fechaCorta, hora, sumarDias } from '../shared/tiempo.js';
 
 /**
@@ -95,10 +96,6 @@ export function iniciales(nombre) {
  * Origen: TABLET «Tablet» · DESK «Celular» (escaneó el QR de su PC) · REMOTE «App, sin QR» (teletrabajo con tablet) ·
  * MANUAL «Manual» (la agregó la ADMIN al corregir).
  */
-/** Cómo se llama cada origen en el panel y en los CSV. */
-const ORIGENES = { TABLET: 'Tablet', DESK: 'Celular', REMOTE: 'App, sin QR', MANUAL: 'Manual' };
-export const nombreOrigen = (origen) => ORIGENES[origen] ?? 'Tablet';
-
 export function lugar({ origen, ubicacion, sede = null, otraSede = false, teletrabajo = false }) {
   if (origen === 'MANUAL') {
     return { origen: nombreOrigen(origen), distancia: null, precision: null, fueraDeZona: false, mapa: null,

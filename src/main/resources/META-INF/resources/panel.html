@@ -85,6 +85,7 @@
       <div class="segmentos" role="group" aria-label="Cómo ver la asistencia">
         <button class="segmento" type="button" data-vista="DIA" aria-pressed="true">Por día</button>
         <button class="segmento" type="button" data-vista="PERIODO" aria-pressed="false">Novedades de nómina</button>
+        <button class="segmento" type="button" data-vista="MARCAS" aria-pressed="false">Marcaciones</button>
       </div>
 
       <div id="vista-dia" class="seccion">
@@ -224,6 +225,69 @@
             <li><strong>Descanso trabajado:</strong> fines de semana o feriados en que marcó. No es asistencia: sirve para las horas extras.</li>
             <li><strong>Cargos de confianza:</strong> no tienen atrasos ni ausencias (se ve «—»).</li>
             <li>Aparece también quien ya está de baja, si trabajó algún día del período.</li>
+          </ul>
+        </details>
+      </div>
+
+      <!-- Marcaciones tal cual, una por fila: para reclamos, cálculos aparte (almuerzo, horas extras) u otro sistema -->
+      <div id="vista-marcas" class="seccion" hidden>
+        <div class="barra">
+          <div class="rango-fechas" role="group" aria-label="Rango de las marcaciones">
+            <div class="campo">
+              <label for="marcas-desde">Desde</label>
+              <input id="marcas-desde" class="campo-fecha" type="date">
+            </div>
+            <div class="campo">
+              <label for="marcas-hasta">Hasta</label>
+              <input id="marcas-hasta" class="campo-fecha" type="date">
+            </div>
+            <div class="campo">
+              <label for="marcas-empleado">Empleado</label>
+              <select id="marcas-empleado"></select>
+            </div>
+            <div id="campo-marcas-sede" class="campo" hidden>
+              <label for="marcas-sede">Sede</label>
+              <select id="marcas-sede"></select>
+            </div>
+          </div>
+          <div class="atajos" role="group" aria-label="Rangos de un toque">
+            <button class="boton boton--secundario boton--compacto" type="button" data-rango-marcas="ESTE_MES">Este mes</button>
+            <button class="boton boton--secundario boton--compacto" type="button" data-rango-marcas="MES_PASADO">Mes pasado</button>
+            <button class="boton boton--secundario boton--compacto" type="button" data-rango-marcas="ULTIMOS_7">Últimos 7 días</button>
+          </div>
+          <button id="exportar-marcas" class="boton boton--secundario boton--compacto barra__final" type="button">
+            <svg class="icono" aria-hidden="true"><use href="#i-descargar"/></svg>
+            Exportar marcaciones (CSV)
+          </button>
+        </div>
+        <p id="marcas-texto" class="subtitulo-dia"></p>
+        <p id="marcas-recorte" class="aviso aviso--naranja" hidden></p>
+        <p id="error-marcas" class="aviso aviso--peligro" role="alert" hidden></p>
+        <div class="tabla-caja">
+          <table class="tabla-marcas">
+            <thead>
+              <tr>
+                <th scope="col">Fecha</th>
+                <th scope="col">Hora</th>
+                <th scope="col">Empleado</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Origen</th>
+                <th scope="col">Sede</th>
+                <th scope="col">Detalle</th>
+              </tr>
+            </thead>
+            <tbody id="filas-marcas"></tbody>
+          </table>
+          <p id="vacio-marcas" class="vacio" hidden>No hay marcaciones en este rango.</p>
+        </div>
+        <details class="ayuda-desplegable">
+          <summary>¿Para qué sirve esta lista?</summary>
+          <ul class="lista-ayuda">
+            <li>Muestra <strong>cada marca tal cual</strong>, también las del almuerzo, sin hacer cuentas. Los atrasos y las ausencias están en «Por día» y en «Novedades de nómina».</li>
+            <li>Sirve para revisar un reclamo («yo sí marqué a las 13:58»), para calcular aparte (almuerzo, horas extras) o para pasar las marcas a otro sistema.</li>
+            <li><strong>Manual:</strong> la agregó RR. HH. desde la ficha del empleado; se ve el motivo. Las marcas anuladas no aparecen.</li>
+            <li>No incluye ubicaciones: solo la sede y si la marca fue fuera de zona.</li>
+            <li>Hasta 92 días por consulta. La tabla muestra las primeras 500; el CSV trae todas.</li>
           </ul>
         </details>
       </div>

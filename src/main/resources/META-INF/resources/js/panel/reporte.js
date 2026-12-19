@@ -1,4 +1,4 @@
-import { hora, sumarDias } from '../shared/tiempo.js';
+import { fechaCorta, hora, sumarDias } from '../shared/tiempo.js';
 
 /**
  * Debajo del título: el horario del día, o por qué no hay atrasos. atrasos: lo que respondió
@@ -44,7 +44,8 @@ export function resumir(registros, atrasos = null) {
   for (const r of registros) {
     const fila = porPersona.get(r.empleadoId)
       ?? { empleadoId: r.empleadoId, nombre: r.nombre, iniciales: r.iniciales, entrada: null, salida: null,
-        fotoEntrada: null, fotoSalida: null, lugarEntrada: null, lugarSalida: null };
+        fotoEntrada: null, fotoSalida: null, lugarEntrada: null, lugarSalida: null, marcas: 0 };
+    fila.marcas += 1;   // todas (almuerzo incluido): si son más de 2, el detalle está en «Marcaciones»
     if (r.tipo === 'ENTRADA' && !fila.entrada) {
       fila.entrada = r.fechaHora;
       fila.fotoEntrada = r.conFoto ? r.marcacionId : null;
@@ -68,7 +69,7 @@ export function resumir(registros, atrasos = null) {
   // Sin marcas (lo decide el backend): quien no ha marcado (o ya es ausencia) y quien tiene permiso ese día
   const sinFila = (m, estadoSinMarcas, permiso = null) => ({ empleadoId: m.employeeId, nombre: m.name,
     iniciales: iniciales(m.name), entrada: null, salida: null, fotoEntrada: null, fotoSalida: null, lugarEntrada: null,
-    lugarSalida: null, atraso: null, permiso, estado: estadoSinMarcas });
+    lugarSalida: null, marcas: 0, atraso: null, permiso, estado: estadoSinMarcas });
   const sinMarcar = (atrasos?.missing ?? [])
     .filter((m) => !porPersona.has(m.employeeId))
     .map((m) => sinFila(m, m.absent ? 'AUSENTE' : 'SIN_MARCAR'));
@@ -94,19 +95,23 @@ export function iniciales(nombre) {
  * Origen: TABLET «Tablet» · DESK «Celular» (escaneó el QR de su PC) · REMOTE «App, sin QR» (teletrabajo con tablet) ·
  * MANUAL «Manual» (la agregó la ADMIN al corregir).
  */
+/** Cómo se llama cada origen en el panel y en los CSV. */
+const ORIGENES = { TABLET: 'Tablet', DESK: 'Celular', REMOTE: 'App, sin QR', MANUAL: 'Manual' };
+export const nombreOrigen = (origen) => ORIGENES[origen] ?? 'Tablet';
+
 export function lugar({ origen, ubicacion, sede = null, otraSede = false, teletrabajo = false }) {
   if (origen === 'MANUAL') {
-    return { origen: 'Manual', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede: null,
-      otraSede: false, teletrabajo: false };
+    return { origen: nombreOrigen(origen), distancia: null, precision: null, fueraDeZona: false, mapa: null,
+      sede: null, otraSede: false, teletrabajo: false };
   }
   if (origen !== 'DESK' && origen !== 'REMOTE') {
-    return { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede, otraSede,
-      teletrabajo: false };
+    return { origen: nombreOrigen(origen), distancia: null, precision: null, fueraDeZona: false, mapa: null, sede,
+      otraSede, teletrabajo: false };
   }
   const u = ubicacion ?? {};
   const conCoordenadas = u.latitud != null && u.longitud != null;
   return {
-    origen: origen === 'REMOTE' ? 'App, sin QR' : 'Celular',
+    origen: nombreOrigen(origen),
     distancia: u.distanciaM != null ? metros(u.distanciaM) : null,
     precision: u.precisionM != null ? `±${metros(u.precisionM)}` : null,
     fueraDeZona: Boolean(u.fueraDeZona) || !conCoordenadas,
@@ -174,20 +179,23 @@ export function indicadores(filas) {
 /** La columna «Novedad» del CSV del día (el tipo de permiso va en código: el panel no lo traduce aquí). */
 const NOVEDAD_CSV = { AUSENTE: 'Ausente', SIN_MARCAR: 'No ha marcado', JUSTIFICADO: 'Justificado', FERIADO: 'Feriado' };
 
-/** CSV que Excel abre bien: separador ";" (el BOM para las tildes lo agrega la descarga). */
+/**
+ * CSV que Excel abre bien: separador ";" (el BOM para las tildes lo agrega la descarga).
+ * Sin el enlace al mapa: la ubicación del celular no sale del panel (privacidad); solo la distancia y «fuera de zona».
+ */
 export function csv(filas) {
-  const lineas = [['Empleado', 'Entrada', 'Salida', 'Atraso (min)',
+  const lineas = [['Empleado', 'Entrada', 'Salida', 'Marcas del día', 'Atraso (min)',
     'Origen entrada', 'Sede entrada', 'Otra sede entrada', 'Teletrabajo entrada', 'Fuera de zona entrada',
-    'Distancia entrada', 'Mapa entrada',
+    'Distancia entrada',
     'Origen salida', 'Sede salida', 'Otra sede salida', 'Teletrabajo salida', 'Fuera de zona salida',
-    'Distancia salida', 'Mapa salida', 'Novedad']];
+    'Distancia salida', 'Novedad']];
   const columnas = (l) => (l
     ? [l.origen, l.sede ?? '', l.otraSede ? 'Sí' : 'No', l.teletrabajo ? 'Sí' : 'No', l.fueraDeZona ? 'Sí' : 'No',
-      l.distancia ?? '', l.mapa ?? '']
-    : ['', '', '', '', '', '', '']);
+      l.distancia ?? '']
+    : ['', '', '', '', '', '']);
   for (const f of filas) {
-    lineas.push([f.nombre, f.entrada ? hora(f.entrada) : '', f.salida ? hora(f.salida) : '', f.atraso ?? '',
-      ...columnas(f.lugarEntrada), ...columnas(f.lugarSalida), NOVEDAD_CSV[f.estado] ?? '']);
+    lineas.push([f.nombre, f.entrada ? hora(f.entrada) : '', f.salida ? hora(f.salida) : '', f.marcas ?? 0,
+      f.atraso ?? '', ...columnas(f.lugarEntrada), ...columnas(f.lugarSalida), NOVEDAD_CSV[f.estado] ?? '']);
   }
   return aCsv(lineas);
 }
@@ -216,12 +224,12 @@ export function periodoPredefinido(nombre, hoy) {
   }
 }
 
-/** El problema del período elegido, o null si está bien. */
-export function problemaDePeriodo({ desde, hasta }) {
+/** El problema del período elegido, o null si está bien. maximo: días que acepta el backend. */
+export function problemaDePeriodo({ desde, hasta }, maximo = DIAS_MAXIMOS_PERIODO) {
   if (!desde || !hasta) return 'Elige la fecha inicial y la final.';
   if (hasta < desde) return 'La fecha final debe ser igual o posterior a la inicial.';
   const dias = Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000) + 1;
-  if (dias > DIAS_MAXIMOS_PERIODO) return `Elige como mucho ${DIAS_MAXIMOS_PERIODO} días.`;
+  if (dias > maximo) return `Elige como mucho ${maximo} días.`;
   return null;
 }
 
@@ -246,6 +254,45 @@ export function csvPeriodo(filas, sedes = []) {
       f.controlled ? 'Sí' : 'No (confianza)', f.workingDays ?? '', f.attendedDays ?? '', f.justifiedDays ?? '',
       f.absentDays ?? '', f.pendingDays ?? '', f.lateCount, f.lateMinutes, f.incompleteWorkdays, f.restDaysWorked,
       horasDecimales(f.workedMinutes)]);
+  }
+  return aCsv(lineas);
+}
+
+// ---------- Marcaciones crudas ----------
+/** Como mucho estos días por consulta (unos 3 meses): lo mismo que acepta el backend. */
+export const DIAS_MAXIMOS_MARCAS = 92;
+/** La tabla muestra las primeras; el CSV trae todas. */
+export const MARCAS_EN_PANTALLA = 500;
+
+/** Una marca del backend, lista para la tabla y el CSV. motivos: { OLVIDO: 'Olvidó marcar', … }. */
+export function filaDeMarca(m, motivos = {}) {
+  return {
+    id: m.id,
+    fecha: fechaCorta(m.at),
+    hora: hora(m.at),
+    codigo: m.employeeCode,
+    empleado: m.employeeName,
+    tipo: m.type === 'ENTRADA' ? 'Entrada' : 'Salida',
+    origen: nombreOrigen(m.origin),
+    sede: m.site ?? '',
+    otraSede: m.otherSite,
+    teletrabajo: m.remoteWork,
+    fueraDeZona: m.outOfZone,
+    foto: m.withPhoto,
+    anulada: m.annulled,
+    motivo: m.reason ? (motivos[m.reason] ?? m.reason) : '',
+    autocorreccion: m.selfCorrection,
+  };
+}
+
+/** Una marca por fila, tal cual: sin coordenadas ni notas. */
+export function csvMarcas(marcas, motivos = {}) {
+  const si = (valor) => (valor ? 'Sí' : 'No');
+  const lineas = [['Fecha', 'Hora', 'Código', 'Empleado', 'Tipo', 'Origen', 'Sede', 'Otra sede', 'Teletrabajo',
+    'Fuera de zona', 'Foto', 'Motivo (manual)', 'Autocorrección']];
+  for (const f of marcas.map((m) => filaDeMarca(m, motivos))) {
+    lineas.push([f.fecha, f.hora, f.codigo, f.empleado, f.tipo, f.origen, f.sede, si(f.otraSede), si(f.teletrabajo),
+      si(f.fueraDeZona), si(f.foto), f.motivo, f.autocorreccion ? 'Sí' : '']);
   }
   return aCsv(lineas);
 }

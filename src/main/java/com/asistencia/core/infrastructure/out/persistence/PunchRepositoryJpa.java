@@ -115,6 +115,50 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
     }
 
     @Override
+    public List<RawPunch> crudasEntre(Long companyId, Instant desde, Instant hasta, RawFilter filtro) {
+        // Proyección: ni fotos ni coordenadas salen de aquí; de la ubicación, solo si existe
+        StringBuilder jpql = new StringBuilder(
+                "select m.id, m.empleadoId, e.codigo, e.nombre, m.tipo, m.fechaHora, m.origen, s.nombre, m.otraSede, "
+                        + "m.teletrabajo, m.fueraDeZona, case when m.latitud is null then true else false end, "
+                        + "case when m.foto is null then false else true end, m.anuladaPor, c.motivo, "
+                        + "c.autocorreccion "
+                        + "from PunchEntity m join m.empleado e "
+                        + "left join OfficeSiteEntity s on s.id = m.siteId "
+                        + "left join PunchCorrectionEntity c on c.id = coalesce(m.anuladaPor, m.correccionId) "
+                        + "where m.companyId = :companyId and m.fechaHora >= :desde and m.fechaHora < :hasta");
+        if (filtro.empleadoId() != null) {
+            jpql.append(" and m.empleadoId = :empleadoId");
+        }
+        if (filtro.sedeId() != null) {
+            jpql.append(" and m.siteId = :sedeId");
+        }
+        if (!filtro.incluirAnuladas()) {
+            jpql.append(" and m.anuladaPor is null");
+        }
+        jpql.append(" order by m.fechaHora, m.id");
+        var consulta = getEntityManager().createQuery(jpql.toString(), Object[].class)
+                .setParameter("companyId", companyId)
+                .setParameter("desde", desde)
+                .setParameter("hasta", hasta);
+        if (filtro.empleadoId() != null) {
+            consulta.setParameter("empleadoId", filtro.empleadoId());
+        }
+        if (filtro.sedeId() != null) {
+            consulta.setParameter("sedeId", filtro.sedeId());
+        }
+        return consulta.getResultStream().map(PunchRepositoryJpa::aCruda).toList();
+    }
+
+    private static RawPunch aCruda(Object[] f) {
+        PunchOrigin origen = (PunchOrigin) f[6];
+        boolean delCelular = origen == PunchOrigin.DESK || origen == PunchOrigin.REMOTE;
+        boolean fueraDeZona = delCelular && (Boolean.TRUE.equals(f[10]) || Boolean.TRUE.equals(f[11]));
+        return new RawPunch((Long) f[0], (Long) f[1], (String) f[2], (String) f[3], (PunchType) f[4], (Instant) f[5],
+                origen, (String) f[7], Boolean.TRUE.equals(f[8]), Boolean.TRUE.equals(f[9]), fueraDeZona,
+                (Boolean) f[12], f[13] != null, (PunchCorrection.Reason) f[14], Boolean.TRUE.equals(f[15]));
+    }
+
+    @Override
     public void anular(Long marcacionId, Long correccionId) {
         update("anuladaPor = ?1 where id = ?2 and anuladaPor is null", correccionId, marcacionId);
     }

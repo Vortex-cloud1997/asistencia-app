@@ -203,6 +203,23 @@ export class PanelView {
     porId('exportar-periodo').addEventListener('click', () => manejador());
   }
 
+  /** { predefinido } con un atajo, o { desde, hasta, empleadoId, sedeId } al cambiar un filtro. */
+  alFiltrarMarcas(manejador) {
+    for (const atajo of document.querySelectorAll('[data-rango-marcas]')) {
+      atajo.addEventListener('click', () => manejador({ predefinido: atajo.dataset.rangoMarcas }));
+    }
+    for (const id of ['marcas-desde', 'marcas-hasta', 'marcas-empleado', 'marcas-sede']) {
+      porId(id).addEventListener('change', () => manejador({
+        desde: porId('marcas-desde').value, hasta: porId('marcas-hasta').value,
+        empleadoId: porId('marcas-empleado').value || null, sedeId: porId('marcas-sede').value || null,
+      }));
+    }
+  }
+
+  alExportarMarcas(manejador) {
+    porId('exportar-marcas').addEventListener('click', () => manejador());
+  }
+
   alDarDeAlta(manejador) {
     porId('form-empleado').addEventListener('submit', (evento) => {
       evento.preventDefault();
@@ -620,6 +637,7 @@ export class PanelView {
     }
     porId('vista-dia').hidden = vista !== 'DIA';
     porId('vista-periodo').hidden = vista !== 'PERIODO';
+    porId('vista-marcas').hidden = vista !== 'MARCAS';
   }
 
   mostrarPeriodo({ desde, hasta }) {
@@ -668,6 +686,58 @@ export class PanelView {
 
   mostrarErrorPeriodo(mensaje) {
     aviso(porId('error-periodo'), mensaje);
+  }
+
+  // ---------- Marcaciones crudas ----------
+  /** Los selectores: todos los empleados (también los de baja) y, si hay más de una, las sedes. */
+  prepararFiltrosMarcas(empleados, sedes) {
+    const elegido = porId('marcas-empleado').value;
+    porId('marcas-empleado').replaceChildren(opcion('', 'Todos'), ...[...empleados]
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+      .map((e) => opcion(e.id, `${e.name} (${e.code})${e.active ? '' : ' · de baja'}`)));
+    porId('marcas-empleado').value = elegido;
+    porId('marcas-sede').replaceChildren(opcion('', 'Todas'), ...sedes.map((s) => opcion(s.id, s.name)));
+    porId('campo-marcas-sede').hidden = sedes.length < 2;
+  }
+
+  mostrarRangoMarcas({ desde, hasta }) {
+    porId('marcas-desde').value = desde;
+    porId('marcas-hasta').value = hasta;
+    porId('marcas-hasta').min = desde;
+  }
+
+  /** filas: ya recortadas y listas (filaDeMarca); total: cuántas trajo el backend. */
+  pintarMarcas(filas, total, { desde, hasta }) {
+    const dia = (iso) => fechaLarga(`${iso}T12:00:00-05:00`);
+    porId('marcas-texto').textContent = `Del ${dia(desde)} al ${dia(hasta)} · ${total} `
+      + `${total === 1 ? 'marcación' : 'marcaciones'}`;
+    const recorte = porId('marcas-recorte');
+    recorte.hidden = filas.length >= total;
+    recorte.textContent = `Se muestran ${filas.length} de ${total}. El CSV trae todas.`;
+    porId('filas-marcas').replaceChildren(...filas.map((f) => {
+      const tr = document.createElement('tr');
+      const persona = celda();
+      persona.firstChild.className = 'persona-celda';
+      persona.firstChild.append(crear('span', 'persona-celda__nombre', f.empleado),
+        crear('span', 'persona-celda__detalle', `Código ${f.codigo}`));
+      const detalle = celda();
+      const chips = [
+        f.motivo ? ['chip--neutro', `Manual · ${f.motivo}`] : null,
+        f.autocorreccion ? ['chip--ambar', 'Autocorrección'] : null,
+        f.otraSede ? ['chip--neutro', 'Otra sede'] : null,
+        f.teletrabajo ? ['chip--neutro', 'Teletrabajo'] : null,
+        f.fueraDeZona ? ['chip--ambar', 'Fuera de zona'] : null,
+      ].filter(Boolean);
+      detalle.firstChild.append(...chips.map(([clase, texto]) => crear('span', `chip ${clase}`, texto)));
+      tr.append(texto(f.fecha), texto(f.hora), persona, texto(f.tipo), texto(f.origen), texto(f.sede), detalle);
+      return tr;
+    }));
+    etiquetarCeldas(porId('filas-marcas'));
+    porId('vacio-marcas').hidden = total > 0;
+  }
+
+  mostrarErrorMarcas(mensaje) {
+    aviso(porId('error-marcas'), mensaje);
   }
 
   /** El BOM al inicio hace que Excel lea bien las tildes. */

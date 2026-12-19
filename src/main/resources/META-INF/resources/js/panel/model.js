@@ -23,6 +23,14 @@ export class PanelModel {
     return this.llamar(`api/admin/attendance-summary?from=${desde}&to=${hasta}`, { metodo: 'GET' });
   }
 
+  /** Una por una, tal cual (hasta 92 días); empleado y sede opcionales. */
+  marcaciones({ desde, hasta, empleadoId = null, sedeId = null }) {
+    const filtros = new URLSearchParams({ from: desde, to: hasta });
+    if (empleadoId) filtros.set('employeeId', empleadoId);
+    if (sedeId) filtros.set('siteId', sedeId);
+    return this.llamar(`api/admin/punches?${filtros}`, { metodo: 'GET' });
+  }
+
   // Empleados
   empleados() { return this.llamar('api/admin/employees', { metodo: 'GET' }); }
   /** ingreso: su primer día (AAAA-MM-DD); sin él, el servidor usa hoy. */

@@ -87,6 +87,10 @@ public enum CoreError implements ErrorCode {
     PERIODO_NO_VALIDO(INVALID_INPUT, "Elige un período de hasta 62 días, con la fecha final igual o posterior "
             + "a la inicial."),
 
+    // Marcaciones crudas
+    MARCACIONES_RANGO_NO_VALIDO(INVALID_INPUT, "Elige un rango de hasta 92 días (unos 3 meses), con la fecha final "
+            + "igual o posterior a la inicial."),
+
     // Corrección de marcaciones
     CORRECCION_NO_VALIDA(INVALID_INPUT, "Revisa la corrección: tipo, día y hora (no a futuro), un motivo y una nota "
             + "de hasta 200 caracteres."),

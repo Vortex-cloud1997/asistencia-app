@@ -5,8 +5,8 @@ import {
   problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
 } from './model.js';
 import {
-  csv, csvPeriodo, filtrarFilas, indicadores, ordenarPorAtraso, periodoPredefinido, problemaDePeriodo, resumir,
-  subtitulo,
+  csv, csvMarcas, csvPeriodo, DIAS_MAXIMOS_MARCAS, filaDeMarca, filtrarFilas, indicadores, MARCAS_EN_PANTALLA,
+  ordenarPorAtraso, periodoPredefinido, problemaDePeriodo, resumir, subtitulo,
 } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
@@ -24,7 +24,10 @@ export class PanelPresenter {
   empleados = [];
   busquedaEmpleados = '';
   permitidasEmpleados = {};
-  /** Asistencia: 'DIA' (el reporte del día) o 'PERIODO' (resumen para la nómina). */
+  /** Marcaciones crudas: los filtros ({ desde, hasta, empleadoId, sedeId }) y lo que trajo el backend. */
+  filtroMarcas = null;
+  marcas = null;
+  /** Asistencia: 'DIA' (el reporte del día), 'PERIODO' (resumen para la nómina) o 'MARCAS' (una por una). */
   vistaAsistencia = 'DIA';
   periodo = null;   // { desde, hasta }
   resumenPeriodo = null;
@@ -61,6 +64,8 @@ export class PanelPresenter {
     this.vista.alCambiarVistaAsistencia((vista) => this.cambiarVistaAsistencia(vista));
     this.vista.alElegirPeriodo((eleccion) => this.elegirPeriodo(eleccion));
     this.vista.alExportarPeriodo(() => this.exportarPeriodo());
+    this.vista.alFiltrarMarcas((cambio) => this.filtrarMarcas(cambio));
+    this.vista.alExportarMarcas(() => this.exportarMarcas());
     this.vista.alExportar(() => this.exportar());
     this.vista.alDarDeAlta((datos) => this.darDeAlta(datos));
     this.vista.alAccionEmpleado((accion, empleado) => this.accionEmpleado(accion, empleado));
@@ -237,6 +242,7 @@ export class PanelPresenter {
       this.vista.mostrarPeriodo(this.periodo);
       return this.cargarPeriodo();
     }
+    if (vista === 'MARCAS') return this.abrirMarcas();
     return this.cargar();
   }
 
@@ -273,6 +279,57 @@ export class PanelPresenter {
     if (!this.resumenPeriodo) return;
     const { from, to, employees } = this.resumenPeriodo;
     this.vista.descargarCsv(csvPeriodo(employees, this.sedes ?? []), `novedades-nomina-${from}-a-${to}.csv`);
+  }
+
+  // ---------- Marcaciones crudas ----------
+  async abrirMarcas() {
+    if (!this.filtroMarcas) {
+      this.filtroMarcas = { ...periodoPredefinido('ESTE_MES', hoyIso()), empleadoId: null, sedeId: null };
+    }
+    this.vista.mostrarRangoMarcas(this.filtroMarcas);
+    const [empleados, sedes] = await Promise.all([
+      this.puede('EMPLOYEE_READ') ? this.modelo.empleados().catch(() => []) : [], this.sedesActivas()]);
+    this.vista.prepararFiltrosMarcas(empleados, sedes);
+    return this.cargarMarcas();
+  }
+
+  /** cambio: { predefinido } (mantiene empleado y sede) o { desde, hasta, empleadoId, sedeId }. */
+  filtrarMarcas(cambio) {
+    const filtro = cambio.predefinido
+      ? { ...this.filtroMarcas, ...periodoPredefinido(cambio.predefinido, hoyIso()) }
+      : cambio;
+    const problema = problemaDePeriodo(filtro, DIAS_MAXIMOS_MARCAS);
+    if (problema) {
+      this.vista.mostrarErrorMarcas(problema);
+      return undefined;
+    }
+    this.filtroMarcas = filtro;
+    this.vista.mostrarRangoMarcas(filtro);
+    return this.cargarMarcas();
+  }
+
+  async cargarMarcas() {
+    const filtro = this.filtroMarcas;
+    try {
+      const marcas = await this.modelo.marcaciones(filtro);
+      this.marcas = { filtro, lista: marcas };
+      const filas = marcas.slice(0, MARCAS_EN_PANTALLA).map((m) => filaDeMarca(m, MOTIVOS_CORRECCION));
+      this.vista.pintarMarcas(filas, marcas.length, filtro);
+      this.vista.mostrarErrorMarcas(null);
+    } catch (error) {
+      if (error.estado === 401) {
+        this.prepararIngreso(error.mensaje);
+        return;
+      }
+      this.vista.mostrarErrorMarcas(error.mensaje);
+    }
+  }
+
+  /** Todas las que trajo (no solo las de la pantalla), con el rango en el nombre. */
+  exportarMarcas() {
+    if (!this.marcas) return;
+    const { filtro, lista } = this.marcas;
+    this.vista.descargarCsv(csvMarcas(lista, MOTIVOS_CORRECCION), `marcaciones-${filtro.desde}-a-${filtro.hasta}.csv`);
   }
 
   // ---------- Empleados ----------

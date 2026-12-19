@@ -7,7 +7,8 @@ import {
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
-  coincide, csv, csvPeriodo, filtrarFilas, horasYMinutos, iniciales, indicadores, periodoPredefinido,
+  coincide, csv, csvMarcas, csvPeriodo, filaDeMarca, filtrarFilas, horasYMinutos, iniciales, indicadores,
+  MARCAS_EN_PANTALLA, periodoPredefinido,
   problemaDePeriodo, lugar, metros, ordenarPorAtraso, resumir, subtitulo, urlMapa,
 } from '../../main/resources/META-INF/resources/js/panel/reporte.js';
 import { hoyIso, sumarDias } from '../../main/resources/META-INF/resources/js/shared/tiempo.js';
@@ -75,8 +76,17 @@ test('ordenar: atrasos primero; indicadores del día', () => {
 test('csv: separador «;», comillas escapadas y horas locales', () => {
   const contenido = csv(resumir([registro(1, 'Ana "la jefa"', 'ENTRADA', '13:20')], atrasosDelDia({ 1: 20 })));
   const [cabecera, fila] = contenido.split('\r\n');
-  assert.ok(cabecera.startsWith('"Empleado";"Entrada";"Salida";"Atraso (min)";"Origen entrada"'));
-  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"20";"Tablet";"";"No";"No";"No";"";"";"";"";"";"";"";"";"";""');
+  assert.ok(cabecera.startsWith('"Empleado";"Entrada";"Salida";"Marcas del día";"Atraso (min)";"Origen entrada"'));
+  assert.equal(fila, '"Ana ""la jefa""";"08:20";"";"1";"20";"Tablet";"";"No";"No";"No";"";"";"";"";"";"";"";""');
+  assert.doesNotMatch(cabecera, /Mapa/);
+});
+
+test('csv del día: «Marcas del día» cuenta todas, también las del almuerzo', () => {
+  // registro() recibe la hora en UTC: 13:00 es 08:00 en Ecuador
+  const filas = resumir([registro(1, 'Ana', 'ENTRADA', '13:00'), registro(1, 'Ana', 'SALIDA', '18:00'),
+    registro(1, 'Ana', 'ENTRADA', '19:00'), registro(1, 'Ana', 'SALIDA', '22:00')], atrasosDelDia({ 1: 0 }));
+  assert.equal(filas[0].marcas, 4);
+  assert.match(csv(filas).split('\r\n')[1], /^"Ana";"08:00";"17:00";"4";/);
 });
 
 // ---------- Presentador ----------
@@ -98,6 +108,7 @@ function modelo(cambios = {}) {
     restablecerPin: async () => ({ temporaryPin: '9174' }),
     darDeBaja: async () => null,
     reactivar: async () => null,
+    marcaciones: async () => [],
     marcasDelDia: async () => [],
     agregarMarcaManual: async () => ({ id: 1 }),
     anularMarca: async () => null,
@@ -459,7 +470,8 @@ test('resumir: cada fila sabe desde dónde fue la entrada y la salida; cuenta la
   assert.equal(ana.lugarSalida.fueraDeZona, true);
   assert.equal(filas.find((f) => f.nombre === 'Beto').lugarEntrada.origen, 'Tablet');
   assert.equal(indicadores(filas).fueraDeZona, 1);
-  assert.match(csv(filas), /"Celular";"";"No";"No";"Sí";"1,1 km";"https:\/\/www\.openstreetmap\.org/);
+  assert.match(csv(filas), /"Celular";"";"No";"No";"Sí";"1,1 km";/);
+  assert.doesNotMatch(csv(filas), /openstreetmap/);   // la ubicación no sale del panel
 });
 
 test('la tarjeta «Fuera de zona» se muestra en el modo escritorio', async () => {
@@ -798,6 +810,61 @@ test('historial: una marca manual muestra marca, hora, motivo y si fue autocorre
     at: { before: null, after: '2026-12-17T17:00' }, reason: { before: null, after: 'OLVIDO' },
     selfCorrection: { before: null, after: true } } }).detalles,
   ['Empleado: A1 · Ana', 'Marca: Salida', 'Hora: 17/12/2026 17:00', 'Motivo: Olvidó marcar', 'Autocorrección: sí']);
+});
+
+// ---------- Marcaciones crudas ----------
+const marcaCruda = (cambios = {}) => ({ id: 1, employeeId: 7, employeeCode: 'A1', employeeName: 'Ana', type: 'ENTRADA',
+  at: '2026-12-16T13:03:00Z', origin: 'DESK', site: 'Matriz', otherSite: false, remoteWork: false, outOfZone: false,
+  withPhoto: true, annulled: false, reason: null, selfCorrection: false, ...cambios });
+
+test('marcaciones: una fila por marca, hora local, origen y motivo en palabras; sin coordenadas ni notas', () => {
+  const motivos = { OLVIDO: 'Olvidó marcar' };
+  assert.deepEqual(filaDeMarca(marcaCruda(), motivos), { id: 1, fecha: '16/12/2026', hora: '08:03', codigo: 'A1',
+    empleado: 'Ana', tipo: 'Entrada', origen: 'Celular', sede: 'Matriz', otraSede: false, teletrabajo: false,
+    fueraDeZona: false, foto: true, anulada: false, motivo: '', autocorreccion: false });
+  const [cabecera, primera, manual] = csvMarcas([marcaCruda(),
+    marcaCruda({ id: 2, type: 'SALIDA', at: '2026-12-16T22:10:00Z', origin: 'MANUAL', site: null, withPhoto: false,
+      reason: 'OLVIDO', selfCorrection: true })], motivos).split('\r\n');
+  assert.equal(cabecera, '"Fecha";"Hora";"Código";"Empleado";"Tipo";"Origen";"Sede";"Otra sede";"Teletrabajo";'
+    + '"Fuera de zona";"Foto";"Motivo (manual)";"Autocorrección"');
+  assert.equal(primera, '"16/12/2026";"08:03";"A1";"Ana";"Entrada";"Celular";"Matriz";"No";"No";"No";"Sí";"";""');
+  assert.equal(manual, '"16/12/2026";"17:10";"A1";"Ana";"Salida";"Manual";"";"No";"No";"No";"No";"Olvidó marcar";"Sí"');
+});
+
+test('marcaciones: abre con este mes, la tabla muestra hasta 500 y el CSV trae todas', async () => {
+  const pedidos = [];
+  const muchas = Array.from({ length: MARCAS_EN_PANTALLA + 3 }, (_, i) => marcaCruda({ id: i + 1 }));
+  const v = vistaFalsa();
+  const p = new PanelPresenter(v, modelo({
+    marcaciones: async (filtro) => { pedidos.push(filtro); return muchas; },
+    empleados: async () => [{ id: 7, code: 'A1', name: 'Ana', active: true }],
+  }), reloj);
+  await p.iniciar();
+  await p.cambiarVistaAsistencia('MARCAS');
+  assert.deepEqual(pedidos[0], { ...periodoPredefinido('ESTE_MES', hoyIso()), empleadoId: null, sedeId: null });
+  assert.equal(v.ultima('prepararFiltrosMarcas').args[0].length, 1);
+  const [filas, total] = v.ultima('pintarMarcas').args;
+  assert.equal(filas.length, MARCAS_EN_PANTALLA);
+  assert.equal(total, MARCAS_EN_PANTALLA + 3);
+  p.exportarMarcas();
+  const [contenido, nombre] = v.ultima('descargarCsv').args;
+  assert.equal(contenido.split('\r\n').length, MARCAS_EN_PANTALLA + 3 + 1);
+  assert.match(nombre, /^marcaciones-\d{4}-\d{2}-01-a-\d{4}-\d{2}-\d{2}\.csv$/);
+});
+
+test('marcaciones: un atajo conserva el empleado elegido; más de 92 días no se pide', async () => {
+  const pedidos = [];
+  const v = vistaFalsa();
+  const p = new PanelPresenter(v, modelo({ marcaciones: async (f) => { pedidos.push(f); return []; } }), reloj);
+  await p.iniciar();
+  await p.filtrarMarcas({ desde: '2026-12-01', hasta: '2026-12-18', empleadoId: '7', sedeId: null });
+  await p.filtrarMarcas({ predefinido: 'ULTIMOS_7' });
+  assert.equal(pedidos.at(-1).empleadoId, '7');
+  assert.equal(pedidos.at(-1).hasta, hoyIso());
+  const antes = pedidos.length;
+  await p.filtrarMarcas({ desde: '2026-01-01', hasta: '2026-12-18', empleadoId: null, sedeId: null });
+  assert.equal(pedidos.length, antes);
+  assert.match(v.ultima('mostrarErrorMarcas').args[0], /92 días/);
 });
 
 test('periodo laboral en palabras', () => {

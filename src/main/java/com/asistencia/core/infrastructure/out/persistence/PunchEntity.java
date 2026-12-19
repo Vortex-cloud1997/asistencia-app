@@ -79,4 +79,8 @@ public class PunchEntity {
     /** La corrección que la anuló (V23); null = vale. Una anulada no cuenta en ningún cálculo. */
     @Column(name = "anulada_por")
     public Long anuladaPor;
+
+    /** V25: cuándo se le borraron la foto y la ubicación por el plazo del aviso de privacidad (null: no se borraron). */
+    @Column(name = "datos_borrados_en")
+    public Instant datosBorradosEn;
 }

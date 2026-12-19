@@ -77,6 +77,7 @@ class PunchAlternationTest {
                 .body(Map.of("empresa", "demo", "codigo", codigo, "pin", "1234"))
                 .post("/api/login");
         respuesta.then().statusCode(200);
+        PrivacyTestSupport.aceptarAviso(respuesta.getCookie("sesion"));
         return respuesta.getCookie("sesion");
     }
 }

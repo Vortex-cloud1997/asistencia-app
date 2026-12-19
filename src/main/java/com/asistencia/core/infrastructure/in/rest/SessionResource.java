@@ -77,12 +77,15 @@ public class SessionResource {
             @Schema(description = "Cómo marca este empleado: TABLET (el celular muestra su QR) o DESK (botón «Marcar»)")
             PunchMode modo,
             @Schema(description = "Hoy tiene teletrabajo: si marca con la tablet, marca desde la app (foto y ubicación)")
-            boolean teletrabajoHoy) {
+            boolean teletrabajoHoy,
+            @Schema(description = "true si no aceptó la versión vigente del aviso de privacidad: la app lo muestra "
+                    + "antes del QR o del «Marcar» (GET /api/privacidad)")
+            boolean avisoPendiente) {
 
         public static Profile de(SessionProfile perfil) {
             return new Profile(perfil.empleado().nombre(), perfil.empleado().iniciales(), perfil.empleado().cargo(),
                     perfil.empleado().codigo(), perfil.empresa(), perfil.empleado().pinTemporal(),
-                    perfil.empleado().modo(), perfil.teletrabajoHoy());
+                    perfil.empleado().modo(), perfil.teletrabajoHoy(), perfil.avisoPendiente());
         }
     }
 

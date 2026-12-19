@@ -10,6 +10,13 @@ public interface CompanyRepository {
 
     Optional<Company> byId(Long id);
 
+    /**
+     * Bloquea la fila de la empresa hasta el fin de la transacción (SELECT ... FOR UPDATE): los cambios que primero
+     * revisan y después guardan (como «¿la fecha está libre?» de los feriados) van en fila. Solo dentro de una
+     * transacción. Las marcaciones no la tocan.
+     */
+    void lock(Long id);
+
     long countActive();
 
     /** Inserta una empresa nueva y la devuelve con su id. */

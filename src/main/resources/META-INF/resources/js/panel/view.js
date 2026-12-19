@@ -4,7 +4,9 @@ import { DIAS, diaDeFeriado, duracion, MOTIVOS_CORRECCION, periodoLaboral, TIPOS
 import { horasYMinutos } from './reporte.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
-const PARTES = ['modo', 'sedes', 'horario', 'reglas', 'feriados'];
+/** Formularios de Configuración que avisan antes de salir con cambios sin guardar. */
+const FORMULARIOS_CON_CAMBIOS = ['form-reglas', 'form-horario', 'form-privacidad'];
+const PARTES = ['modo', 'sedes', 'horario', 'reglas', 'feriados', 'privacidad'];
 const TOAST_MS = 4500;
 
 const MODOS = { TABLET: 'Tablet de la entrada', DESK: 'Su computadora' };
@@ -79,8 +81,8 @@ export class PanelView {
         this.#actualizarGuardarModo();
       });
     }
-    // Reglas y horario recuerdan si tienen cambios sin guardar
-    for (const id of ['form-reglas', 'form-horario']) {
+    // Reglas, horario y aviso recuerdan si tienen cambios sin guardar
+    for (const id of FORMULARIOS_CON_CAMBIOS) {
       const form = porId(id);
       const ensuciar = () => { form.dataset.sucio = '1'; };
       form.addEventListener('input', ensuciar);
@@ -729,6 +731,7 @@ export class PanelView {
         f.otraSede ? ['chip--neutro', 'Otra sede'] : null,
         f.teletrabajo ? ['chip--neutro', 'Teletrabajo'] : null,
         f.fueraDeZona ? ['chip--ambar', 'Fuera de zona'] : null,
+        f.borrada ? ['chip--neutro', 'Foto y ubicación borradas por plazo'] : null,
       ].filter(Boolean);
       detalle.firstChild.append(...chips.map(([clase, texto]) => crear('span', `chip ${clase}`, texto)));
       tr.append(texto(f.fecha), texto(f.hora), persona, texto(f.tipo), texto(f.origen), texto(f.sede), detalle);
@@ -946,6 +949,8 @@ export class PanelView {
     const ficha = porId('ficha-empleado');
     if (!ficha.open) ficha.showModal();
     this.manejadorAccion('historial-laboral', empleado);
+    porId('ficha-bloque-privacidad').hidden = true;   // se muestra cuando llega su estado
+    if (empleado.active) this.manejadorAccion('privacidad', empleado);
     this.manejadorAccion('permisos', empleado);
     if (this.permitidas.corregirMarcas) this.manejadorAccion('correcciones', empleado);
     if (empleado.active && this.permitidas.teletrabajo) this.manejadorAccion('teletrabajo', empleado);
@@ -1239,6 +1244,50 @@ export class PanelView {
     delete porId('form-reglas').dataset.sucio;
   }
 
+  // ---------- Aviso de privacidad ----------
+  /** verPrevia(borrador) · publicar(borrador). borrador: { texto, contacto, dias } del formulario. */
+  alAviso({ verPrevia, publicar }) {
+    const borrador = () => ({
+      texto: porId('privacidad-texto').value,
+      contacto: porId('privacidad-contacto').value,
+      dias: Number.parseInt(porId('privacidad-dias').value, 10),
+    });
+    porId('privacidad-ver').addEventListener('click', () => verPrevia(borrador()));
+    porId('form-privacidad').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      publicar(borrador());
+    });
+  }
+
+  /** El aviso vigente. La vista previa muestra el publicado hasta que se pida la de un borrador. */
+  mostrarAviso({ number, byDefault, text, contact, retentionDays, preview, publishedAt, defaultContact }) {
+    porId('privacidad-estado').textContent = byDefault
+      ? 'Hoy rige la plantilla base del sistema. Revísala con tu asesor legal y ajústala a tu empresa antes de publicar.'
+      : `Rige la versión ${number}, publicada el ${fechaCorta(publishedAt)}.`;
+    porId('privacidad-texto').value = text;
+    porId('privacidad-contacto').value = contact ?? '';
+    porId('privacidad-contacto-ayuda').textContent = `Si lo dejas vacío: «${defaultContact}».`;
+    porId('privacidad-dias').value = retentionDays;
+    this.mostrarVistaPreviaAviso(preview);
+    delete porId('form-privacidad').dataset.sucio;
+  }
+
+  /** Texto plano: textContent, nunca innerHTML (lo escribe una persona). */
+  mostrarVistaPreviaAviso(texto) {
+    porId('privacidad-previa').textContent = texto ?? '';
+    porId('privacidad-previa-bloque').hidden = !texto;
+  }
+
+  mostrarErrorAviso(mensaje) {
+    aviso(porId('error-privacidad'), mensaje);
+  }
+
+  /** En la ficha: qué versión aceptó. null = no se pudo saber (el bloque no se muestra). */
+  mostrarAcuseAviso(texto) {
+    porId('ficha-privacidad').textContent = texto ?? '';
+    porId('ficha-bloque-privacidad').hidden = !texto;
+  }
+
   // ---------- Feriados ----------
   /** cambiarAnio(-1 | +1) · importar() · guardar({ id, fecha, nombre }) · quitar(feriado) */
   alFeriados({ cambiarAnio, importar, guardar, quitar }) {
@@ -1402,11 +1451,60 @@ export class PanelView {
     porId('ver-mas-historial').hidden = !hayMas;
   }
 
-  /** Sus períodos en la empresa; la lista solo aporta si se fue y volvió (más de uno). */
-  mostrarHistorialLaboral(periodos) {
+  /** manejador(periodo, { desde, hasta }): corregir las fechas de un período. */
+  alCorregirPeriodo(manejador) {
+    this.manejadorCorregirPeriodo = manejador;
+  }
+
+  /**
+   * Sus períodos en la empresa. Sin permiso para corregir, la lista solo aporta si se fue y volvió (más de uno);
+   * con permiso se ve siempre, porque el primer ingreso también se puede corregir.
+   */
+  mostrarHistorialLaboral(periodos, { corregir = false } = {}) {
     const lista = porId('ficha-periodos');
-    lista.replaceChildren(...periodos.map((p) => crear('li', 'periodos__fila', periodoLaboral(p))));
-    lista.hidden = periodos.length < 2;
+    lista.replaceChildren(...periodos.map((p) => this.#filaPeriodo(p, corregir)));
+    lista.hidden = corregir ? periodos.length === 0 : periodos.length < 2;
+  }
+
+  #filaPeriodo(periodo, corregir) {
+    const li = crear('li', 'periodos__fila');
+    li.append(crear('span', null, periodoLaboral(periodo)));
+    if (!corregir) return li;
+    const boton = crear('button', 'boton boton--secundario boton--compacto', 'Corregir');
+    boton.type = 'button';
+    boton.addEventListener('click', () => li.replaceWith(this.#editorPeriodo(periodo)));
+    li.append(boton);
+    return li;
+  }
+
+  /** En la misma fila: el inicio y, si ya terminó, el fin. El abierto sigue abierto (para cerrarlo, la baja). */
+  #editorPeriodo(periodo) {
+    const li = crear('li', 'periodos__fila periodos__fila--editando');
+    const fecha = (etiqueta, valor) => {
+      const campo = crear('label', 'campo campo--compacto');
+      const input = crear('input');
+      input.type = 'date';
+      input.value = valor;
+      campo.append(crear('span', null, etiqueta), input);
+      return [campo, input];
+    };
+    const [campoDesde, desde] = fecha('Desde', periodo.from);
+    li.append(campoDesde);
+    let hasta = null;
+    if (periodo.to) {
+      const [campoHasta, inputHasta] = fecha('Hasta', periodo.to);
+      hasta = inputHasta;
+      li.append(campoHasta);
+    }
+    const guardar = crear('button', 'boton boton--primario boton--compacto', 'Guardar');
+    guardar.type = 'button';
+    guardar.addEventListener('click', () => this.manejadorCorregirPeriodo(periodo,
+      { desde: desde.value, hasta: hasta ? hasta.value : null }));
+    const cancelar = crear('button', 'boton boton--secundario boton--compacto', 'Cancelar');
+    cancelar.type = 'button';
+    cancelar.addEventListener('click', () => li.replaceWith(this.#filaPeriodo(periodo, true)));
+    li.append(guardar, cancelar);
+    return li;
   }
 
   mostrarErrorHistorial(mensaje) {
@@ -1664,7 +1762,7 @@ export class PanelView {
 
   // ---------- Cambios sin guardar ----------
   #formularioSucio() {
-    return ['form-reglas', 'form-horario'].some((id) => {
+    return FORMULARIOS_CON_CAMBIOS.some((id) => {
       const form = porId(id);
       return form.dataset.sucio && !form.closest('.parte').hidden && !porId('seccion-configuracion').hidden;
     });
@@ -1839,7 +1937,11 @@ function marcacion(instante, lugar, conSede) {
     if (lugar.precision) {
       detalle.title = `Precisión del GPS: ${lugar.precision}`;
     }
-    if (lugar.origen !== 'Tablet' && !lugar.mapa) {
+    if (lugar.borrada) {
+      // Se borró por el plazo del aviso de privacidad: no es lo mismo que haber marcado sin ubicación
+      detalle.textContent = lugar.origen === 'Tablet' ? `${donde} · foto borrada por plazo`
+        : `${donde} · foto y ubicación borradas por plazo`;
+    } else if (lugar.origen !== 'Tablet' && !lugar.mapa) {
       detalle.textContent = `${lugar.origen} · sin ubicación`;
     }
     if (lugar.mapa) {

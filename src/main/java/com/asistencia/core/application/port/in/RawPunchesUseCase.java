@@ -33,10 +33,11 @@ public interface RawPunchesUseCase {
      * @param site       sede donde se marcó (null en las de casa y las manuales)
      * @param outOfZone  solo en las del celular: lejos de la sede o sin ubicación
      * @param reason     motivo de la corrección que la creó (manual) o la anuló; null si no
+     * @param dataPurged su foto y su ubicación se borraron por el plazo del aviso de privacidad
      */
     record RawPunchView(Long id, Long employeeId, String employeeCode, String employeeName, PunchType type,
                         Instant at, PunchOrigin origin, String site, boolean otherSite, boolean remoteWork,
                         boolean outOfZone, boolean withPhoto, boolean annulled, Reason reason,
-                        boolean selfCorrection) {
+                        boolean selfCorrection, boolean dataPurged) {
     }
 }

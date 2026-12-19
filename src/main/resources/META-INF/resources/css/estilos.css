@@ -1330,3 +1330,22 @@
   .dia-mes__detalle, .dia-mes__nota { font-size: var(--t-xs); color: var(--tinta-3); }
   .dia-mes__nota { color: var(--tinta-2); }
 }
+
+/* ===== Panel: corregir las fechas de un período laboral (en la misma fila) ===== */
+@layer pantallas {
+  .periodos__fila--editando { flex-wrap: wrap; align-items: flex-end; }
+  .periodos__fila--editando .campo--compacto { display: flex; flex-direction: column; gap: 4px; flex: 1 1 9rem; }
+  .periodos__fila--editando .campo--compacto > span { font-size: var(--t-xs); color: var(--tinta-3); }
+  .periodos__fila--editando .boton { margin-left: 0; }
+}
+
+@layer componentes {
+  /* El aviso de privacidad: texto plano tal como lo escribió la empresa (los saltos de línea se respetan) */
+  .texto-aviso {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    max-width: 68ch;
+    line-height: 1.55;
+    font-size: var(--t-s);
+  }
+}

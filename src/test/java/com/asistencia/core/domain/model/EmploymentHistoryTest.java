@@ -5,8 +5,10 @@ import com.asistencia.shared.domain.error.DomainException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -89,5 +91,97 @@ class EmploymentHistoryTest {
                 periodo(1, HOY.minusDays(90), HOY.minusDays(60))));
         assertEquals(1L, historia.periodos().getFirst().id());
         assertEquals(2L, historia.ultimo().orElseThrow().id());
+    }
+
+    // ---------- Corregir las fechas de un período ----------
+
+    private static final LocalDate INICIO = HOY.minusDays(30);
+
+    private static EmploymentPeriod corregir(EmploymentHistory historia, long id, LocalDate desde, LocalDate hasta,
+                                             Set<LocalDate> jornadas, List<LeaveRequest> permisos) {
+        return historia.correccion(id, desde, hasta, HOY, jornadas, permisos);
+    }
+
+    private static LeaveRequest permiso(LocalDate desde, LocalDate hasta) {
+        return LeaveRequest.aprobadoDesdePanel(1L, 7L, LeaveRequest.LeaveType.VACACIONES, desde, hasta, null, 3L,
+                Instant.EPOCH);
+    }
+
+    @Test
+    void seCorrigeElInicioDelAbiertoYElFinDeUnoCerrado() {
+        EmploymentHistory historia = new EmploymentHistory(List.of(
+                periodo(1, HOY.minusDays(90), HOY.minusDays(60)), periodo(2, INICIO, null)));
+        EmploymentPeriod abierto = corregir(historia, 2, INICIO.minusDays(5), null, Set.of(), List.of());
+        assertEquals(INICIO.minusDays(5), abierto.desde());
+        assertNull(abierto.hasta());
+        assertEquals(2L, abierto.id());   // el mismo período, corregido
+        assertEquals(HOY.minusDays(58),
+                corregir(historia, 1, HOY.minusDays(90), HOY.minusDays(58), Set.of(), List.of()).hasta());
+    }
+
+    @Test
+    void elAbiertoSigueAbiertoYElFinNoEsFuturoNiAnteriorAlInicio() {
+        EmploymentHistory historia = new EmploymentHistory(List.of(
+                periodo(1, HOY.minusDays(90), HOY.minusDays(60)), periodo(2, INICIO, null)));
+        // Para cerrar el abierto está la baja
+        falla(CoreError.FECHA_DE_BAJA_NO_VALIDA, () -> corregir(historia, 2, INICIO, HOY, Set.of(), List.of()));
+        falla(CoreError.FECHA_DE_BAJA_NO_VALIDA,
+                () -> corregir(historia, 1, HOY.minusDays(90), null, Set.of(), List.of()));
+        falla(CoreError.FECHA_DE_BAJA_NO_VALIDA,
+                () -> corregir(historia, 1, HOY.minusDays(70), HOY.minusDays(80), Set.of(), List.of()));
+        falla(CoreError.FECHA_DE_INGRESO_NO_VALIDA,
+                () -> corregir(historia, 2, HOY.minusDays(400), null, Set.of(), List.of()));
+        falla(CoreError.PERIODO_LABORAL_NO_ENCONTRADO, () -> corregir(historia, 99, INICIO, null, Set.of(), List.of()));
+    }
+
+    @Test
+    void noSeCruzaNiQuedaPegadoAOtroPeriodo() {
+        EmploymentHistory historia = new EmploymentHistory(List.of(
+                periodo(1, HOY.minusDays(90), HOY.minusDays(60)), periodo(2, INICIO, null)));
+        // El cerrado no puede terminar dentro del abierto…
+        falla(CoreError.PERIODO_LABORAL_SE_CRUZA,
+                () -> corregir(historia, 1, HOY.minusDays(90), INICIO.plusDays(2), Set.of(), List.of()));
+        // …ni el día antes de que empiece: pegados serían uno solo
+        falla(CoreError.PERIODO_LABORAL_SE_CRUZA,
+                () -> corregir(historia, 1, HOY.minusDays(90), INICIO.minusDays(1), Set.of(), List.of()));
+        // Con un día fuera, sí
+        assertEquals(INICIO.minusDays(2),
+                corregir(historia, 1, HOY.minusDays(90), INICIO.minusDays(2), Set.of(), List.of()).hasta());
+        falla(CoreError.PERIODO_LABORAL_SE_CRUZA,
+                () -> corregir(historia, 2, HOY.minusDays(60), null, Set.of(), List.of()));
+    }
+
+    @Test
+    void noDejaFueraJornadasQueEstabanDentro() {
+        EmploymentHistory historia = new EmploymentHistory(List.of(periodo(1, INICIO, null)));
+        // Marcó el quinto día: el inicio no puede correrse a después de ese día
+        falla(CoreError.PERIODO_LABORAL_DEJA_MARCAS,
+                () -> corregir(historia, 1, INICIO.plusDays(10), null, Set.of(INICIO.plusDays(4)), List.of()));
+        assertEquals(INICIO.plusDays(4),
+                corregir(historia, 1, INICIO.plusDays(4), null, Set.of(INICIO.plusDays(4)), List.of()).desde());
+    }
+
+    @Test
+    void elTurnoNocturnoDelUltimoDiaNoImpideCerrarEseDia() {
+        // Su última jornada empezó el día 20 y su SALIDA fue el 21 de madrugada: la jornada es del 20
+        LocalDate ultimoDia = HOY.minusDays(10);
+        EmploymentHistory historia = new EmploymentHistory(List.of(periodo(1, INICIO, ultimoDia.plusDays(3))));
+        assertEquals(ultimoDia,
+                corregir(historia, 1, INICIO, ultimoDia, Set.of(ultimoDia), List.of()).hasta());
+        // Una jornada que EMPIEZA después sí queda fuera
+        falla(CoreError.PERIODO_LABORAL_DEJA_MARCAS,
+                () -> corregir(historia, 1, INICIO, ultimoDia, Set.of(ultimoDia.plusDays(1)), List.of()));
+    }
+
+    @Test
+    void noDejaFueraPermisosAprobadosQueEstabanDentro() {
+        EmploymentHistory historia = new EmploymentHistory(List.of(periodo(1, INICIO, null)));
+        LeaveRequest vacaciones = permiso(INICIO.plusDays(2), INICIO.plusDays(6));
+        falla(CoreError.PERIODO_LABORAL_DEJA_PERMISOS,
+                () -> corregir(historia, 1, INICIO.plusDays(4), null, Set.of(), List.of(vacaciones)));
+        // Uno anulado ya no cuenta
+        LeaveRequest anulado = vacaciones.anulado(3L, Instant.EPOCH);
+        assertEquals(INICIO.plusDays(4),
+                corregir(historia, 1, INICIO.plusDays(4), null, Set.of(), List.of(anulado)).desde());
     }
 }

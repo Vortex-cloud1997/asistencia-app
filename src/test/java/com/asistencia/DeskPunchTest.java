@@ -63,6 +63,7 @@ class DeskPunchTest {
         Response celular = given().contentType(ContentType.JSON)
                 .body(Map.of("empresa", empresa, "codigo", codigo, "pin", PIN)).post("/api/login");
         celular.then().statusCode(200);
+        PrivacyTestSupport.aceptarAviso(celular.getCookie("sesion"));
         return new Empleado(pc, celular.getCookie("sesion"), celular.getCookie("dispositivo"));
     }
 
@@ -208,6 +209,7 @@ class DeskPunchTest {
                 .then().statusCode(200).extract().cookie("sesion");
         given().cookie("sesion", sesion).contentType(ContentType.JSON).body(Map.of("pin", PIN)).post("/api/pin")
                 .then().statusCode(204);
+        PrivacyTestSupport.aceptarAviso(sesion);
         String delCelular = given().cookie("sesion", sesion).post("/api/qr/token")
                 .then().statusCode(200).extract().path("token");
         marcar(ana, delCelular, LAT, LNG).then().statusCode(422).body("motivo", is("TOKEN_NO_EXISTE"));

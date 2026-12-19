@@ -59,6 +59,10 @@ export class EmpleadoModel {
     return this.llamar('api/teletrabajo/marcar', { cuerpo: datos, esperaMs: ESPERA_CON_FOTO_MS });
   }
   version() { return this.llamar('api/version', { metodo: 'GET' }); }
+  /** El aviso de privacidad de su empresa, ya rellenado, y si lo aceptó. */
+  aviso() { return this.llamar('api/privacidad', { metodo: 'GET' }); }
+  /** version: la que leyó; si la empresa publicó otra mientras tanto, 409 AVISO_CAMBIO. */
+  aceptarAviso(version) { return this.llamar('api/privacidad/aceptar', { cuerpo: { version } }); }
   /** Lo mismo que ve RR. HH.: el día de hoy con sus avisos, y un mes (AAAA-MM; sin él, el actual). */
   miHoy() { return this.llamar('api/mi-asistencia/hoy', { metodo: 'GET' }); }
   miMes(mes = null) {

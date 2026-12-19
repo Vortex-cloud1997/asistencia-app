@@ -395,3 +395,86 @@ test('el modelo da a cada pedido el límite de su tipo', async () => {
   assert.equal(pedidos['api/teletrabajo/marcar'], ESPERA_CON_FOTO_MS);
   assert.equal(pedidos['api/yo'], undefined, 'las lecturas usan el límite por defecto');
 });
+
+// ---------- Aviso de privacidad ----------
+const AVISO = { version: 'base-1', text: 'Aviso de Demo', accepted: false, acceptedAt: null };
+
+test('aviso pendiente: muestra el aviso antes del QR y no pide token', async () => {
+  let tokens = 0;
+  const m = modelo({ perfil: async () => ({ ...PERFIL, avisoPendiente: true }), aviso: async () => AVISO,
+    token: async () => { tokens++; return TOKEN; } });
+  await presentador(m).iniciar();
+  assert.equal(vistas().at(-1), 'aviso');
+  assert.deepEqual(vista.ultima('mostrarAviso').args[0], { texto: 'Aviso de Demo', pendiente: true, aceptadoEn: null });
+  assert.equal(tokens, 0);
+});
+
+test('«Entendido» envía la versión que leyó y vuelve a pedir el perfil', async () => {
+  let pendiente = true;
+  let enviada = null;
+  const m = modelo({
+    perfil: async () => ({ ...PERFIL, avisoPendiente: pendiente }),
+    aviso: async () => AVISO,
+    aceptarAviso: async (version) => { enviada = version; pendiente = false; },
+  });
+  const p = presentador(m);
+  await p.iniciar();
+  await p.aceptarAviso();
+  await new Promise(setImmediate);
+  assert.equal(enviada, 'base-1');
+  assert.equal(vistas().at(-1), 'qr');
+});
+
+test('si la empresa publicó otra versión mientras la leía: muestra la nueva con el aviso del servidor', async () => {
+  let version = 'base-1';
+  const m = modelo({
+    perfil: async () => ({ ...PERFIL, avisoPendiente: true }),
+    aviso: async () => ({ ...AVISO, version }),
+    aceptarAviso: async () => { version = 'empresa-1'; throw errorApi(409, 'AVISO_CAMBIO', 'El aviso cambió.'); },
+  });
+  const p = presentador(m);
+  await p.iniciar();
+  await p.aceptarAviso();
+  assert.equal(vistas().at(-1), 'aviso');
+  assert.equal(p.versionAviso, 'empresa-1');
+  assert.equal(vista.ultima('mostrarErrorAviso').args[0], 'El aviso cambió.');
+});
+
+test('un doble toque en «Entendido» envía una sola vez', async () => {
+  let envios = 0;
+  let soltar;
+  const m = modelo({
+    perfil: async () => ({ ...PERFIL, avisoPendiente: true }),
+    aviso: async () => AVISO,
+    aceptarAviso: () => { envios++; return new Promise((r) => { soltar = r; }); },
+  });
+  const p = presentador(m);
+  await p.iniciar();
+  const primero = p.aceptarAviso();
+  await p.aceptarAviso();
+  soltar();
+  await primero;
+  assert.equal(envios, 1);
+});
+
+test('si al pedir el QR el servidor dice AVISO_PENDIENTE, vuelve a pedir el perfil (y muestra el aviso)', async () => {
+  let pendiente = false;
+  const m = modelo({
+    perfil: async () => ({ ...PERFIL, avisoPendiente: pendiente }),
+    aviso: async () => AVISO,
+    token: async () => { pendiente = true; throw errorApi(403, 'AVISO_PENDIENTE', 'Lee el aviso.'); },
+  });
+  await presentador(m).iniciar();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(vistas().at(-1), 'aviso');
+});
+
+test('desde «Privacidad» lo relee ya aceptado: sin «Entendido»', async () => {
+  const m = modelo({ aviso: async () => ({ ...AVISO, accepted: true, acceptedAt: '2027-01-05T13:00:00Z' }) });
+  const p = presentador(m);
+  await p.iniciar();
+  await p.abrirAviso();
+  assert.equal(vistas().at(-1), 'aviso');
+  assert.equal(vista.ultima('mostrarAviso').args[0].pendiente, false);
+});

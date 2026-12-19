@@ -56,6 +56,6 @@ public class RawPunchesService implements RawPunchesUseCase {
     private static RawPunchView vista(RawPunch m) {
         return new RawPunchView(m.id(), m.empleadoId(), m.codigo(), m.nombre(), m.tipo(), m.fechaHora(), m.origen(),
                 m.sede(), m.otraSede(), m.teletrabajo(), m.fueraDeZona(), m.conFoto(), m.anulada(), m.motivo(),
-                m.autocorreccion());
+                m.autocorreccion(), m.datosBorrados());
     }
 }

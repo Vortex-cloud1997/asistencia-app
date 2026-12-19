@@ -60,6 +60,7 @@ class PunchPhotoTest {
         String propio = "2580".equals(temporal) ? "3691" : "2580";
         given().cookie("sesion", sesion).contentType(ContentType.JSON).body(Map.of("pin", propio))
                 .post("/api/pin").then().statusCode(204);
+        PrivacyTestSupport.aceptarAviso(sesion);
 
         given().header("X-Llave-Equipo", LLAVE_DEMO).header("X-Forwarded-For", IP).post("/api/latido")
                 .then().statusCode(204);

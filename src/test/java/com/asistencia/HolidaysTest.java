@@ -5,14 +5,21 @@ import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static com.asistencia.AdminTestSupport.LLAVE_OPERADOR;
 import static com.asistencia.DeskPunchTest.empresaEnEscritorio;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Feriados: el operador mantiene la lista nacional por año; cada empresa la copia y la ajusta. Valen hacia atrás y
@@ -112,5 +119,51 @@ class HolidaysTest {
 
         String admin = empresaEnEscritorio("fe-global");
         panel(admin).get("/api/admin/audit?action=HOLIDAY_TEMPLATE_REPLACED").then().body("$", hasSize(0));
+    }
+
+    // ---------- A la vez: el turno en la fila de la empresa ----------
+
+    /** Lanza la misma petición desde varios hilos exactamente a la vez y devuelve lo que respondió cada una. */
+    private static <T> List<T> aLaVez(int veces, Callable<T> peticion) throws Exception {
+        CountDownLatch largada = new CountDownLatch(1);
+        ExecutorService hilos = Executors.newFixedThreadPool(veces);
+        try {
+            List<Future<T>> respuestas = new ArrayList<>();
+            for (int i = 0; i < veces; i++) {
+                respuestas.add(hilos.submit(() -> {
+                    largada.await();
+                    return peticion.call();
+                }));
+            }
+            largada.countDown();
+            List<T> resultado = new ArrayList<>();
+            for (Future<T> r : respuestas) {
+                resultado.add(r.get());
+            }
+            return resultado;
+        } finally {
+            hilos.shutdownNow();
+        }
+    }
+
+    @Test
+    void variasPersonasAgregandoLaMismaFechaALaVez() throws Exception {
+        String admin = empresaEnEscritorio("fe-a-la-vez");
+        List<Integer> estados = aLaVez(6, () -> panel(admin)
+                .body(Map.of("date", "2027-07-15", "name", "Fiesta de la ciudad")).post(FERIADOS).statusCode());
+        // Una lo agrega; las demás reciben «ya existe» (409), nunca un error del servidor (500)
+        assertEquals(1, estados.stream().filter(e -> e == 201).count(), estados.toString());
+        assertEquals(5, estados.stream().filter(e -> e == 409).count(), estados.toString());
+        panel(admin).get(FERIADOS + "?year=2027").then().body("holidays", hasSize(1));
+    }
+
+    @Test
+    void cargarLaListaNacionalALaVezNoDuplicaNiFalla() throws Exception {
+        String admin = empresaEnEscritorio("fe-carga-a-la-vez");
+        List<Integer> agregados = aLaVez(3, () -> panel(admin).post(FERIADOS + "/import?year=2027")
+                .then().statusCode(200).extract().<Integer>path("added"));
+        // La primera agrega las 11; las otras esperan su turno y ven que ya estaban
+        assertEquals(11, agregados.stream().mapToInt(Integer::intValue).sum(), agregados.toString());
+        panel(admin).get(FERIADOS + "?year=2027").then().body("holidays", hasSize(11));
     }
 }

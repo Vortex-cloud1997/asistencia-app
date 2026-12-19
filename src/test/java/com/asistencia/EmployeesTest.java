@@ -40,6 +40,7 @@ class EmployeesTest {
         definirPin(sesion, propio).then().statusCode(204);
 
         given().cookie("sesion", sesion).get("/api/yo").then().statusCode(200).body("cambiarPin", is(false));
+        PrivacyTestSupport.aceptarAviso(sesion);
         qr(sesion).then().statusCode(200);
         definirPin(sesion, distintoDe(propio)).then().statusCode(409).body("motivo", is("PIN_YA_DEFINIDO"));
         login("E101", propio).then().statusCode(200).body("cambiarPin", is(false));

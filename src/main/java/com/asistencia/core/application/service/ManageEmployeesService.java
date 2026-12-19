@@ -83,7 +83,7 @@ public class ManageEmployeesService implements ManageEmployeesUseCase {
     public List<EmploymentPeriodView> historialLaboral(Long companyId, Long employeeId) {
         Employee empleado = deLaEmpresaParaLeer(companyId, employeeId);
         return periodos.historiaDe(empleado.id()).periodos().stream()
-                .map(p -> new EmploymentPeriodView(p.desde(), p.hasta()))
+                .map(p -> new EmploymentPeriodView(p.id(), p.desde(), p.hasta()))
                 .toList();
     }
 

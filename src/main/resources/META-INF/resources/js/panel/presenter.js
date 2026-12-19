@@ -1,8 +1,8 @@
-import { hora, hoyIso, sumarDias } from '../shared/tiempo.js';
+import { fechaCorta, hora, hoyIso, sumarDias } from '../shared/tiempo.js';
 import {
-  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, MOTIVOS_CORRECCION, problemaDeFeriado, problemaDeMarcaManual,
-  problemaDePermiso, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
-  problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL,
+  ACCIONES, DIAS_ATRAS_INGRESO, DIAS_ADELANTE_INGRESO, MOTIVOS_CORRECCION, periodoLaboral, problemaDeCorreccionPeriodo,
+  problemaDeFeriado, problemaDeMarcaManual, problemaDePermiso, describirCambio, filtrarEmpleados, problemaDeFiltroHistorial, problemaDeHorario, problemaDeReglas,
+  problemaDeAviso, problemaDeSede, problemaDeTeletrabajo, ROLES, TAMANO_HISTORIAL, textoAcuseAviso,
 } from './model.js';
 import {
   csv, csvMarcas, csvPeriodo, DIAS_MAXIMOS_MARCAS, filaDeMarca, filtrarFilas, indicadores, MARCAS_EN_PANTALLA,
@@ -10,6 +10,15 @@ import {
 } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
+
+/** Al publicar con menos días, se dice claro que lo más antiguo se borra esa madrugada y no se recupera. */
+export function confirmacionAviso(diasNuevos, diasAntes) {
+  const base = '¿Publicar esta versión del aviso? Todos los empleados deberán leerla y tocar «Entendido» antes de '
+    + 'su próxima marca. La versión anterior queda guardada.';
+  if (diasAntes == null || diasNuevos >= diasAntes) return base;
+  return `${base} Bajas de ${diasAntes} a ${diasNuevos} días: las fotos y ubicaciones de más de ${diasNuevos} días `
+    + 'se borrarán esta madrugada y no se pueden recuperar.';
+}
 
 const RELOJ = { cada: (f, ms) => setInterval(f, ms), parar: (id) => clearInterval(id) };
 
@@ -76,6 +85,7 @@ export class PanelPresenter {
     this.vista.alAgregarSede(() => this.editarSede(null));
     this.vista.alAgregarTeletrabajo((fechas) => this.agregarTeletrabajo(fechas));
     this.vista.alQuitarTeletrabajo((periodo) => this.quitarTeletrabajo(periodo));
+    this.vista.alCorregirPeriodo((periodo, fechas) => this.corregirPeriodo(periodo, fechas));
     this.vista.alCorrecciones({
       cambiarDia: (dia) => this.cargarMarcasDelDia(dia),
       agregar: (datos) => this.agregarMarcaManual(datos),
@@ -88,6 +98,10 @@ export class PanelPresenter {
     this.vista.alAccionSede((accion, sede) => this.accionSede(accion, sede));
     this.vista.alGuardarSede((datos) => this.guardarSede(datos));
     this.vista.alGuardarReglas((datos) => this.guardarReglas(datos));
+    this.vista.alAviso({
+      verPrevia: (borrador) => this.verPreviaAviso(borrador),
+      publicar: (borrador) => this.publicarAviso(borrador),
+    });
     this.vista.alGuardarHorario((datos) => this.guardarHorario(datos));
     this.vista.alCancelarHorario((horario) => this.cancelarHorario(horario));
     this.vista.alVerMasHistorial(() => this.cargarHistorial({ masAntiguos: true }));
@@ -392,6 +406,7 @@ export class PanelPresenter {
       case 'dar-de-baja': return this.darDeBaja(empleado);
       case 'reactivar': return this.reactivar(empleado);
       case 'historial-laboral': return this.mostrarHistorialLaboral(id);
+      case 'privacidad': return this.mostrarAcuseAviso(id);
       case 'permisos': return this.abrirPermisos(empleado);
       case 'correcciones': return this.abrirCorrecciones(empleado);
       case 'liberar-celular': return this.liberarCelular(id, name);
@@ -438,11 +453,41 @@ export class PanelPresenter {
   }
 
   async mostrarHistorialLaboral(id) {
+    this.idHistorialLaboral = id;
+    const corregir = this.puede('EMPLOYEE_WRITE');
     try {
-      this.vista.mostrarHistorialLaboral(await this.modelo.historialLaboral(id));
+      this.vista.mostrarHistorialLaboral(await this.modelo.historialLaboral(id), { corregir });
     } catch {
-      this.vista.mostrarHistorialLaboral([]);   // la ficha igual muestra desde cuándo trabaja
+      this.vista.mostrarHistorialLaboral([], { corregir });   // la ficha igual muestra desde cuándo trabaja
     }
+  }
+
+  /**
+   * Corrige un error al escribir el ingreso o la baja. Antes avisa desde qué día se recalculan las novedades:
+   * desde la fecha más temprana que cambió (la vieja o la nueva).
+   */
+  async corregirPeriodo(periodo, { desde, hasta }) {
+    const problema = problemaDeCorreccionPeriodo({ desde, hasta, abierto: !periodo.to }, hoyIso());
+    if (problema) {
+      this.vista.mostrarErrorEmpleados(problema);
+      return;
+    }
+    const cambiadas = [];
+    if (desde !== periodo.from) cambiadas.push(desde, periodo.from);
+    if (periodo.to && hasta !== periodo.to) cambiadas.push(hasta, periodo.to);
+    if (!cambiadas.length) {
+      this.vista.mostrarErrorEmpleados('Las fechas son las mismas: no hay nada que corregir.');
+      return;
+    }
+    const desdeCuando = cambiadas.sort()[0].split('-').reverse().join('/');
+    const si = await this.vista.confirmar(`¿Corregir el período a ${periodoLaboral({ from: desde, to: hasta })}? `
+      + `Las novedades de nómina desde el ${desdeCuando} se recalculan: si ya las exportaste, vuelve a exportarlas.`,
+    'Corregir fechas');
+    if (!si) return;
+    const id = this.idHistorialLaboral;
+    await this.accionSimple(() => this.modelo.corregirPeriodo(id, periodo.id, { desde, hasta }),
+      'Listo: las fechas quedaron corregidas. El cambio está en el Historial.');
+    await this.mostrarHistorialLaboral(id);
   }
 
   async liberarCelular(id, nombre) {
@@ -741,6 +786,76 @@ export class PanelPresenter {
       this.errorConfiguracion(error);
     }
     await this.cargarFeriados();   // aparte: si fallan, el resto de la configuración igual se ve
+    await this.cargarAviso();
+  }
+
+  // ---------- Aviso de privacidad ----------
+  async cargarAviso() {
+    try {
+      this.aviso = await this.modelo.aviso();
+      this.vista.mostrarAviso(this.aviso);
+      this.vista.mostrarErrorAviso(null);
+    } catch (error) {
+      this.errorAviso(error);
+    }
+  }
+
+  /** Cómo lo leería el empleado: lo arma el servidor, con el mismo relleno que usa la app. */
+  async verPreviaAviso(borrador) {
+    const problema = problemaDeAviso(borrador);
+    if (problema) {
+      this.vista.mostrarErrorAviso(problema);
+      return;
+    }
+    try {
+      const { text } = await this.modelo.vistaPreviaAviso({ ...borrador, version: this.aviso?.version });
+      this.vista.mostrarVistaPreviaAviso(text);
+      this.vista.mostrarErrorAviso(null);
+    } catch (error) {
+      this.errorAviso(error);
+    }
+  }
+
+  async publicarAviso(borrador) {
+    this.vista.mostrarExito(null);
+    const problema = problemaDeAviso(borrador);
+    if (problema) {
+      this.vista.mostrarErrorAviso(problema);
+      return;
+    }
+    if (!(await this.vista.confirmar(confirmacionAviso(borrador.dias, this.aviso?.retentionDays), 'Publicar'))) return;
+    try {
+      this.aviso = await this.modelo.publicarAviso({ ...borrador, version: this.aviso?.version });
+      this.vista.mostrarAviso(this.aviso);
+      this.vista.mostrarErrorAviso(null);
+      this.vista.mostrarExito(`Listo: se publicó la versión ${this.aviso.number}. Quedó en el Historial.`);
+    } catch (error) {
+      this.errorAviso(error);
+      if (error.motivo === 'AVISO_CAMBIO') {
+        // Otra administradora publicó antes: se muestra la suya (el mensaje del servidor lo explica)
+        this.aviso = await this.modelo.aviso().catch(() => this.aviso);
+        this.vista.mostrarAviso(this.aviso);
+      }
+    }
+  }
+
+  errorAviso(error) {
+    if (error.estado === 401) {
+      this.prepararIngreso(error.mensaje);
+      return;
+    }
+    this.vista.mostrarErrorAviso(error.mensaje);
+  }
+
+  /** En la ficha. Si no se puede saber, el bloque simplemente no aparece. */
+  async mostrarAcuseAviso(id) {
+    let texto = null;
+    try {
+      texto = textoAcuseAviso(await this.modelo.avisoDeEmpleado(id), fechaCorta);
+    } catch {
+      // sin dato, sin bloque
+    }
+    if (this.vista.empleadoFicha?.id === id) this.vista.mostrarAcuseAviso(texto);   // si ya abrió otra ficha, nada
   }
 
   // ---------- Feriados ----------

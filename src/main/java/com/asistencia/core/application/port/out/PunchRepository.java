@@ -68,8 +68,25 @@ public interface PunchRepository {
      */
     record RawPunch(Long id, Long empleadoId, String codigo, String nombre, PunchType tipo, Instant fechaHora,
                     PunchOrigin origen, String sede, boolean otraSede, boolean teletrabajo, boolean fueraDeZona,
-                    boolean conFoto, boolean anulada, PunchCorrection.Reason motivo, boolean autocorreccion) {
+                    boolean conFoto, boolean anulada, PunchCorrection.Reason motivo, boolean autocorreccion,
+                    boolean datosBorrados) {
     }
+
+    /**
+     * Empresas que tienen marcas con foto o ubicación todavía sin borrar (también las dadas de baja: sus datos
+     * vencen igual).
+     */
+    List<Long> empresasConDatosPorBorrar();
+
+    /**
+     * Borra la foto y la ubicación (latitud, longitud, precisión y distancia) de hasta {@code lote} marcas de la
+     * empresa hechas antes de {@code antesDe}, y les pone el sello {@code ahora}. Cada llamada va en su propia
+     * transacción, corta, para no frenar a quien está marcando. Lo ya borrado no se vuelve a tocar: correrla dos
+     * veces (o en dos réplicas a la vez) no hace daño.
+     *
+     * @return cuántas marcas tocó; menos que {@code lote} quiere decir que no quedan más
+     */
+    int borrarFotosYUbicacion(Long companyId, Instant antesDe, Instant ahora, int lote);
 
     /** La foto de una marcación, solo si pertenece a la empresa. */
     Optional<byte[]> fotoDe(Long marcacionId, Long companyId);

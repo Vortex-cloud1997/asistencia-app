@@ -4,6 +4,7 @@ import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.domain.model.Company;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 
 import java.util.Optional;
 
@@ -16,6 +17,12 @@ public class CompanyRepositoryJpa implements CompanyRepository, PanacheRepositor
             return Optional.empty();
         }
         return find("code", code).firstResultOptional().map(CompanyRepositoryJpa::toDomain);
+    }
+
+    @Override
+    public void lock(Long id) {
+        // SELECT ... FOR UPDATE
+        findByIdOptional(id, LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Override

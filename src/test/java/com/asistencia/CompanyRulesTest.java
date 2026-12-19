@@ -186,6 +186,7 @@ class CompanyRulesTest {
                 .then().statusCode(204);
         sesion = given().contentType(ContentType.JSON)
                 .body(Map.of("empresa", "rg-red", "codigo", "T1", "pin", "7395")).post("/api/login").getCookie("sesion");
+        PrivacyTestSupport.aceptarAviso(sesion);
 
         // Valida la red y no hay tablets con latido: no se sabe si está en la red
         given().cookie("sesion", sesion).header("X-Forwarded-For", "192.0.2.90").post("/api/qr/token")

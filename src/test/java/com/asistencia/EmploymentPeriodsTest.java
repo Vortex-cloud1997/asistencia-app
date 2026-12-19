@@ -122,4 +122,74 @@ class EmploymentPeriodsTest {
         String ajena = empresaEnEscritorio("pl-ajena");
         periodos(ajena, ana).then().statusCode(404);
     }
+
+    // ---------- Corregir las fechas de un período ----------
+
+    private static Response corregir(String admin, int empleado, int periodo, LocalDate desde, LocalDate hasta) {
+        Map<String, Object> cuerpo = new HashMap<>();
+        cuerpo.put("from", desde == null ? null : desde.toString());
+        cuerpo.put("to", hasta == null ? null : hasta.toString());
+        return panel(admin).body(cuerpo).put("/api/admin/employees/" + empleado + "/employment-periods/" + periodo);
+    }
+
+    @Test
+    void seCorrigeElIngresoYQuedaEnElHistorial() {
+        String admin = empresaEnEscritorio("pl-corr");
+        int ana = alta(admin, "A1", hoy().minusDays(10)).then().statusCode(201).extract().path("id");
+        int periodo = periodos(admin, ana).then().extract().path("[0].id");
+
+        corregir(admin, ana, periodo, hoy().minusDays(20), null).then().statusCode(200)
+                .body("$", hasSize(1)).body("[0].from", is(hoy().minusDays(20).toString()))
+                .body("[0].to", nullValue());
+        panel(admin).get("/api/admin/employees").then()
+                .body("find { it.code == 'A1' }.employedSince", is(hoy().minusDays(20).toString()));
+        panel(admin).get("/api/admin/audit?employeeId=" + ana + "&action=EMPLOYMENT_PERIOD_CORRECTED").then()
+                .body("$", hasSize(1))
+                .body("[0].changes.startDate.before", is(hoy().minusDays(10).toString()))
+                .body("[0].changes.startDate.after", is(hoy().minusDays(20).toString()));
+
+        // Las mismas fechas: nada que corregir ni que auditar
+        corregir(admin, ana, periodo, hoy().minusDays(20), null).then().statusCode(200);
+        panel(admin).get("/api/admin/audit?employeeId=" + ana + "&action=EMPLOYMENT_PERIOD_CORRECTED").then()
+                .body("$", hasSize(1));
+        // El abierto sigue abierto: para cerrarlo está la baja
+        corregir(admin, ana, periodo, hoy().minusDays(20), hoy()).then().statusCode(400)
+                .body("motivo", is("FECHA_DE_BAJA_NO_VALIDA"));
+    }
+
+    @Test
+    void noDejaFueraUnaJornadaYaMarcada() {
+        String admin = empresaEnEscritorio("pl-marcas");
+        DeskPunchTest.Empleado ana = DeskPunchTest.empleado("pl-marcas", admin, "A1");   // ingresa hoy
+        DeskPunchTest.marcar(ana, DeskPunchTest.qrDeLaPc(ana), DeskPunchTest.LAT, DeskPunchTest.LNG)
+                .then().statusCode(200);
+        int id = panel(admin).get("/api/admin/employees").then().extract().path("find { it.code == 'A1' }.id");
+        int periodo = periodos(admin, id).then().extract().path("[0].id");
+
+        // Marcó hoy: su ingreso no puede pasar a mañana…
+        corregir(admin, id, periodo, hoy().plusDays(1), null).then().statusCode(409)
+                .body("motivo", is("PERIODO_LABORAL_DEJA_MARCAS"));
+        // …pero sí correrse hacia atrás
+        corregir(admin, id, periodo, hoy().minusDays(3), null).then().statusCode(200);
+    }
+
+    @Test
+    void soloLaAdminYSoloEnSuEmpresa() {
+        String empresa = "pl-permisos";
+        String admin = empresaEnEscritorio(empresa);
+        int ana = alta(admin, "A1", hoy().minusDays(10)).then().statusCode(201).extract().path("id");
+        int periodo = periodos(admin, ana).then().extract().path("[0].id");
+
+        String correo = "soporte@" + empresa + ".test";
+        String enlace = panel(admin).body(Map.of("name", "Soporte", "email", correo, "role", "SUPPORT"))
+                .post("/api/admin/administrators").then().statusCode(201).extract().path("activationLink");
+        AdminTestSupport.activar(AdminTestSupport.tokenDe(enlace), AdminTestSupport.CONTRASENA).then().statusCode(204);
+        String soporte = AdminTestSupport.login(correo, AdminTestSupport.CONTRASENA).getCookie("admin_session");
+        corregir(soporte, ana, periodo, hoy().minusDays(12), null).then().statusCode(403);
+
+        String ajena = empresaEnEscritorio("pl-corr-ajena");
+        corregir(ajena, ana, periodo, hoy().minusDays(12), null).then().statusCode(404);
+        corregir(admin, ana, 999_999, hoy().minusDays(12), null).then().statusCode(404)
+                .body("motivo", is("PERIODO_LABORAL_NO_ENCONTRADO"));
+    }
 }

@@ -42,7 +42,8 @@ public class EmploymentPeriodRepositoryJpa implements EmploymentPeriodRepository
             return aDominio(e);
         }
         EmploymentPeriodEntity e = findById(periodo.id());
-        e.hasta = periodo.hasta();   // solo cambia el fin: cerrar o reabrir
+        e.desde = periodo.desde();   // corregir la fecha de ingreso
+        e.hasta = periodo.hasta();   // cerrar, reabrir o corregir la baja
         return aDominio(e);
     }
 

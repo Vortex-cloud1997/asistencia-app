@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
-  consultaHistorial, describirCambio, diaDeFeriado, duracion, problemaDeFeriado, problemaDeMarcaManual, problemaDePermiso, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
+  consultaHistorial, describirCambio, diaDeFeriado, duracion, problemaDeCorreccionPeriodo, problemaDeFeriado,
+  problemaDeMarcaManual, problemaDePermiso, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
   problemaDeHorario,
   problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
+  nombreVersionAviso, problemaDeAviso, textoAcuseAviso,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
-import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
+import { PanelPresenter, conCelular, confirmacionAviso } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
   coincide, csv, csvMarcas, csvPeriodo, filaDeMarca, filtrarFilas, horasYMinutos, iniciales, indicadores,
   MARCAS_EN_PANTALLA, periodoPredefinido,
@@ -97,6 +99,9 @@ const perfil = { name: 'Contadora', email: 'conta@demo.test', company: { name: '
     'PHOTO_READ', 'PIN_RESET', 'PUNCH_CORRECT', 'REPORT_READ'] };
 const lectura = { ...perfil, permissions: ['AUDIT_READ', 'EMPLOYEE_READ', 'PHOTO_READ', 'REPORT_READ'] };
 
+const AVISO_BASE = { version: 'base-1', number: 1, byDefault: true, text: 'Hola {empresa}', contact: null,
+  retentionDays: 90, preview: 'Hola Demo', publishedAt: null, defaultContact: 'Recursos Humanos de Demo' };
+
 function modelo(cambios = {}) {
   return {
     perfil: async () => perfil,
@@ -109,6 +114,9 @@ function modelo(cambios = {}) {
     darDeBaja: async () => null,
     reactivar: async () => null,
     marcaciones: async () => [],
+    corregirPeriodo: async () => [],
+    aviso: async () => AVISO_BASE,
+    avisoDeEmpleado: async () => ({ acceptedVersion: null, acceptedAt: null, upToDate: false, currentVersion: 'base-1' }),
     marcasDelDia: async () => [],
     agregarMarcaManual: async () => ({ id: 1 }),
     anularMarca: async () => null,
@@ -434,7 +442,7 @@ const desdeCelular = (empleadoId, nombre, tipo, hhmmUtc, ubicacion) => ({
 test('lugar: tablet, celular en zona, celular lejos y celular sin ubicación', () => {
   assert.deepEqual(lugar({ origen: 'TABLET', ubicacion: null }),
     { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede: null, otraSede: false,
-      teletrabajo: false });
+      teletrabajo: false, borrada: false });
   const enZona = lugar({ origen: 'DESK',
     ubicacion: { latitud: -2.17, longitud: -79.92, precisionM: 18, distanciaM: 55, fueraDeZona: false } });
   assert.equal(enZona.origen, 'Celular');
@@ -644,6 +652,62 @@ test('ficha: el historial laboral se pide al abrirla; si falla, la ficha sigue',
   assert.deepEqual(v.ultima('mostrarHistorialLaboral').args[0], []);
 });
 
+test('corregir un período: inicio en rango; el fin solo si ya terminó, no futuro ni antes del inicio', () => {
+  const hoy = '2026-12-19';
+  assert.equal(problemaDeCorreccionPeriodo({ desde: '2026-12-01', hasta: null, abierto: true }, hoy), null);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '', abierto: true }, hoy), /inicio/);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '2025-12-17', abierto: true }, hoy), /366 días/);
+  assert.equal(problemaDeCorreccionPeriodo({ desde: '2026-11-01', hasta: '2026-11-30', abierto: false }, hoy), null);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '2026-11-01', hasta: '', abierto: false }, hoy), /fin/);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '2026-11-10', hasta: '2026-11-01', abierto: false }, hoy),
+    /posterior/);
+  assert.match(problemaDeCorreccionPeriodo({ desde: '2026-11-01', hasta: '2026-12-20', abierto: false }, hoy),
+    /futura/);
+});
+
+test('corregir un período: la ADMIN ve «Corregir»; avisa desde qué día se recalcula y recarga el historial', async () => {
+  const pedidos = [];
+  let historial = [{ id: 3, from: '2026-12-10', to: null }];
+  const v = vistaFalsa({ confirmar: Promise.resolve(true) });
+  const p = new PanelPresenter(v, modelo({
+    historialLaboral: async () => historial,
+    corregirPeriodo: async (id, periodoId, fechas) => {
+      pedidos.push([id, periodoId, fechas]);
+      historial = [{ id: 3, from: fechas.desde, to: null }];
+      return historial;
+    },
+  }), reloj);
+  await p.iniciar();
+  await p.accionEmpleado('historial-laboral', { id: 7 });
+  assert.deepEqual(v.ultima('mostrarHistorialLaboral').args[1], { corregir: true });
+
+  // Mismas fechas: no se pide nada
+  await p.corregirPeriodo({ id: 3, from: '2026-12-10', to: null }, { desde: '2026-12-10', hasta: null });
+  assert.deepEqual(pedidos, []);
+  assert.match(v.ultima('mostrarErrorEmpleados').args[0], /no hay nada que corregir/);
+
+  await p.corregirPeriodo({ id: 3, from: '2026-12-10', to: null }, { desde: '2026-12-01', hasta: null });
+  assert.match(v.ultima('confirmar').args[0], /desde el 01\/12\/2026 se recalculan/);
+  assert.deepEqual(pedidos, [[7, 3, { desde: '2026-12-01', hasta: null }]]);
+  assert.equal(v.ultima('mostrarHistorialLaboral').args[0][0].from, '2026-12-01');
+  assert.match(v.ultima('mostrarExito').args[0], /corregidas/);
+
+  // Si no confirma, no se pide
+  const v2 = vistaFalsa({ confirmar: Promise.resolve(false) });
+  const p2 = new PanelPresenter(v2, modelo({ corregirPeriodo: async (...a) => { pedidos.push(a); } }), reloj);
+  await p2.iniciar();
+  await p2.accionEmpleado('historial-laboral', { id: 7 });
+  await p2.corregirPeriodo({ id: 3, from: '2026-12-10', to: null }, { desde: '2026-12-05', hasta: null });
+  assert.equal(pedidos.length, 1);
+});
+
+test('historial: la corrección de un período dice el inicio y el fin, antes y después', () => {
+  assert.deepEqual(describirCambio({ action: 'EMPLOYMENT_PERIOD_CORRECTED', changes: {
+    employee: { before: null, after: 'A1 · Ana' },
+    startDate: { before: '2026-12-10', after: '2026-12-01' } } }).detalles,
+  ['Empleado: A1 · Ana', 'Inicio: 10/12/2026 → 01/12/2026']);
+});
+
 test('feriados: mismas reglas que el servidor y el día de la semana correcto', () => {
   assert.equal(problemaDeFeriado({ fecha: '2027-11-02', nombre: 'Independencia de Cuenca' }), null);
   assert.match(problemaDeFeriado({ fecha: '', nombre: 'X' }), /fecha/);
@@ -821,7 +885,7 @@ test('marcaciones: una fila por marca, hora local, origen y motivo en palabras; 
   const motivos = { OLVIDO: 'Olvidó marcar' };
   assert.deepEqual(filaDeMarca(marcaCruda(), motivos), { id: 1, fecha: '16/12/2026', hora: '08:03', codigo: 'A1',
     empleado: 'Ana', tipo: 'Entrada', origen: 'Celular', sede: 'Matriz', otraSede: false, teletrabajo: false,
-    fueraDeZona: false, foto: true, anulada: false, motivo: '', autocorreccion: false });
+    fueraDeZona: false, foto: true, borrada: false, anulada: false, motivo: '', autocorreccion: false });
   const [cabecera, primera, manual] = csvMarcas([marcaCruda(),
     marcaCruda({ id: 2, type: 'SALIDA', at: '2026-12-16T22:10:00Z', origin: 'MANUAL', site: null, withPhoto: false,
       reason: 'OLVIDO', selfCorrection: true })], motivos).split('\r\n');
@@ -1211,4 +1275,120 @@ test('cambiar a la vista por período: empieza con este mes y pide el resumen', 
   await p.elegirPeriodo({ desde: '2026-12-10', hasta: '2026-12-01' });   // al revés: no pide
   assert.equal(pedidos.length, 1);
   assert.match(vista.ultima('mostrarErrorPeriodo').args[0], /posterior/);
+});
+
+// ---------- Aviso de privacidad ----------
+test('aviso: mismos límites que el servidor', () => {
+  const bien = { texto: 'Aviso', contacto: '', dias: 90 };
+  assert.equal(problemaDeAviso(bien), null);
+  assert.match(problemaDeAviso({ ...bien, texto: '   ' }), /texto/);
+  assert.match(problemaDeAviso({ ...bien, texto: 'x'.repeat(8001) }), /8000/);
+  assert.match(problemaDeAviso({ ...bien, contacto: 'x'.repeat(201) }), /200/);
+  assert.match(problemaDeAviso({ ...bien, dias: 29 }), /30 a 365/);
+  assert.match(problemaDeAviso({ ...bien, dias: 366 }), /30 a 365/);
+  assert.match(problemaDeAviso({ ...bien, dias: Number.NaN }), /30 a 365/);
+});
+
+test('aviso: la ficha dice qué versión aceptó y si puede marcar', () => {
+  const fecha = (v) => `[${v}]`;
+  assert.equal(nombreVersionAviso('base-1'), 'la plantilla base (v1)');
+  assert.equal(nombreVersionAviso('empresa-3'), 'la versión 3');
+  assert.equal(textoAcuseAviso({ acceptedVersion: 'empresa-3', acceptedAt: 'x', upToDate: true }, fecha),
+    'Aceptó la versión 3 el [x].');
+  assert.match(textoAcuseAviso({ acceptedVersion: null, acceptedAt: null, upToDate: false }, fecha),
+    /^Todavía no acepta el aviso\. No puede marcar/);
+  assert.match(textoAcuseAviso({ acceptedVersion: 'base-1', acceptedAt: 'x', upToDate: false }, fecha),
+    /plantilla base \(v1\) el \[x\], pero ya hay una nueva/);
+});
+
+test('historial: la publicación del aviso dice la versión de antes y la de ahora', () => {
+  assert.deepEqual(describirCambio({ action: 'PRIVACY_NOTICE_PUBLISHED', changes: {
+    version: { before: 'base-1', after: 'empresa-1' },
+    retentionDays: { before: 90, after: 60 },
+  } }), { accion: 'Publicó el aviso de privacidad', detalles: [
+    'Aviso: la plantilla base (v1) → la versión 1',
+    'Días que se guardan fotos y ubicación: 90 días → 60 días',
+  ] });
+});
+
+test('publicar el aviso: pide confirmar y envía la versión que se leyó', async () => {
+  const pedidos = [];
+  const v = vistaFalsa({ confirmar: Promise.resolve(true) });
+  const p = new PanelPresenter(v, modelo({
+    publicarAviso: async (b) => { pedidos.push(b); return { ...AVISO_BASE, version: 'empresa-1', number: 1, byDefault: false }; },
+  }), reloj);
+  await p.iniciar();
+  await p.cargarAviso();
+  await p.publicarAviso({ texto: 'Nuevo', contacto: 'rrhh@demo.ec', dias: 60 });
+  assert.match(v.ultima('confirmar').args[0], /volver|deberán leerla/);
+  assert.deepEqual(pedidos, [{ texto: 'Nuevo', contacto: 'rrhh@demo.ec', dias: 60, version: 'base-1' }]);
+  assert.equal(v.ultima('mostrarAviso').args[0].version, 'empresa-1');
+  assert.match(v.ultima('mostrarExito').args[0], /versión 1/);
+});
+
+test('publicar el aviso: un borrador mal no llega al servidor', async () => {
+  let pedidos = 0;
+  const v = vistaFalsa({ confirmar: Promise.resolve(true) });
+  const p = new PanelPresenter(v, modelo({ publicarAviso: async () => { pedidos++; } }), reloj);
+  await p.iniciar();
+  await p.publicarAviso({ texto: '', contacto: '', dias: 90 });
+  assert.equal(pedidos, 0);
+  assert.match(v.ultima('mostrarErrorAviso').args[0], /texto/);
+});
+
+test('publicar el aviso: si otra administradora publicó antes, muestra la suya', async () => {
+  let leidas = 0;
+  const v = vistaFalsa({ confirmar: Promise.resolve(true) });
+  const p = new PanelPresenter(v, modelo({
+    aviso: async () => { leidas++; return leidas > 1 ? { ...AVISO_BASE, version: 'empresa-2' } : AVISO_BASE; },
+    publicarAviso: async () => { throw errorApi(409, 'AVISO_CAMBIO', 'El aviso cambió.'); },
+  }), reloj);
+  await p.iniciar();
+  await p.cargarAviso();
+  await p.publicarAviso({ texto: 'Nuevo', contacto: '', dias: 90 });
+  assert.equal(v.ultima('mostrarErrorAviso').args[0], 'El aviso cambió.');
+  assert.equal(v.ultima('mostrarAviso').args[0].version, 'empresa-2');
+});
+
+test('ficha: el estado del aviso no se pinta en la ficha de otro empleado', async () => {
+  // La vista falsa no guarda propiedades: aquí basta un objeto con la ficha abierta (la del empleado 8)
+  const vista = { empleadoFicha: { id: 8 }, mostrarAcuseAviso: (t) => { vista.texto = t; } };
+  const p = new PanelPresenter(vista, modelo(), reloj);
+  await p.mostrarAcuseAviso(7);
+  assert.equal(vista.texto, undefined);
+  await p.mostrarAcuseAviso(8);
+  assert.match(vista.texto, /Todavía no acepta/);
+});
+
+// ---------- Fotos y ubicación borradas por plazo ----------
+test('lugar: una marca con la ubicación borrada por plazo no pasa a «fuera de zona» ni a «sin ubicación»', () => {
+  const vacia = { latitud: null, longitud: null, precisionM: null, distanciaM: null };
+  const enLaOficina = lugar({ origen: 'DESK', sede: 'Matriz', datosBorrados: true,
+    ubicacion: { ...vacia, fueraDeZona: false } });
+  assert.equal(enLaOficina.fueraDeZona, false);   // sin el sello, esto salía «fuera de zona»
+  assert.equal(enLaOficina.borrada, true);
+  assert.equal(enLaOficina.mapa, null);
+  assert.equal(enLaOficina.sede, 'Matriz');
+  // Lo que se decidió al marcar se respeta: si fue fuera de zona, lo sigue siendo
+  assert.equal(lugar({ origen: 'REMOTE', datosBorrados: true, ubicacion: { ...vacia, fueraDeZona: true } }).fueraDeZona,
+    true);
+  // La de la tablet solo pierde la foto
+  assert.equal(lugar({ origen: 'TABLET', ubicacion: null, datosBorrados: true }).borrada, true);
+  // Sin sello, sigue como siempre: sin coordenadas es «sin ubicación» y fuera de zona
+  assert.equal(lugar({ origen: 'DESK', ubicacion: { ...vacia, fueraDeZona: true } }).fueraDeZona, true);
+});
+
+test('marcaciones: la foto borrada por plazo se dice así en la tabla y en el CSV', () => {
+  const borrada = marcaCruda({ withPhoto: false, dataPurged: true });
+  assert.equal(filaDeMarca(borrada).borrada, true);
+  const [, fila] = csvMarcas([borrada]).split('\r\n');
+  assert.match(fila, /"Borrada por plazo"/);
+  const [, sinFoto] = csvMarcas([marcaCruda({ withPhoto: false })]).split('\r\n');
+  assert.doesNotMatch(sinFoto, /Borrada/);
+});
+
+test('publicar el aviso con menos días avisa que lo más antiguo se borra esta madrugada', () => {
+  assert.doesNotMatch(confirmacionAviso(90, 90), /madrugada/);
+  assert.doesNotMatch(confirmacionAviso(120, 90), /madrugada/);
+  assert.match(confirmacionAviso(30, 90), /de 90 a 30 días: las fotos y ubicaciones de más de 30 días se borrarán esta madrugada/);
 });

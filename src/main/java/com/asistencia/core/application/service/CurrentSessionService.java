@@ -1,6 +1,7 @@
 package com.asistencia.core.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
+import com.asistencia.core.application.PrivacyNoticeProvider;
 import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.application.port.in.CurrentSessionUseCase;
 import com.asistencia.core.application.port.out.CompanyRepository;
@@ -28,12 +29,15 @@ public class CurrentSessionService implements CurrentSessionUseCase {
     private final SessionRules reglas;
     private final RemoteWorkRepository teletrabajo;
     private final AttendanceRules reglasAsistencia;
+    private final PrivacyNoticeProvider avisosPrivacidad;
     private final Clock reloj;
 
     public CurrentSessionService(EmployeeSessionRepository sesiones, EmployeeRepository empleados,
                                  CompanyRepository companies, SecretProtector secretos,
                                  SessionRules reglas, RemoteWorkRepository teletrabajo,
-                                 AttendanceRules reglasAsistencia, Clock reloj) {
+                                 AttendanceRules reglasAsistencia, PrivacyNoticeProvider avisosPrivacidad,
+                                 Clock reloj) {
+        this.avisosPrivacidad = avisosPrivacidad;
         this.teletrabajo = teletrabajo;
         this.reglasAsistencia = reglasAsistencia;
         this.sesiones = sesiones;
@@ -60,6 +64,7 @@ public class CurrentSessionService implements CurrentSessionUseCase {
         Company company = companies.byId(empleado.companyId())
                 .orElseThrow(() -> new DomainException(CoreError.SESION_INVALIDA));
         boolean teletrabajoHoy = teletrabajo.enTeletrabajo(empleado.id(), reglasAsistencia.diaDe(reloj.instant()));
-        return new SessionProfile(empleado, CompanyBrandingService.toBranding(company), teletrabajoHoy);
+        boolean avisoPendiente = !avisosPrivacidad.aceptado(empleado.companyId(), empleado.id());
+        return new SessionProfile(empleado, CompanyBrandingService.toBranding(company), teletrabajoHoy, avisoPendiente);
     }
 }

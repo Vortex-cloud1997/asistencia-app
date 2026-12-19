@@ -29,6 +29,11 @@ public record EmploymentPeriod(Long id, Long companyId, Long employeeId, LocalDa
         return new EmploymentPeriod(id, companyId, employeeId, desde, fin);
     }
 
+    /** Las mismas fechas corregidas (un error al escribir el ingreso o la baja). */
+    EmploymentPeriod conFechas(LocalDate nuevoDesde, LocalDate nuevoHasta) {
+        return new EmploymentPeriod(id, companyId, employeeId, nuevoDesde, nuevoHasta);
+    }
+
     EmploymentPeriod reabierto() {
         return new EmploymentPeriod(id, companyId, employeeId, desde, null);
     }

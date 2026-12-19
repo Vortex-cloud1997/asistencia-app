@@ -11,6 +11,15 @@ import {
 
 const REFRESCAR_HOY_MS = 30_000;
 
+/** Al publicar con menos días, se dice claro que lo más antiguo se borra esa madrugada y no se recupera. */
+export function confirmacionAviso(diasNuevos, diasAntes) {
+  const base = '¿Publicar esta versión del aviso? Todos los empleados deberán leerla y tocar «Entendido» antes de '
+    + 'su próxima marca. La versión anterior queda guardada.';
+  if (diasAntes == null || diasNuevos >= diasAntes) return base;
+  return `${base} Bajas de ${diasAntes} a ${diasNuevos} días: las fotos y ubicaciones de más de ${diasNuevos} días `
+    + 'se borrarán esta madrugada y no se pueden recuperar.';
+}
+
 const RELOJ = { cada: (f, ms) => setInterval(f, ms), parar: (id) => clearInterval(id) };
 
 export class PanelPresenter {
@@ -814,8 +823,7 @@ export class PanelPresenter {
       this.vista.mostrarErrorAviso(problema);
       return;
     }
-    if (!(await this.vista.confirmar('¿Publicar esta versión del aviso? Todos los empleados deberán leerla y tocar '
-      + '«Entendido» antes de su próxima marca. La versión anterior queda guardada.', 'Publicar'))) return;
+    if (!(await this.vista.confirmar(confirmacionAviso(borrador.dias, this.aviso?.retentionDays), 'Publicar'))) return;
     try {
       this.aviso = await this.modelo.publicarAviso({ ...borrador, version: this.aviso?.version });
       this.vista.mostrarAviso(this.aviso);

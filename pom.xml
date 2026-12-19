@@ -58,6 +58,11 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
         </dependency>
+        <!-- Tareas programadas: el borrado diario de fotos y ubicaciones vencidas (aviso de privacidad) -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-scheduler</artifactId>
+        </dependency>
         <!-- bcrypt para los PIN: pequeña, sin dependencias, funciona también en nativo -->
         <dependency>
             <groupId>org.mindrot</groupId>

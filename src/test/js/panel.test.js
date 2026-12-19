@@ -7,7 +7,7 @@ import {
   problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
   nombreVersionAviso, problemaDeAviso, textoAcuseAviso,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
-import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
+import { PanelPresenter, conCelular, confirmacionAviso } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
   coincide, csv, csvMarcas, csvPeriodo, filaDeMarca, filtrarFilas, horasYMinutos, iniciales, indicadores,
   MARCAS_EN_PANTALLA, periodoPredefinido,
@@ -442,7 +442,7 @@ const desdeCelular = (empleadoId, nombre, tipo, hhmmUtc, ubicacion) => ({
 test('lugar: tablet, celular en zona, celular lejos y celular sin ubicación', () => {
   assert.deepEqual(lugar({ origen: 'TABLET', ubicacion: null }),
     { origen: 'Tablet', distancia: null, precision: null, fueraDeZona: false, mapa: null, sede: null, otraSede: false,
-      teletrabajo: false });
+      teletrabajo: false, borrada: false });
   const enZona = lugar({ origen: 'DESK',
     ubicacion: { latitud: -2.17, longitud: -79.92, precisionM: 18, distanciaM: 55, fueraDeZona: false } });
   assert.equal(enZona.origen, 'Celular');
@@ -885,7 +885,7 @@ test('marcaciones: una fila por marca, hora local, origen y motivo en palabras; 
   const motivos = { OLVIDO: 'Olvidó marcar' };
   assert.deepEqual(filaDeMarca(marcaCruda(), motivos), { id: 1, fecha: '16/12/2026', hora: '08:03', codigo: 'A1',
     empleado: 'Ana', tipo: 'Entrada', origen: 'Celular', sede: 'Matriz', otraSede: false, teletrabajo: false,
-    fueraDeZona: false, foto: true, anulada: false, motivo: '', autocorreccion: false });
+    fueraDeZona: false, foto: true, borrada: false, anulada: false, motivo: '', autocorreccion: false });
   const [cabecera, primera, manual] = csvMarcas([marcaCruda(),
     marcaCruda({ id: 2, type: 'SALIDA', at: '2026-12-16T22:10:00Z', origin: 'MANUAL', site: null, withPhoto: false,
       reason: 'OLVIDO', selfCorrection: true })], motivos).split('\r\n');
@@ -1358,4 +1358,37 @@ test('ficha: el estado del aviso no se pinta en la ficha de otro empleado', asyn
   assert.equal(vista.texto, undefined);
   await p.mostrarAcuseAviso(8);
   assert.match(vista.texto, /Todavía no acepta/);
+});
+
+// ---------- Fotos y ubicación borradas por plazo ----------
+test('lugar: una marca con la ubicación borrada por plazo no pasa a «fuera de zona» ni a «sin ubicación»', () => {
+  const vacia = { latitud: null, longitud: null, precisionM: null, distanciaM: null };
+  const enLaOficina = lugar({ origen: 'DESK', sede: 'Matriz', datosBorrados: true,
+    ubicacion: { ...vacia, fueraDeZona: false } });
+  assert.equal(enLaOficina.fueraDeZona, false);   // sin el sello, esto salía «fuera de zona»
+  assert.equal(enLaOficina.borrada, true);
+  assert.equal(enLaOficina.mapa, null);
+  assert.equal(enLaOficina.sede, 'Matriz');
+  // Lo que se decidió al marcar se respeta: si fue fuera de zona, lo sigue siendo
+  assert.equal(lugar({ origen: 'REMOTE', datosBorrados: true, ubicacion: { ...vacia, fueraDeZona: true } }).fueraDeZona,
+    true);
+  // La de la tablet solo pierde la foto
+  assert.equal(lugar({ origen: 'TABLET', ubicacion: null, datosBorrados: true }).borrada, true);
+  // Sin sello, sigue como siempre: sin coordenadas es «sin ubicación» y fuera de zona
+  assert.equal(lugar({ origen: 'DESK', ubicacion: { ...vacia, fueraDeZona: true } }).fueraDeZona, true);
+});
+
+test('marcaciones: la foto borrada por plazo se dice así en la tabla y en el CSV', () => {
+  const borrada = marcaCruda({ withPhoto: false, dataPurged: true });
+  assert.equal(filaDeMarca(borrada).borrada, true);
+  const [, fila] = csvMarcas([borrada]).split('\r\n');
+  assert.match(fila, /"Borrada por plazo"/);
+  const [, sinFoto] = csvMarcas([marcaCruda({ withPhoto: false })]).split('\r\n');
+  assert.doesNotMatch(sinFoto, /Borrada/);
+});
+
+test('publicar el aviso con menos días avisa que lo más antiguo se borra esta madrugada', () => {
+  assert.doesNotMatch(confirmacionAviso(90, 90), /madrugada/);
+  assert.doesNotMatch(confirmacionAviso(120, 90), /madrugada/);
+  assert.match(confirmacionAviso(30, 90), /de 90 a 30 días: las fotos y ubicaciones de más de 30 días se borrarán esta madrugada/);
 });

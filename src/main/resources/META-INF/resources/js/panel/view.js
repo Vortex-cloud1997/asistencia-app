@@ -731,6 +731,7 @@ export class PanelView {
         f.otraSede ? ['chip--neutro', 'Otra sede'] : null,
         f.teletrabajo ? ['chip--neutro', 'Teletrabajo'] : null,
         f.fueraDeZona ? ['chip--ambar', 'Fuera de zona'] : null,
+        f.borrada ? ['chip--neutro', 'Foto y ubicación borradas por plazo'] : null,
       ].filter(Boolean);
       detalle.firstChild.append(...chips.map(([clase, texto]) => crear('span', `chip ${clase}`, texto)));
       tr.append(texto(f.fecha), texto(f.hora), persona, texto(f.tipo), texto(f.origen), texto(f.sede), detalle);
@@ -1936,7 +1937,11 @@ function marcacion(instante, lugar, conSede) {
     if (lugar.precision) {
       detalle.title = `Precisión del GPS: ${lugar.precision}`;
     }
-    if (lugar.origen !== 'Tablet' && !lugar.mapa) {
+    if (lugar.borrada) {
+      // Se borró por el plazo del aviso de privacidad: no es lo mismo que haber marcado sin ubicación
+      detalle.textContent = lugar.origen === 'Tablet' ? `${donde} · foto borrada por plazo`
+        : `${donde} · foto y ubicación borradas por plazo`;
+    } else if (lugar.origen !== 'Tablet' && !lugar.mapa) {
       detalle.textContent = `${lugar.origen} · sin ubicación`;
     }
     if (lugar.mapa) {

@@ -12,6 +12,7 @@ import com.asistencia.core.domain.model.PunchOrigin;
 import com.asistencia.core.domain.model.PunchType;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -69,7 +70,8 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
                         "select m.id, m.empleadoId, e.nombre, m.tipo, m.fechaHora, "
                                 + "case when m.foto is null then false else true end, "
                                 + "m.origen, m.latitud, m.longitud, m.precisionM, m.distanciaM, m.fueraDeZona, "
-                                + "s.nombre, m.otraSede, m.teletrabajo "
+                                + "s.nombre, m.otraSede, m.teletrabajo, "
+                                + "case when m.datosBorradosEn is null then false else true end "
                                 + "from PunchEntity m join m.empleado e "
                                 + "left join OfficeSiteEntity s on s.id = m.siteId "
                                 + "where m.companyId = :companyId and m.fechaHora >= :desde and m.fechaHora < :hasta "
@@ -119,9 +121,11 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
         // Proyección: ni fotos ni coordenadas salen de aquí; de la ubicación, solo si existe
         StringBuilder jpql = new StringBuilder(
                 "select m.id, m.empleadoId, e.codigo, e.nombre, m.tipo, m.fechaHora, m.origen, s.nombre, m.otraSede, "
-                        + "m.teletrabajo, m.fueraDeZona, case when m.latitud is null then true else false end, "
+                        // «Sin ubicación» solo si nunca la tuvo: si se borró por plazo, no cuenta como fuera de zona
+                        + "m.teletrabajo, m.fueraDeZona, "
+                        + "case when m.latitud is null and m.datosBorradosEn is null then true else false end, "
                         + "case when m.foto is null then false else true end, m.anuladaPor, c.motivo, "
-                        + "c.autocorreccion "
+                        + "c.autocorreccion, case when m.datosBorradosEn is null then false else true end "
                         + "from PunchEntity m join m.empleado e "
                         + "left join OfficeSiteEntity s on s.id = m.siteId "
                         + "left join PunchCorrectionEntity c on c.id = coalesce(m.anuladaPor, m.correccionId) "
@@ -155,7 +159,8 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
         boolean fueraDeZona = delCelular && (Boolean.TRUE.equals(f[10]) || Boolean.TRUE.equals(f[11]));
         return new RawPunch((Long) f[0], (Long) f[1], (String) f[2], (String) f[3], (PunchType) f[4], (Instant) f[5],
                 origen, (String) f[7], Boolean.TRUE.equals(f[8]), Boolean.TRUE.equals(f[9]), fueraDeZona,
-                (Boolean) f[12], f[13] != null, (PunchCorrection.Reason) f[14], Boolean.TRUE.equals(f[15]));
+                (Boolean) f[12], f[13] != null, (PunchCorrection.Reason) f[14], Boolean.TRUE.equals(f[15]),
+                Boolean.TRUE.equals(f[16]));
     }
 
     @Override
@@ -171,12 +176,41 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
                 : null;
         return new DailyRecord((Long) f[0], (Long) f[1], (String) f[2], Employee.inicialesDe((String) f[2]),
                 (PunchType) f[3], (Instant) f[4], (Boolean) f[5], origen, ubicacion, (String) f[12], (Boolean) f[13],
-                (Boolean) f[14]);
+                (Boolean) f[14], (Boolean) f[15]);
     }
 
     private static Double decimal(Object valor) {
         return valor == null ? null : ((BigDecimal) valor).doubleValue();
     }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Long> empresasConDatosPorBorrar() {
+        return ((List<Number>) getEntityManager().createNativeQuery(
+                        "select distinct company_id from marcacion where " + CON_DATOS_POR_BORRAR)
+                .getResultList()).stream().map(Number::longValue).toList();
+    }
+
+    @Override
+    @Transactional(Transactional.TxType.REQUIRES_NEW)
+    public int borrarFotosYUbicacion(Long companyId, Instant antesDe, Instant ahora, int lote) {
+        // SKIP LOCKED: si otra réplica ya tomó esas filas, esta sigue con otras en vez de esperarla
+        return getEntityManager().createNativeQuery(
+                        "update marcacion set foto = null, latitud = null, longitud = null, precision_m = null, "
+                                + "distancia_m = null, datos_borrados_en = :ahora "
+                                + "where id in (select id from marcacion where company_id = :companyId "
+                                + "and fecha_hora < :antesDe and " + CON_DATOS_POR_BORRAR
+                                + " order by fecha_hora limit :lote for update skip locked)")
+                .setParameter("ahora", ahora)
+                .setParameter("companyId", companyId)
+                .setParameter("antesDe", antesDe)
+                .setParameter("lote", lote)
+                .executeUpdate();
+    }
+
+    /** Las mismas condiciones que el índice parcial ix_marcacion_por_borrar (V25), para que la consulta lo use. */
+    private static final String CON_DATOS_POR_BORRAR = "datos_borrados_en is null "
+            + "and (foto is not null or latitud is not null or precision_m is not null or distancia_m is not null)";
 
     @Override
     public Optional<byte[]> fotoDe(Long marcacionId, Long companyId) {

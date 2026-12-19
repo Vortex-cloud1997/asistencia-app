@@ -92,20 +92,27 @@ export function iniciales(nombre) {
  * Desde dónde se marcó, listo para mostrar.
  * { origen: 'Tablet' | 'Celular', distancia: '55 m' | null, precision: '±18 m' | null,
  *   fueraDeZona: boolean, mapa: url de OpenStreetMap | null, sede: nombre | null, otraSede: boolean,
- *   teletrabajo: boolean }
+ *   teletrabajo: boolean, borrada: boolean }
+ * borrada: su foto (y en las del celular, su ubicación) se borró por el plazo del aviso de privacidad. Que no tenga
+ * coordenadas entonces no quiere decir «sin ubicación»: «fuera de zona» es solo lo que se decidió al marcar.
  * Origen: TABLET «Tablet» · DESK «Celular» (escaneó el QR de su PC) · REMOTE «App, sin QR» (teletrabajo con tablet) ·
  * MANUAL «Manual» (la agregó la ADMIN al corregir).
  */
-export function lugar({ origen, ubicacion, sede = null, otraSede = false, teletrabajo = false }) {
+export function lugar({ origen, ubicacion, sede = null, otraSede = false, teletrabajo = false, datosBorrados = false }) {
+  const borrada = Boolean(datosBorrados);
   if (origen === 'MANUAL') {
     return { origen: nombreOrigen(origen), distancia: null, precision: null, fueraDeZona: false, mapa: null,
-      sede: null, otraSede: false, teletrabajo: false };
+      sede: null, otraSede: false, teletrabajo: false, borrada: false };
   }
   if (origen !== 'DESK' && origen !== 'REMOTE') {
     return { origen: nombreOrigen(origen), distancia: null, precision: null, fueraDeZona: false, mapa: null, sede,
-      otraSede, teletrabajo: false };
+      otraSede, teletrabajo: false, borrada };
   }
   const u = ubicacion ?? {};
+  if (borrada) {
+    return { origen: nombreOrigen(origen), distancia: null, precision: null, fueraDeZona: Boolean(u.fueraDeZona),
+      mapa: null, sede, otraSede, teletrabajo, borrada };
+  }
   const conCoordenadas = u.latitud != null && u.longitud != null;
   return {
     origen: nombreOrigen(origen),
@@ -116,6 +123,7 @@ export function lugar({ origen, ubicacion, sede = null, otraSede = false, teletr
     sede,
     otraSede,
     teletrabajo,
+    borrada: false,
   };
 }
 
@@ -276,6 +284,7 @@ export function filaDeMarca(m, motivos = {}) {
     teletrabajo: m.remoteWork,
     fueraDeZona: m.outOfZone,
     foto: m.withPhoto,
+    borrada: Boolean(m.dataPurged),
     anulada: m.annulled,
     motivo: m.reason ? (motivos[m.reason] ?? m.reason) : '',
     autocorreccion: m.selfCorrection,
@@ -289,7 +298,7 @@ export function csvMarcas(marcas, motivos = {}) {
     'Fuera de zona', 'Foto', 'Motivo (manual)', 'Autocorrección']];
   for (const f of marcas.map((m) => filaDeMarca(m, motivos))) {
     lineas.push([f.fecha, f.hora, f.codigo, f.empleado, f.tipo, f.origen, f.sede, si(f.otraSede), si(f.teletrabajo),
-      si(f.fueraDeZona), si(f.foto), f.motivo, f.autocorreccion ? 'Sí' : '']);
+      si(f.fueraDeZona), f.borrada ? 'Borrada por plazo' : si(f.foto), f.motivo, f.autocorreccion ? 'Sí' : '']);
   }
   return aCsv(lineas);
 }

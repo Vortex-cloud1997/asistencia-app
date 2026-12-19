@@ -10,7 +10,7 @@ package com.asistencia.core.domain.model;
 public final class PrivacyNoticeTemplate {
 
     /** Súbela cada vez que cambie {@link #TEXTO}. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;   // 2: agrega la dirección de red (IP) de cada marca
 
     public static final String TEXTO = """
             Aviso de privacidad del registro de asistencia
@@ -22,15 +22,16 @@ public final class PrivacyNoticeTemplate {
             permisos y horas trabajadas), como lo exige la relación laboral. No se usan para otra cosa.
 
             Qué datos se registran: tu nombre y tu código de empleado; la fecha y la hora de cada marca; la sede o el \
-            equipo desde donde marcaste; y, cuando tu empresa lo tiene activado, la ubicación aproximada del celular \
-            y una foto al momento de marcar.
+            equipo desde donde marcaste; la dirección de red (IP) desde donde marcaste, como prueba de que estabas en \
+            la red de la empresa; y, cuando tu empresa lo tiene activado, la ubicación aproximada del celular y una \
+            foto al momento de marcar.
 
             La foto es solo un respaldo: no se usa para reconocerte de forma automática, no se compara con otras \
             fotos y no se genera ninguna huella o plantilla de tu rostro. Solo la mira una persona de Recursos \
             Humanos si hace falta aclarar una marca.
 
-            Cuánto tiempo se guardan: las fotos y las coordenadas se borran solas a los {dias} días de cada marca. \
-            Las marcas (fecha y hora) se guardan el tiempo que exige la ley laboral.
+            Cuánto tiempo se guardan: las fotos y la ubicación se borran solas a los {dias} días de cada marca. \
+            Las marcas (fecha, hora, sede y dirección de red) se guardan el tiempo que exige la ley laboral.
 
             Con quién se comparten: con nadie fuera de {empresa}. El proveedor de la aplicación solo los guarda y los \
             procesa por encargo de {empresa}, sin usarlos para nada propio.

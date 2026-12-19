@@ -1,5 +1,6 @@
 package com.asistencia;
 
+import com.asistencia.core.domain.model.PrivacyNoticeTemplate;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -31,7 +32,7 @@ import static org.hamcrest.Matchers.nullValue;
 class PrivacyTest {
 
     private static final String PIN = "7395";
-    private static final String BASE = "base-1";
+    private static final String BASE = "base-" + PrivacyNoticeTemplate.VERSION;
 
     private static RequestSpecification panel(String sesion) {
         return given().cookie("admin_session", sesion).contentType(ContentType.JSON);
@@ -90,6 +91,7 @@ class PrivacyTest {
                 .body("text", containsString("Empresa pv-bloqueo"))
                 .body("text", containsString("Recursos Humanos de Empresa pv-bloqueo"))
                 .body("text", containsString("90 días"))
+                .body("text", containsString("dirección de red (IP)"))
                 .body("text", not(containsString("{")));
 
         aceptar(ana.sesion(), BASE).then().statusCode(200).body("accepted", is(true)).body("acceptedAt", notNullValue());

@@ -17,10 +17,13 @@ public interface DailyReportUseCase {
      * La foto no viaja aquí: {@code conFoto} indica si se puede pedir aparte por {@code marcacionId}.
      * {@code sede}: dónde se marcó (null si fue fuera de zona); {@code otraSede}: no era la del empleado;
      * {@code teletrabajo}: fuera de las sedes en un día de teletrabajo. {@code origen} REMOTE: desde la app, sin QR.
+     * {@code datosBorrados}: su foto y su ubicación se borraron por el plazo del aviso de privacidad (que no tenga
+     * coordenadas no quiere decir que haya marcado sin ubicación).
      */
     record DailyRecord(Long marcacionId, Long empleadoId, String nombre, String iniciales,
                        PunchType tipo, Instant fechaHora, boolean conFoto,
-                       PunchOrigin origen, Location ubicacion, String sede, boolean otraSede, boolean teletrabajo) {
+                       PunchOrigin origen, Location ubicacion, String sede, boolean otraSede, boolean teletrabajo,
+                       boolean datosBorrados) {
     }
 
     /**

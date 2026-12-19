@@ -59,6 +59,13 @@ public interface AttendanceConfig {
         /** Días que se guardan fotos y coordenadas si la empresa no publicó su aviso (asistencia.privacidad.dias-fotos). */
         @WithDefault("90")
         int diasFotos();
+
+        /**
+         * Cuándo corre el borrado diario de fotos y ubicaciones vencidas, en la zona de asistencia.zona-horaria
+         * (asistencia.privacidad.borrado-cron; formato de Quartz: segundo minuto hora día mes día-de-semana).
+         */
+        @WithDefault("0 0 2 * * ?")
+        String borradoCron();
     }
 
     interface Ubicacion {

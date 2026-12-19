@@ -97,16 +97,23 @@ public class ManagePunchCorrectionsService implements ManagePunchCorrectionsUseC
     @Override
     @Transactional
     public void anular(Long companyId, Long punchId, Reason motivo, String nota, Actor quien, String ip) {
-        PunchRef marca = marcaciones.deLaEmpresa(companyId, punchId == null ? -1L : punchId)
+        Long id = punchId == null ? -1L : punchId;
+        PunchRef antes = marcaciones.deLaEmpresa(companyId, id)
                 .orElseThrow(() -> new DomainException(CoreError.MARCACION_NO_ENCONTRADA));
-        Employee empleado = bloqueado(companyId, marca.empleadoId());
+        Employee empleado = bloqueado(companyId, antes.empleadoId());
+        // Se vuelve a leer DESPUÉS del bloqueo: si otra ADMIN la anuló mientras esperábamos, aquí ya se ve
+        PunchRef marca = marcaciones.deLaEmpresa(companyId, id)
+                .orElseThrow(() -> new DomainException(CoreError.MARCACION_NO_ENCONTRADA));
         if (marca.anulada()) {
             throw new DomainException(CoreError.MARCACION_YA_ANULADA);
         }
         PunchCorrection correccion = correcciones.guardar(PunchCorrection.anularDesdePanel(companyId, empleado.id(),
                 marca.id(), marca.fechaHora(), motivo, nota, quien.id(), autocorreccion(companyId, empleado.id(), quien),
                 reloj.instant(), reglas.zonaHoraria()));
-        marcaciones.anular(marca.id(), correccion.id());
+        // Segundo candado: si no cambió ninguna fila, alguien se adelantó; se deshace todo (corrección incluida)
+        if (!marcaciones.anular(marca.id(), correccion.id())) {
+            throw new DomainException(CoreError.MARCACION_YA_ANULADA);
+        }
         auditar(companyId, quien, ip, CoreAuditAction.PUNCH_ANNULLED, marca.id(), empleado, correccion,
                 Change.quitado(marca.tipo().name()), Change.quitado(local(marca.fechaHora())));
     }

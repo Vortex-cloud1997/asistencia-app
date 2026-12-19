@@ -150,6 +150,36 @@ class PunchCorrectionsTest {
     }
 
     @Test
+    void nadieSeDesvinculaParaCorregirse() {
+        String empresa = "co-desvinc";
+        String admin = empresaEnEscritorio(empresa);
+        int ana = panel(admin).body(Map.of("code", "A1", "name", "Ana", "punchMode", "TABLET",
+                "startDate", hoy().withDayOfMonth(1).toString())).post("/api/admin/employees").then().statusCode(201)
+                .extract().path("id");
+        int beto = panel(admin).body(Map.of("code", "B1", "name", "Beto", "punchMode", "TABLET"))
+                .post("/api/admin/employees").then().statusCode(201).extract().path("id");
+        int yo = panel(admin).get("/api/admin/administrators").then().extract()
+                .path("find { it.email == 'admin@" + empresa + ".test' }.id");
+        String vinculo = "/api/admin/administrators/" + yo + "/employee";
+        String otraAdmin = otra(admin, empresa, "Luisa", "ADMIN");
+
+        // Vincularse a sí misma sí (endurece el control)…
+        panel(admin).body(Map.of("employeeId", ana)).post(vinculo).then().statusCode(204);
+        // …pero no quitárselo ni cambiarlo: así no se esquiva la regla de autocorrección
+        Map<String, Object> sinEmpleado = new HashMap<>();
+        sinEmpleado.put("employeeId", null);
+        panel(admin).body(sinEmpleado).post(vinculo).then().statusCode(409).body("motivo", is("VINCULO_PROPIO"));
+        panel(admin).body(Map.of("employeeId", beto)).post(vinculo).then().statusCode(409)
+                .body("motivo", is("VINCULO_PROPIO"));
+        manual(admin, ana, hoy(), "00:00", "ENTRADA", "OLVIDO").then().statusCode(403)
+                .body("motivo", is("AUTOCORRECCION_NO_PERMITIDA"));
+
+        // Otra ADMIN sí puede cambiarlo (y queda en el historial)
+        panel(otraAdmin).body(sinEmpleado).post(vinculo).then().statusCode(204);
+        panel(admin).get("/api/admin/audit?action=ADMINISTRATOR_EMPLOYEE_LINKED").then().body("$", hasSize(2));
+    }
+
+    @Test
     void soporteYLecturaVenPeroNoCorrigen() {
         String empresa = "co-roles";
         String admin = empresaEnEscritorio(empresa);

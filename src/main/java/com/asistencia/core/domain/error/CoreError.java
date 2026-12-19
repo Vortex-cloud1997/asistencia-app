@@ -136,6 +136,8 @@ public enum CoreError implements ErrorCode {
     SIN_PERMISO(FORBIDDEN, "Tu rol no permite esta acción."),
     ULTIMO_ADMINISTRADOR(CONFLICT, "Debe quedar al menos una administradora con rol de administración."),
     EMPLEADO_YA_VINCULADO(CONFLICT, "Ese empleado ya está vinculado a otra persona del panel."),
+    VINCULO_PROPIO(CONFLICT, "No puedes quitar ni cambiar tu propio vínculo con un empleado: pídeselo a otra persona "
+            + "con Administración."),
     OPERACION_SOBRE_SI_MISMA(CONFLICT, "No puedes cambiar tu propio rol ni darte de baja.");
 
     private final ErrorCategory category;

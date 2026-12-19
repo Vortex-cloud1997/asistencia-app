@@ -159,8 +159,8 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
     }
 
     @Override
-    public void anular(Long marcacionId, Long correccionId) {
-        update("anuladaPor = ?1 where id = ?2 and anuladaPor is null", correccionId, marcacionId);
+    public boolean anular(Long marcacionId, Long correccionId) {
+        return update("anuladaPor = ?1 where id = ?2 and anuladaPor is null", correccionId, marcacionId) == 1;
     }
 
     private static DailyRecord aRegistro(Object[] f) {

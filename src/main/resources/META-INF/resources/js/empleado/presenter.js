@@ -1,5 +1,4 @@
 import { esTokenDeAsistencia } from '../shared/qr.js';
-import { hoyIso } from '../shared/tiempo.js';
 import { PROBLEMAS_UBICACION, seguirUbicacion } from '../shared/ubicacion.js';
 import { diasDelMes, lineaDeHoy, mesesDisponibles, nombreDelMes, totalesDelMes } from './asistencia.js';
 import { problemaDePin } from './model.js';
@@ -392,9 +391,10 @@ export class EmpleadoPresenter {
     }
   }
 
+  /** El mes actual lo dice el servidor (sin «mes»), no el reloj del celular, que puede estar mal. */
   abrirMisMarcaciones() {
     if (this.marcando) return undefined;
-    this.meses = mesesDisponibles(hoyIso());
+    this.meses = [];
     this.mesVisto = 0;
     this.mostrar('mis-marcaciones');
     return this.cargarMes();
@@ -402,6 +402,7 @@ export class EmpleadoPresenter {
 
   /** paso: -1 = el mes anterior, 1 = el siguiente; nunca fuera de los que puede ver. */
   cambiarMes(paso) {
+    if (!this.meses.length) return this.cargarMes();   // el primero no llegó (sin conexión): se reintenta
     const indice = this.mesVisto - paso;
     if (indice < 0 || indice >= this.meses.length) return undefined;
     this.mesVisto = indice;
@@ -410,12 +411,13 @@ export class EmpleadoPresenter {
 
   async cargarMes() {
     const mio = this.nuevoCiclo();   // un toque rápido en ‹ › descarta la respuesta anterior
-    const mes = this.meses[this.mesVisto];
+    const mes = this.meses[this.mesVisto] ?? null;   // null: el que el servidor considera actual
     this.vista.mostrarErrorMes(null);
     try {
       const datos = await this.modelo.miMes(mes);
       if (mio !== this.ciclo) return;
-      this.vista.mostrarMes({ nombre: nombreDelMes(mes), totales: totalesDelMes(datos), dias: diasDelMes(datos),
+      if (!this.meses.length) this.meses = mesesDisponibles(`${datos.month}-01`);
+      this.vista.mostrarMes({ nombre: nombreDelMes(datos.month), totales: totalesDelMes(datos), dias: diasDelMes(datos),
         anterior: this.mesVisto < this.meses.length - 1, siguiente: this.mesVisto > 0 });
     } catch (error) {
       if (mio !== this.ciclo) return;

@@ -160,7 +160,10 @@ class MyAttendanceTest {
         String admin = empresaEnEscritorio("ma-meses");
         DeskPunchTest.Empleado ana = empleado("ma-meses", admin, "A1");
         YearMonth actual = YearMonth.from(hoy());
+        // Sin «mes», el actual: la app toma de aquí el mes (no del reloj del celular), como «AAAA-MM»
+        app(ana).get(MIA).then().statusCode(200).body("month", is(actual.toString()));
         app(ana).get(MIA + "?mes=" + actual.minusMonths(2)).then().statusCode(200)
+                .body("month", is(actual.minusMonths(2).toString()))
                 .body("days", hasSize(actual.minusMonths(2).lengthOfMonth()))
                 // antes de su ingreso no hay nada que contar
                 .body("days.status", everyItem(is("NO_APLICA")));

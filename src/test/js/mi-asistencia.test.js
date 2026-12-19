@@ -4,7 +4,6 @@ import {
   diasDelMes, estadoDelDia, lineaDeHoy, marcaEnPalabras, mesesDisponibles, nombreDelMes, totalesDelMes,
 } from '../../main/resources/META-INF/resources/js/empleado/asistencia.js';
 import { EmpleadoPresenter } from '../../main/resources/META-INF/resources/js/empleado/presenter.js';
-import { hoyIso } from '../../main/resources/META-INF/resources/js/shared/tiempo.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
 
 // Las horas van en UTC: 13:03Z es 08:03 en Ecuador
@@ -75,7 +74,8 @@ const modelo = (cambios = {}) => ({
   version: async () => ({ version: 'abc' }), perfil: async () => PERFIL, empresa: async () => EMPRESA,
   token: async () => ({ token: 'dcc7b458-199c-4060-a68a-b06afa634b64', estadoRed: 'EN_RED', renovarEnSegundos: 8 }),
   miHoy: async () => ({ today: dia({ punches: [marca()] }), notices: [] }),
-  miMes: async (mes) => ({ month: mes, controlled: true, totals: { workingDays: 0, attendedDays: 0,
+  // Sin «mes» responde el actual del servidor (aquí, a propósito, distinto del reloj de la máquina)
+  miMes: async (mes) => ({ month: mes ?? '2030-03', controlled: true, totals: { workingDays: 0, attendedDays: 0,
     justifiedDays: 0, absentDays: 0, lateCount: 0, lateMinutes: 0, incompleteWorkdays: 0 }, days: [] }),
   ...cambios,
 });
@@ -93,23 +93,25 @@ test('al entrar se ve la línea de hoy; si el servidor falla, no se muestra y la
   assert.equal(otra.ultima('mostrar').args[0], 'qr');
 });
 
-test('mis marcaciones: abre el mes actual, navega solo entre los 3 permitidos y al ocultarse se borra', async () => {
+test('mis marcaciones: el mes actual lo dice el servidor, navega solo entre los 3 permitidos y al ocultarse se borra', async () => {
   const pedidos = [];
   const vista = vistaFalsa({ estaOculta: false });
   const p = new EmpleadoPresenter(vista, modelo({ miMes: async (mes) => { pedidos.push(mes);
     return modelo().miMes(mes); } }), pwa, reloj);
   await p.iniciar();
   await p.abrirMisMarcaciones();
-  const meses = mesesDisponibles(hoyIso());
   assert.equal(vista.ultima('mostrar').args[0], 'mis-marcaciones');
-  assert.deepEqual(pedidos, [meses[0]]);
+  assert.deepEqual(pedidos, [null]);   // sin mes: no se confía en el reloj del celular
+  assert.equal(vista.ultima('mostrarMes').args[0].nombre, 'Marzo 2030');
   assert.equal(vista.ultima('mostrarMes').args[0].siguiente, false);
 
   await p.cambiarMes(-1);
   await p.cambiarMes(-1);
   await p.cambiarMes(-1);   // ya no hay más atrás: no se pide
-  assert.deepEqual(pedidos, meses);
+  assert.deepEqual(pedidos, [null, '2030-02', '2030-01']);
   assert.equal(vista.ultima('mostrarMes').args[0].anterior, false);
+  await p.cambiarMes(1);
+  assert.equal(pedidos.at(-1), '2030-02');
 
   p.cambioDeVisibilidad(true);
   assert.equal(vista.ultima('mostrar').args[0], 'cargando');

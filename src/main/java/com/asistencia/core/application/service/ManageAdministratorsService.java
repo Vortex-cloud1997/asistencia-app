@@ -146,6 +146,11 @@ public class ManageAdministratorsService implements ManageAdministratorsUseCase,
         if (Objects.equals(administradora.employeeId(), employeeId)) {
             return;   // ya era así: nada que guardar ni que auditar
         }
+        // El control solo se endurece: una puede vincularse a sí misma, pero no quitarse ni cambiarse el vínculo.
+        // Si no, bastaría con desvincularse para corregir sus propias marcas como si fueran de otra persona.
+        if (quien.esAdministradora(administratorId) && administradora.employeeId() != null) {
+            throw new DomainException(CoreError.VINCULO_PROPIO);
+        }
         boolean otraLoTiene = nuevo != null && administradoras.deEmpresa(companyId).stream()
                 .anyMatch(a -> !a.id().equals(administratorId) && a.esElEmpleado(employeeId));
         if (otraLoTiene) {

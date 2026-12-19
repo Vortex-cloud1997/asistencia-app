@@ -692,11 +692,13 @@ export class PanelView {
   /** Los selectores: todos los empleados (también los de baja) y, si hay más de una, las sedes. */
   prepararFiltrosMarcas(empleados, sedes) {
     const elegido = porId('marcas-empleado').value;
+    const sedeElegida = porId('marcas-sede').value;   // al volver a la pestaña se ve lo que de verdad filtra
     porId('marcas-empleado').replaceChildren(opcion('', 'Todos'), ...[...empleados]
       .sort((a, b) => a.name.localeCompare(b.name, 'es'))
       .map((e) => opcion(e.id, `${e.name} (${e.code})${e.active ? '' : ' · de baja'}`)));
     porId('marcas-empleado').value = elegido;
     porId('marcas-sede').replaceChildren(opcion('', 'Todas'), ...sedes.map((s) => opcion(s.id, s.name)));
+    porId('marcas-sede').value = sedeElegida;
     porId('campo-marcas-sede').hidden = sedes.length < 2;
   }
 
@@ -1168,6 +1170,11 @@ export class PanelView {
     const vinculado = empleados.find((e) => e.id === administradora.employeeId);
     if (!active) {
       vinculo.firstChild.append(crear('span', null, vinculado ? vinculado.name : '—'));
+    } else if (esElla && vinculado) {
+      // Su propio vínculo no lo cambia ella (lo hace otra ADMIN): así nadie se desvincula para corregirse
+      const texto = crear('span', null, `${vinculado.name} (${vinculado.code})`);
+      texto.title = 'Solo otra persona con Administración puede cambiarlo';
+      vinculo.firstChild.append(texto);
     } else {
       const actual = administradora.employeeId == null ? '' : String(administradora.employeeId);
       const selector = crear('select', 'selector-tabla');

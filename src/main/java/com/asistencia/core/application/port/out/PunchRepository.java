@@ -34,8 +34,12 @@ public interface PunchRepository {
      */
     List<RawPunch> crudasEntre(Long companyId, Instant desde, Instant hasta, RawFilter filtro);
 
-    /** La tacha: queda guardada, pero ya no cuenta. */
-    void anular(Long marcacionId, Long correccionId);
+    /**
+     * La tacha: queda guardada, pero ya no cuenta.
+     *
+     * @return false si ya estaba anulada (no cambió nada)
+     */
+    boolean anular(Long marcacionId, Long correccionId);
 
     /** Lo justo para decidir si se puede anular. */
     record PunchRef(Long id, Long empleadoId, PunchType tipo, Instant fechaHora, boolean anulada) {

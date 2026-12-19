@@ -267,7 +267,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/administrators/{id}/role` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` · `400` · `401` · `403` · `404` · `409` |
 | `POST /api/admin/administrators/{id}/deactivate` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` · `401` · `403` · `404` · `409` |
 | `POST /api/admin/administrators/{id}/access-link` | `ADMIN_MANAGE` | Cookie `admin_session` | `201` enlace nuevo · `401` · `403` · `404` |
-| `POST /api/admin/administrators/{id}/employee` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` indica qué empleado es esa misma persona (`employeeId`, o null para quitarlo). Sirve para la regla de autocorrección: nadie corrige sus propias marcas si hay otra ADMIN activa · `401` · `403` · `404` · `409 EMPLEADO_YA_VINCULADO` |
+| `POST /api/admin/administrators/{id}/employee` | `ADMIN_MANAGE` | Cookie `admin_session` | `204` indica qué empleado es esa misma persona (`employeeId`, o null para quitarlo). Sirve para la regla de autocorrección: nadie corrige sus propias marcas si hay otra ADMIN activa. Una puede vincularse a sí misma, pero no quitarse ni cambiarse el vínculo (eso lo hace otra ADMIN) · `401` · `403` · `404` · `409` `EMPLEADO_YA_VINCULADO`/`VINCULO_PROPIO` |
 
 **Roles del panel.** En los endpoints de `/api/admin` la columna «Quién» indica el permiso que piden. Cada rol trae estos permisos (la tabla vive en `Administrator.Role`):
 
@@ -345,6 +345,7 @@ Todos los errores tienen la misma forma:
 | `AUTOCORRECCION_NO_PERMITIDA` | 403 | Una ADMIN intentó corregir sus propias marcas habiendo otra ADMIN activa que puede hacerlo |
 | `MARCACION_NO_ENCONTRADA` · `MARCACION_YA_ANULADA` | 404 · 409 | Anular una marca de otra empresa o inexistente; o que ya estaba anulada |
 | `EMPLEADO_YA_VINCULADO` | 409 | Ese empleado ya figura como la misma persona que otra administradora |
+| `VINCULO_PROPIO` | 409 | Una administradora intentó quitar o cambiar su propio vínculo con un empleado (solo otra ADMIN puede) |
 | `TOKEN_NO_EXISTE` · `TOKEN_VENCIDO` · `TOKEN_YA_USADO` | 422 | El QR no sirve |
 | `SIN_TOKEN` · `FOTO_INVALIDA` | 400 | Falta el token o la foto no es base64 válido |
 | `FOTO_MUY_GRANDE` | 413 | La foto supera 200 KB |

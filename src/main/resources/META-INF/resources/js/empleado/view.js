@@ -2,9 +2,9 @@ import QrScanner from '../../vendor/qr-scanner.min.js';
 import { aviso, crear, porId } from '../shared/dom.js';
 import { aplicarIdentidad as pintarIdentidad } from '../shared/identidad.js';
 import { borrarQr, dibujarQr } from '../shared/qr.js';
-import { fechaLarga, hora, relojEn } from '../shared/tiempo.js';
+import { fechaCorta, fechaLarga, hora, relojEn } from '../shared/tiempo.js';
 
-const VISTAS = ['cargando', 'sin-conexion', 'sin-empresa', 'login', 'pin', 'qr', 'mis-marcaciones'];
+const VISTAS = ['cargando', 'sin-conexion', 'sin-empresa', 'login', 'pin', 'qr', 'mis-marcaciones', 'aviso'];
 /** «marcar» (modo escritorio) usa la misma pantalla que «qr», sin el código y con el botón «Marcar». */
 const SECCION = { marcar: 'qr' };
 const PASOS_MARCAR = {
@@ -40,7 +40,7 @@ export class EmpleadoView {
   }
 
   alSalir(manejador) {
-    for (const id of ['salir', 'salir-pin', 'cambiar-empresa']) {
+    for (const id of ['salir', 'salir-pin', 'salir-aviso', 'cambiar-empresa']) {
       porId(id).addEventListener('click', () => manejador());
     }
   }
@@ -50,7 +50,17 @@ export class EmpleadoView {
   }
 
   alVolverACredencial(manejador) {
-    porId('volver-credencial').addEventListener('click', () => manejador());
+    for (const id of ['volver-credencial', 'volver-de-aviso']) {
+      porId(id).addEventListener('click', () => manejador());
+    }
+  }
+
+  alVerAviso(manejador) {
+    porId('ver-privacidad').addEventListener('click', () => manejador());
+  }
+
+  alAceptarAviso(manejador) {
+    porId('aceptar-aviso').addEventListener('click', () => manejador());
   }
 
   /** paso: -1 (mes anterior) o 1 (siguiente). */
@@ -208,6 +218,32 @@ export class EmpleadoView {
 
   limpiarPin() {
     porId('pin').value = '';
+  }
+
+  // ---------- Aviso de privacidad ----------
+  /**
+   * pendiente: debe tocar «Entendido» antes de marcar (sin «Volver»). Si ya lo aceptó, solo lo relee.
+   * El texto lo escribe la empresa: textContent, nunca innerHTML.
+   */
+  mostrarAviso({ texto, pendiente, aceptadoEn }) {
+    porId('aviso-texto').textContent = texto ?? '';
+    porId('aviso-pendiente').hidden = !pendiente;
+    porId('aceptar-aviso').hidden = !pendiente;
+    porId('aceptar-aviso').disabled = false;
+    porId('salir-aviso').hidden = !pendiente;
+    porId('volver-de-aviso').hidden = pendiente;
+    porId('aviso-aceptado').hidden = pendiente || !aceptadoEn;
+    porId('aviso-aceptado').textContent = aceptadoEn ? `Lo aceptaste el ${fechaCorta(aceptadoEn)}.` : '';
+    aviso(porId('error-aviso'), null);
+  }
+
+  /** Mientras se envía el «Entendido»: un solo toque. */
+  enviandoAviso(enviando) {
+    porId('aceptar-aviso').disabled = enviando;
+  }
+
+  mostrarErrorAviso(mensaje) {
+    aviso(porId('error-aviso'), mensaje);
   }
 
   mostrarErrorPin(mensaje) {

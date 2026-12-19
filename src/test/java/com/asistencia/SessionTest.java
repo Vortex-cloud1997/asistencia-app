@@ -140,6 +140,7 @@ class SessionTest {
     private static String sesion(String codigo) {
         Response respuesta = login(codigo, "1234", "192.0.2.100");
         respuesta.then().statusCode(200);
+        PrivacyTestSupport.aceptarAviso(respuesta.getCookie("sesion"));
         return respuesta.getCookie("sesion");
     }
 

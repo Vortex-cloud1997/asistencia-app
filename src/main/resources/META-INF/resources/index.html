@@ -181,8 +181,24 @@
 
     <footer class="pie">
       <span id="codigo-empleado"></span>
+      <button id="ver-privacidad" class="enlace" type="button">Privacidad</button>
       <button id="salir" class="enlace" type="button">Salir</button>
     </footer>
+  </section>
+
+  <!-- ===== Aviso de privacidad: antes de la primera marca y cada vez que la empresa publica otra versión ===== -->
+  <section id="vista-aviso" hidden aria-labelledby="titulo-aviso">
+    <header class="mis-marcaciones__encabezado">
+      <button id="volver-de-aviso" class="enlace" type="button" hidden>‹ Volver</button>
+      <h1 id="titulo-aviso" class="mis-marcaciones__titulo">Aviso de privacidad</h1>
+    </header>
+    <p id="aviso-pendiente" class="aviso aviso--neutro" hidden>Antes de marcar, lee cómo tu empresa usa tus datos.</p>
+    <!-- Texto plano escrito por la empresa: se pone con textContent, nunca como HTML -->
+    <p id="aviso-texto" class="texto-aviso"></p>
+    <p id="aviso-aceptado" class="silencioso" hidden></p>
+    <p id="error-aviso" class="aviso aviso--peligro" role="alert" hidden></p>
+    <button id="aceptar-aviso" class="boton boton--primario" type="button" hidden>Entendido</button>
+    <button id="salir-aviso" class="enlace" type="button" hidden>Salir</button>
   </section>
 
   <!-- ===== Mis marcaciones: el mes, calculado igual que para RR. HH. ===== -->

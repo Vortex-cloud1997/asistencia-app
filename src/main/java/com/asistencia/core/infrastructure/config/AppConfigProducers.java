@@ -3,6 +3,7 @@ package com.asistencia.core.infrastructure.config;
 import com.asistencia.core.application.AdminRules;
 import com.asistencia.core.application.AttendanceRules;
 import com.asistencia.core.application.CompanyRulesDefaults;
+import com.asistencia.core.application.PrivacyRules;
 import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.domain.model.CompanyRules;
 import jakarta.enterprise.inject.Produces;
@@ -42,6 +43,13 @@ public class AppConfigProducers {
     AdminRules reglasAdmin(AttendanceConfig config) {
         return new AdminRules(config.admin().inactivity(), config.admin().renewEvery(), config.admin().linkValidity(),
                 config.publicUrl().map(String::strip).filter(u -> !u.isEmpty()));
+    }
+
+    /** Si los días están fuera de 30–365, la app no arranca. */
+    @Produces
+    @Singleton
+    PrivacyRules reglasPrivacidad(AttendanceConfig config) {
+        return new PrivacyRules(config.privacidad().diasFotos());
     }
 
     /** Inyectable para fijar el tiempo en las pruebas. */

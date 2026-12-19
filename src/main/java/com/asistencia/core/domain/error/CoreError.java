@@ -94,6 +94,12 @@ public enum CoreError implements ErrorCode {
     PERIODO_NO_VALIDO(INVALID_INPUT, "Elige un período de hasta 62 días, con la fecha final igual o posterior "
             + "a la inicial."),
 
+    // Aviso de privacidad
+    AVISO_NO_VALIDO(INVALID_INPUT, "Revisa el aviso: el texto es obligatorio (hasta 8000 caracteres), el contacto "
+            + "hasta 200 y los días de conservación de 30 a 365."),
+    AVISO_PENDIENTE(FORBIDDEN, "Antes de marcar, lee el aviso de privacidad de tu empresa y toca «Entendido»."),
+    AVISO_CAMBIO(CONFLICT, "El aviso de privacidad cambió mientras lo revisabas: vuelve a abrirlo para ver la versión vigente."),
+
     // Vista del empleado
     MES_NO_DISPONIBLE(INVALID_INPUT, "Puedes ver el mes en curso y los 2 anteriores."),
 

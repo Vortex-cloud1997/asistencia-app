@@ -83,6 +83,7 @@ class CompanyIdentityTest {
                 .body(Map.of("empresa", "demo", "codigo", "0115", "pin", "1234"))
                 .post("/api/login");
         respuesta.then().statusCode(200).body("empresa.code", is("demo"));
+        PrivacyTestSupport.aceptarAviso(respuesta.getCookie("sesion"));
         return respuesta.getCookie("sesion");
     }
 }

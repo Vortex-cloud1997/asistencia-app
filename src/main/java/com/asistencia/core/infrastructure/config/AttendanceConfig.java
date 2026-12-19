@@ -52,6 +52,15 @@ public interface AttendanceConfig {
 
     Ubicacion ubicacion();
 
+    Privacidad privacidad();
+
+    interface Privacidad {
+
+        /** Días que se guardan fotos y coordenadas si la empresa no publicó su aviso (asistencia.privacidad.dias-fotos). */
+        @WithDefault("90")
+        int diasFotos();
+    }
+
     interface Ubicacion {
 
         /** Valor por defecto de cada empresa: {@code REGISTRAR} o {@code RECHAZAR} (asistencia.ubicacion.fuera-de-zona). */

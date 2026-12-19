@@ -170,6 +170,7 @@ Las marcadas con **(por empresa)** son solo el **valor por defecto**: cada empre
 | `asistencia.ventana-latido` | `ASISTENCIA_VENTANA_LATIDO` | `3m` | Hasta cuándo un latido cuenta como reciente |
 | `asistencia.zona-horaria` | `ASISTENCIA_ZONA_HORARIA` | `America/Guayaquil` | Dónde empieza y termina "hoy" |
 | `asistencia.validar-red` | `ASISTENCIA_VALIDAR_RED` | `true` | **(por empresa)** `false` = **modo demo**: no compara IPs |
+| `asistencia.privacidad.dias-fotos` | `ASISTENCIA_PRIVACIDAD_DIAS_FOTOS` | `90` | **(por empresa)** Días que se guardan las fotos y las coordenadas de cada marca mientras la empresa no publique su propio aviso de privacidad (30–365; fuera de rango la app no arranca). Cada empresa elige los suyos al publicar |
 | `asistencia.ubicacion.fuera-de-zona` | `ASISTENCIA_UBICACION_FUERA_DE_ZONA` | `REGISTRAR` | **(por empresa)** Modo escritorio, lejos de la oficina o sin ubicación: `REGISTRAR` la marca como «fuera de zona» (visible para la administradora); `RECHAZAR` no la registra (403 `FUERA_DE_ZONA`) |
 | `asistencia.sesion.inactividad` | `ASISTENCIA_SESION_INACTIVIDAD` | `360h` (15 días) | La sesión del celular vence tras este tiempo sin actividad |
 | `asistencia.sesion.inactividad-escritorio` | `ASISTENCIA_SESION_INACTIVIDAD_ESCRITORIO` | `8h` | La sesión de la PC (modo escritorio) vence tras este tiempo sin actividad |
@@ -208,6 +209,8 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/marcar` | Celular (escritorio) | Cookies `sesion` y `dispositivo` | `200` marcación + `fueraDeZona`, `distanciaM` y `teletrabajo` (lejos de las sedes en un día de teletrabajo: no es fuera de zona ni se rechaza) · `400` · `401` · `403` · `409` · `413` · `422` |
 | `POST /api/teletrabajo/marcar` | Celular (quien marca con tablet) | Cookie `sesion` | `200` marcación sin QR, con foto y ubicación, solo en un día de teletrabajo; si cae en una sede cuenta como esa sede · `400` · `401` · `403` `SIN_TELETRABAJO_HOY`/`MARCA_DESDE_SU_PC` · `409` · `413` |
 | `GET /api/mi-asistencia?mes=AAAA-MM` | Celular | Cookie `sesion` | `200` su mes, **calculado igual que las novedades de nómina**: cada día con su `status` (los del clasificador), `minutesLate`, feriado, tipo de permiso y sus marcas (también las corregidas por RR. HH., con el motivo; sin coordenadas ni notas), y `totals` (los mismos números que su fila de novedades). Siempre de quien tiene la sesión; el mes en curso y los 2 anteriores · `400 MES_NO_DISPONIBLE` · `401` |
+| `GET /api/privacidad` | Celular | Cookie `sesion` | `200` el aviso de privacidad de su empresa ya rellenado (texto plano), su `version` (`base-1`, `empresa-3`…) y si ya lo aceptó · `401` |
+| `POST /api/privacidad/aceptar` | Celular | Cookie `sesion` | `200` «Entendido» de la `version` que leyó; desde ahí puede marcar · `401` · `409 AVISO_CAMBIO` (la empresa publicó otra: hay que leerla) |
 | `GET /api/mi-asistencia/hoy` | Celular | Cookie `sesion` | `200` su día de hoy y los avisos: `FALTA_ENTRADA`, `FALTA_SALIDA`, `AYER_SIN_SALIDA` · `401` |
 | `POST /api/latido` | Tablet | Cabecera `X-Llave-Equipo` | `204` · `401` |
 | `POST /api/validar` | Tablet | Cabecera `X-Llave-Equipo` | `200` marcación · `400` · `401` · `403` · `409` · `413` · `422` |
@@ -256,6 +259,10 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 | `POST /api/admin/leaves` · `POST /api/admin/leaves/{id}/cancel` | `LEAVE_MANAGE` (solo ADMIN) | Cookie `admin_session` | `201` permiso aprobado (`employeeId`, `type`, `from`, `to`, días completos; `note` opcional que nunca va a la bitácora): esos días quedan justificados · `204` anulado (no se borra; esos días vuelven a contar) · `400` `PERMISO_NO_VALIDO`/`PERMISO_FUERA_DEL_EMPLEO` · `401` · `403` · `404` · `409` `PERMISO_SE_CRUZA`/`PERMISO_YA_ANULADO` |
 | `GET /api/admin/company/holidays?year=` | `REPORT_READ` | Cookie `admin_session` | `200` feriados de la empresa en el año y `templateAvailable` (si hay lista nacional para importar) · `401` · `403` |
 | `POST` · `PUT /{id}` · `DELETE /{id}` `/api/admin/company/holidays` | `COMPANY_SETTINGS` | Cookie `admin_session` | `201`/`200`/`204` agregar, cambiar o quitar un feriado (también con fecha pasada: ese día deja de contar ausencias) · `400 FERIADO_NO_VALIDO` · `401` · `403` · `404` · `409 FERIADO_YA_EXISTE` |
+| `GET /api/admin/privacy` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` el aviso vigente: `text` con los marcadores `{empresa}`, `{contacto}` y `{dias}`, `preview` (como lo lee el empleado), `retentionDays`, `byDefault` (rige la plantilla base) y la `version` que hay que enviar al publicar · `401` · `403` |
+| `POST /api/admin/privacy` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` publica la versión siguiente (`text`, `contact`, `retentionDays` 30–365, `currentVersion`). La anterior queda guardada tal cual y **todos los empleados de la empresa deben volver a aceptar** antes de marcar; queda en la bitácora · `400 AVISO_NO_VALIDO` · `401` · `403` · `409 AVISO_CAMBIO` |
+| `POST /api/admin/privacy/preview` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` el borrador rellenado como lo leería el empleado, sin guardar nada (el panel no tiene un relleno propio) · `400 AVISO_NO_VALIDO` · `401` · `403` |
+| `GET /api/admin/privacy/employees/{id}` | `EMPLOYEE_READ` | Cookie `admin_session` | `200` qué versión aceptó y cuándo, y si es la vigente (`upToDate`) · `401` · `403` · `404` |
 | `POST /api/admin/company/holidays/import?year=` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` copia la lista nacional del año sin duplicar fechas (cuántos se agregaron y cuántos ya estaban) · `401` · `403` · `404 PLANTILLA_DE_FERIADOS_NO_ENCONTRADA` |
 | `GET /api/admin/company/rules` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` reglas de marcación: `minIntervalSeconds`, `maxWorkdayHours`, `outOfZone` (`REGISTRAR`/`RECHAZAR`), `validateNetwork`, `version` y `byDefault` (true si aún usa las del despliegue) · `401` · `403` |
 | `PUT /api/admin/company/rules` | `COMPANY_SETTINGS` | Cookie `admin_session` | `200` reglas guardadas; se envían todas con la `version` leída. Cada cambio queda en la bitácora con antes y después · `400` `REGLAS_NO_VALIDAS` · `401` · `403` · `409` `REGLAS_CAMBIARON` |
@@ -276,7 +283,7 @@ La documentación interactiva está en **Swagger UI** (`/q/swagger-ui`). Para pr
 |---|---|---|
 | `READER` (lectura) | Gerencia, auditoría | `REPORT_READ`, `PHOTO_READ`, `EMPLOYEE_READ`, `AUDIT_READ` (historial de cambios) |
 | `SUPPORT` (soporte) | Equipo de soporte | Lo de lectura + `PIN_RESET` y `DEVICE_RELEASE` (liberar celular) |
-| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluidos `ADMIN_MANAGE`, `REMOTE_WORK_MANAGE`, `LEAVE_MANAGE` (permisos), `PUNCH_CORRECT` (corregir marcaciones) y `COMPANY_SETTINGS` (modo de marcación, sedes, horario, reglas y feriados) |
+| `ADMIN` (administración) | RR. HH., contabilidad | Todos, incluidos `ADMIN_MANAGE`, `REMOTE_WORK_MANAGE`, `LEAVE_MANAGE` (permisos), `PUNCH_CORRECT` (corregir marcaciones) y `COMPANY_SETTINGS` (modo de marcación, sedes, horario, reglas, feriados y aviso de privacidad) |
 
 La administradora que crea el operador siempre es `ADMIN`. Nadie cambia su propio rol ni se da de baja, y siempre queda al menos una `ADMIN` activa por empresa. Un cambio de rol toma efecto en la siguiente petición, sin volver a ingresar.
 
@@ -467,7 +474,7 @@ Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los emple
 
 Modo escritorio, sedes y reglas: `DeskSessionTest`, `DeskPunchTest` y `DeskPunchRejectTest` (sesiones de la PC, marcar con ubicación y foto, fuera de zona con `RECHAZAR`), `RegisteredPhoneTest` (celular registrado), `SitesTest` (sedes y «otra sede»), `FormaDeMarcarTest` (tablet o PC por empleado), `TeletrabajoTest` (períodos y marcar desde casa), `CompanyRulesTest` (reglas por empresa y bitácora de solo agregar) y `ScheduleTest` (horario por versiones, tolerancia de gracia, día no laborable, sin control de horario). `RolesTest`, `PermissionCoverageTest` (todo endpoint del panel declara su permiso) y `ArchitectureTest` (zonas y capas) cuidan el orden.
 
-Ausencias y novedades: `EmploymentPeriodsTest` (ingreso, baja y reingreso con fecha), `HolidaysTest` (feriados por empresa y lista nacional), `LeavesTest` (permisos), `AbsencesTest` (ausencias, feriados y permisos en los reportes), `PunchCorrectionsTest` (marca manual, anulación y autocorrección), `RawPunchesTest` (marcaciones crudas sin coordenadas ni notas), `MyAttendanceTest` (la app del empleado **ve lo mismo que RR. HH.**: compara sus totales con las novedades de nómina y su atraso con el reporte del día) y `AuditTest` + `AuditCoverageTest` (toda escritura del panel y del operador queda en la bitácora o declara por qué no).
+Ausencias y novedades: `EmploymentPeriodsTest` (ingreso, baja y reingreso con fecha), `HolidaysTest` (feriados por empresa y lista nacional), `PrivacyTest` (sin «Entendido» del aviso vigente no hay QR ni marca; lo que publica una empresa no toca a otra; para las demás pruebas que marcan, `PrivacyTestSupport.aceptarAviso`), `LeavesTest` (permisos), `AbsencesTest` (ausencias, feriados y permisos en los reportes), `PunchCorrectionsTest` (marca manual, anulación y autocorrección), `RawPunchesTest` (marcaciones crudas sin coordenadas ni notas), `MyAttendanceTest` (la app del empleado **ve lo mismo que RR. HH.**: compara sus totales con las novedades de nómina y su atraso con el reporte del día) y `AuditTest` + `AuditCoverageTest` (toda escritura del panel y del operador queda en la bitácora o declara por qué no).
 
 Pruebas de dominio, sin servidor ni base (milisegundos): `LastPunchTest` (regla de alternancia y su límite), `WorkdayAssemblerTest` (almuerzo, turno nocturno, almuerzo de madrugada, salida olvidada, pausa larga, jornada en curso), `DayClassifierTest` (cada estado de un día), `AttendanceSummarizerTest` (novedades que suman, y que los totales salen del detalle día por día), `EmploymentHistoryTest`, `HolidayTest`, `LeaveRequestTest`, `PunchCorrectionTest` y `AuditEntryTest`.
 
@@ -495,6 +502,7 @@ Lo que ya hace:
 - **Nada se borra ni se edita a escondidas:** una marca equivocada se **anula** (queda tachada, con motivo, y deja de contar) y una olvidada se agrega como **manual** (se ve distinta). Solo la ADMIN corrige, solo el mes en curso, y **nadie corrige sus propias marcas** si hay otra ADMIN activa; si es la única, queda marcado «Autocorrección». Lo mismo con los permisos: se anulan, no se borran.
 - **Bitácora de solo agregar** (la base rechaza `UPDATE`, `DELETE` y `TRUNCATE`): cada escritura del panel y del operador queda con quién, cuándo y qué cambió. Nunca guarda PIN, llaves, enlaces de activación ni las notas de texto libre. Una prueba hace fallar la build si un endpoint de escritura no audita.
 - **Privacidad en lo que se exporta:** ningún CSV ni la app del empleado llevan coordenadas; solo la sede y si la marca fue fuera de zona. Las notas de las correcciones y de los permisos tampoco salen en los reportes.
+- **Aviso de privacidad antes de marcar (LOPDP):** cada empleado lee el aviso de su empresa y toca «Entendido» antes de su primera marca; el servidor no entrega QR ni registra una marca sin ese «Entendido» de la versión vigente (`AVISO_PENDIENTE`). Si la empresa no publicó el suyo, rige una plantilla base del sistema (la foto es **solo un respaldo**: sin reconocimiento facial ni plantilla biométrica). Cada versión publicada se guarda tal cual y nunca se cambia, y cada «Entendido» queda con su fecha: la empresa puede mostrar qué texto leyó cada empleado. El texto es plano: la app y el panel lo muestran con `textContent`, nunca como HTML. Todo es por empresa: lo que publica una no se ve ni cambia nada en otra.
 - **El empleado ve lo suyo y nada más:** su asistencia sale de su sesión, sin un id en la URL que se pueda cambiar.
 - **Aislamiento entre empresas:** cada empleado, tablet, token y marcación pertenece a una empresa; la base impide relaciones entre empresas (llaves foráneas compuestas) y el reporte abierto se bloquea si hay más de una empresa activa.
 
@@ -502,7 +510,9 @@ Pendiente antes de producción:
 
 - [ ] Verificar que nadie pueda **falsificar `X-Forwarded-For`** desde afuera; configurar `quarkus.http.proxy.trusted-proxies`.
 - [ ] Registrar las tablets reales con el operador y quitar `db/demo` de `quarkus.flyway.locations` (la llave demo es pública).
-- [ ] Aviso a los empleados sobre la foto y tiempo de retención.
+- [x] Aviso a los empleados sobre la foto y tiempo de retención (aviso de privacidad por empresa, con «Entendido» antes de marcar).
+- [ ] Borrado diario de fotos y coordenadas pasados los días del aviso vigente de cada empresa.
+- [ ] Revisión de la plantilla base del aviso por un abogado y contrato de encargo del tratamiento con cada cliente.
 - [ ] Carga masiva de empleados desde Excel (esperando un ejemplo del cliente). El alta individual ya está en el panel.
 
 ## App del empleado (MarcaQR)
@@ -510,6 +520,7 @@ Pendiente antes de producción:
 - **Identidad:** se instala como *MarcaQR* (`manifest.json`, iconos en `img/pwa/`, maskable con el símbolo dentro de la zona segura). Dentro muestra el nombre, logo y color de la empresa (`GET /api/empresas/{code}`).
 - **Empresa:** sale del enlace (`?empresa=…`) o de la última usada; nunca se elige otra. Si llega el enlace de otra empresa con una sesión abierta, se mantiene la sesión y se avisa.
 - **Primer ingreso:** con el PIN temporal que entregó la administradora; la app pide definir un PIN propio antes de mostrar el QR. Lo mismo tras un restablecimiento.
+- **Aviso de privacidad:** después del PIN, si no aceptó la versión vigente del aviso de su empresa (`avisoPendiente` en el perfil), la app lo muestra antes del QR o del «Marcar» y espera el «Entendido». Si la empresa publica otra versión, lo vuelve a mostrar. El enlace **«Privacidad»** al pie de la credencial lo deja releer cuando quiera.
 - **Datos personales:** no se guardan en el dispositivo; el perfil se pide a `GET /api/yo` en cada apertura.
 - **Estados:** al abrir o volver a primer plano muestra «Actualizando tu credencial…» hasta validar con el servidor. Sin conexión: ni QR ni datos personales, con reintentos espaciados (5, 10, 20, 30 s). En segundo plano no pide tokens ni deja un QR en pantalla.
 - **QR:** el servidor indica cuándo renovarlo (`renovarEnSegundos`); si el siguiente no llega a tiempo, se oculta.

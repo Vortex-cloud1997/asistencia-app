@@ -2,6 +2,7 @@ package com.asistencia.core.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
 import com.asistencia.core.application.CompanyRulesProvider;
+import com.asistencia.core.application.PrivacyNoticeProvider;
 import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.application.port.in.RecordRemotePunchUseCase;
 import com.asistencia.core.application.port.out.EmployeeRepository;
@@ -41,13 +42,15 @@ public class RecordRemotePunchService implements RecordRemotePunchUseCase {
     private final AttendanceRules reglas;
     private final CompanyRulesProvider reglasEmpresa;
     private final SessionRules reglasSesion;
+    private final PrivacyNoticeProvider avisosPrivacidad;
     private final Clock reloj;
 
     public RecordRemotePunchService(EmployeeSessionRepository sesiones, EmployeeRepository empleados,
                                     RemoteWorkRepository teletrabajo, OfficeSiteRepository sedes,
                                     PunchRepository marcaciones, SecretProtector secretos, AttendanceRules reglas,
                                     CompanyRulesProvider reglasEmpresa,
-                                    SessionRules reglasSesion, Clock reloj) {
+                                    SessionRules reglasSesion, PrivacyNoticeProvider avisosPrivacidad,
+                                Clock reloj) {
         this.sesiones = sesiones;
         this.empleados = empleados;
         this.teletrabajo = teletrabajo;
@@ -57,6 +60,7 @@ public class RecordRemotePunchService implements RecordRemotePunchUseCase {
         this.reglas = reglas;
         this.reglasEmpresa = reglasEmpresa;
         this.reglasSesion = reglasSesion;
+        this.avisosPrivacidad = avisosPrivacidad;
         this.reloj = reloj;
     }
 
@@ -82,6 +86,7 @@ public class RecordRemotePunchService implements RecordRemotePunchUseCase {
         if (!teletrabajo.enTeletrabajo(empleado.id(), reglas.diaDe(ahora))) {
             throw new DomainException(CoreError.SIN_TELETRABAJO_HOY);
         }
+        avisosPrivacidad.exigirAceptado(empleado.companyId(), empleado.id());   // tocó «Entendido» del aviso vigente
 
         // Dónde estaba: si cae en una sede cuenta como esa sede (y si no es la suya, «otra sede»); lejos es
         // teletrabajo, no «fuera de zona». Sin ubicación queda «fuera de zona»: no se puede ver dónde estaba

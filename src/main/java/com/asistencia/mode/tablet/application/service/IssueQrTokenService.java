@@ -2,6 +2,7 @@ package com.asistencia.mode.tablet.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
 import com.asistencia.core.application.CompanyRulesProvider;
+import com.asistencia.core.application.PrivacyNoticeProvider;
 import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.application.port.out.EmployeeRepository;
 import com.asistencia.core.application.port.out.EmployeeSessionRepository;
@@ -37,12 +38,14 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
     private final TabletRules reglasTablet;
     private final CompanyRulesProvider reglasEmpresa;
     private final SessionRules reglasSesion;
+    private final PrivacyNoticeProvider avisosPrivacidad;
     private final Clock reloj;
 
     public IssueQrTokenService(QrTokenRepository tokens, EmployeeRepository empleados, DeviceRepository equipos,
                                 EmployeeSessionRepository sesiones, SecretProtector secretos,
                                 AttendanceRules reglas, TabletRules reglasTablet, CompanyRulesProvider reglasEmpresa,
-                                SessionRules reglasSesion, Clock reloj) {
+                                SessionRules reglasSesion, PrivacyNoticeProvider avisosPrivacidad,
+                                Clock reloj) {
         this.tokens = tokens;
         this.empleados = empleados;
         this.equipos = equipos;
@@ -52,6 +55,7 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
         this.reglasTablet = reglasTablet;
         this.reglasEmpresa = reglasEmpresa;
         this.reglasSesion = reglasSesion;
+        this.avisosPrivacidad = avisosPrivacidad;
         this.reloj = reloj;
     }
 
@@ -76,6 +80,9 @@ public class IssueQrTokenService implements IssueQrTokenUseCase {
         if (empleado.marcaDesdeSuPc()) {
             throw new DomainException(CoreError.MARCA_DESDE_SU_PC);   // una sola forma de marcar por empleado
         }
+        // Sin «Entendido» del aviso de privacidad vigente, no hay QR (va después de la forma de marcar: así un
+        // error de forma dice lo que es)
+        avisosPrivacidad.exigirAceptado(empleado.companyId(), empleado.id());
 
         // Pedir el QR es la actividad que mantiene viva la sesión.
         if (sesion.touch(ahora, reglasSesion.renovarCada())) {

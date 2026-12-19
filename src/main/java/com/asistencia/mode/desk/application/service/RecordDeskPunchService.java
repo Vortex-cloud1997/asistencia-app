@@ -2,6 +2,7 @@ package com.asistencia.mode.desk.application.service;
 
 import com.asistencia.core.application.AttendanceRules;
 import com.asistencia.core.application.CompanyRulesProvider;
+import com.asistencia.core.application.PrivacyNoticeProvider;
 import com.asistencia.core.application.SessionRules;
 import com.asistencia.core.application.port.out.CompanyRepository;
 import com.asistencia.core.application.port.out.EmployeeRepository;
@@ -55,6 +56,7 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
     private final AttendanceRules reglas;
     private final SessionRules reglasSesion;
     private final CompanyRulesProvider reglasEmpresa;
+    private final PrivacyNoticeProvider avisosPrivacidad;
     private final Clock reloj;
 
     public RecordDeskPunchService(EmployeeSessionRepository sesiones, EmployeeRepository empleados,
@@ -63,6 +65,7 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
                                   MobileDeviceRepository celulares,
                                   QrTokenRepository tokens, PunchRepository marcaciones, SecretProtector secretos,
                                   AttendanceRules reglas, SessionRules reglasSesion, CompanyRulesProvider reglasEmpresa,
+                                  PrivacyNoticeProvider avisosPrivacidad,
                                   Clock reloj) {
         this.sesiones = sesiones;
         this.empleados = empleados;
@@ -76,6 +79,7 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
         this.reglas = reglas;
         this.reglasSesion = reglasSesion;
         this.reglasEmpresa = reglasEmpresa;
+        this.avisosPrivacidad = avisosPrivacidad;
         this.reloj = reloj;
     }
 
@@ -100,6 +104,9 @@ public class RecordDeskPunchService implements RecordDeskPunchUseCase {
 
         // 3. Desde su celular registrado
         exigirCelularRegistrado(empleado.id(), solicitud.secretoDispositivo());
+
+        // 3b. Leyó el aviso de privacidad vigente y tocó «Entendido» (antes de usar el token)
+        avisosPrivacidad.exigirAceptado(empleado.companyId(), empleado.id());
 
         // 4. El token existe, es de la empresa y está vivo (se bloquea su fila)
         if (solicitud.token() == null) {

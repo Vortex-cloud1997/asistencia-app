@@ -16,8 +16,9 @@ const RELOJ = { despues: (f, ms) => setTimeout(f, ms), cancelar: (id) => clearTi
 const SENSORES = { ubicacion: () => seguirUbicacion() };
 
 /**
- * Máquina de estados de la credencial: cargando → login / pin / qr / marcar / mis-marcaciones / sin-conexion /
- * sin-empresa.
+ * Máquina de estados de la credencial: cargando → login / pin / aviso / qr / marcar / mis-marcaciones /
+ * sin-conexion / sin-empresa.
+ * «aviso» es el de privacidad: antes de la primera marca (y de cada versión nueva) debe tocar «Entendido».
  * «qr» es el modo tablet (el celular muestra su código); «marcar», el modo escritorio (el celular escanea
  * el código de la PC del empleado y envía su ubicación y una foto).
  * Cada cambio de pantalla abre un «ciclo» nuevo: las respuestas que llegan de un ciclo anterior se descartan.
@@ -32,6 +33,8 @@ export class EmpleadoPresenter {
   marcando = false;      // modo escritorio: hay una marcación en curso (cámara, foto o envío)
   meses = [];            // mis marcaciones: los que puede ver, del actual hacia atrás
   mesVisto = 0;          // índice en meses
+  versionAviso = null;   // la versión del aviso que está leyendo (se envía al tocar «Entendido»)
+  aceptandoAviso = false;
 
   /** @param pwa { iniciar({ esMomentoSeguro, antesDeActualizar }), revisar() } */
   constructor(vista, modelo, pwa, reloj = RELOJ, sensores = SENSORES) {
@@ -50,6 +53,8 @@ export class EmpleadoPresenter {
     v.alReintentarQr(() => this.refrescar());
     v.alMarcar(() => this.marcar());
     v.alVerMisMarcaciones(() => this.abrirMisMarcaciones());
+    v.alVerAviso(() => this.abrirAviso());
+    v.alAceptarAviso(() => this.aceptarAviso());
     v.alVolverACredencial(() => this.iniciarSesion());   // vuelve a pedir el perfil: la credencial siempre al día
     v.alCambiarMes((paso) => this.cambiarMes(paso));
     v.alReintentarConexion(() => this.reintentarAhora());
@@ -231,6 +236,10 @@ export class EmpleadoPresenter {
       this.mostrar('pin');
       return;
     }
+    if (perfil.avisoPendiente) {   // el servidor no deja marcar hasta que acepte la versión vigente
+      this.abrirAviso();
+      return;
+    }
     // Cada empleado marca de una forma; un servidor anterior solo decía la de la empresa.
     // Quien marca con tablet, en un día de teletrabajo, marca desde la app (sin QR: foto y ubicación)
     const desdeSuPc = (perfil.modo ?? perfil.empresa.punchMode) === 'DESK';
@@ -244,6 +253,50 @@ export class EmpleadoPresenter {
     this.mostrar('qr');
     this.refrescar();
     this.cargarHoy();
+  }
+
+  // ---------- Aviso de privacidad ----------
+  /** Lo lee antes de marcar (si está pendiente) o cuando quiera desde «Privacidad». */
+  async abrirAviso() {
+    const mio = this.nuevoCiclo();
+    this.mostrar('cargando');
+    try {
+      const aviso = await this.modelo.aviso();
+      if (mio !== this.ciclo) return;
+      this.versionAviso = aviso.version;
+      this.vista.mostrarAviso({ texto: aviso.text, pendiente: !aviso.accepted, aceptadoEn: aviso.acceptedAt });
+      this.mostrar('aviso');
+    } catch (error) {
+      if (mio !== this.ciclo) return;
+      if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
+        await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
+      } else {
+        this.sinConexion(() => this.iniciarSesion());
+      }
+    }
+  }
+
+  async aceptarAviso() {
+    if (this.aceptandoAviso) return;
+    this.aceptandoAviso = true;
+    this.vista.enviandoAviso(true);
+    try {
+      await this.modelo.aceptarAviso(this.versionAviso);
+      this.iniciarSesion();   // vuelve a pedir el perfil: ya sin aviso pendiente, muestra el QR o «Marcar»
+    } catch (error) {
+      if (error.motivo === 'AVISO_CAMBIO') {
+        // La empresa publicó otra versión mientras la leía: se muestra la nueva, con el porqué
+        await this.abrirAviso();
+        this.vista.mostrarErrorAviso(error.mensaje);
+      } else if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
+        await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
+      } else {
+        this.vista.enviandoAviso(false);
+        this.vista.mostrarErrorAviso(error.estado === 0 ? SIN_CONEXION : error.mensaje);
+      }
+    } finally {
+      this.aceptandoAviso = false;
+    }
   }
 
   async definirPin(pin, confirmacion) {
@@ -295,8 +348,8 @@ export class EmpleadoPresenter {
       this.programar(respuesta.renovarEnSegundos);
     } catch (error) {
       if (mio !== this.ciclo) return;
-      if (error.motivo === 'PIN_TEMPORAL' || error.motivo === 'MARCA_DESDE_SU_PC') {
-        // le restablecieron el PIN, o lo pasaron a marcar desde su PC: se vuelve a pedir el perfil
+      if (['PIN_TEMPORAL', 'MARCA_DESDE_SU_PC', 'AVISO_PENDIENTE'].includes(error.motivo)) {
+        // le restablecieron el PIN, lo pasaron a marcar desde su PC o hay un aviso nuevo: se vuelve a pedir el perfil
         this.iniciarSesion();
       } else if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
         await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);
@@ -430,8 +483,10 @@ export class EmpleadoPresenter {
   }
 
   async errorAlMarcar(error) {
-    if (['PIN_TEMPORAL', 'EMPRESA_EN_MODO_TABLET', 'SIN_TELETRABAJO_HOY', 'MARCA_DESDE_SU_PC'].includes(error.motivo)) {
-      // le restablecieron el PIN, le cambiaron la forma de marcar o le quitaron el teletrabajo: vuelve a pedir el perfil
+    if (['PIN_TEMPORAL', 'EMPRESA_EN_MODO_TABLET', 'SIN_TELETRABAJO_HOY', 'MARCA_DESDE_SU_PC', 'AVISO_PENDIENTE']
+      .includes(error.motivo)) {
+      // le restablecieron el PIN, le cambiaron la forma de marcar, le quitaron el teletrabajo o hay un aviso nuevo:
+      // vuelve a pedir el perfil
       this.iniciarSesion();
     } else if (error.estado === 401 || error.motivo === 'EMPLEADO_INACTIVO') {
       await this.prepararLogin(error.motivo === 'SESION_INVALIDA' ? null : error.mensaje);

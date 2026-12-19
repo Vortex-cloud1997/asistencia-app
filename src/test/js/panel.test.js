@@ -5,6 +5,7 @@ import {
   problemaDeMarcaManual, problemaDePermiso, filtrarEmpleados, periodoLaboral, problemaDeFiltroHistorial,
   problemaDeHorario,
   problemaDeReglas, problemaDeSede, problemaDeTeletrabajo,
+  nombreVersionAviso, problemaDeAviso, textoAcuseAviso,
 } from '../../main/resources/META-INF/resources/js/panel/model.js';
 import { PanelPresenter, conCelular } from '../../main/resources/META-INF/resources/js/panel/presenter.js';
 import {
@@ -98,6 +99,9 @@ const perfil = { name: 'Contadora', email: 'conta@demo.test', company: { name: '
     'PHOTO_READ', 'PIN_RESET', 'PUNCH_CORRECT', 'REPORT_READ'] };
 const lectura = { ...perfil, permissions: ['AUDIT_READ', 'EMPLOYEE_READ', 'PHOTO_READ', 'REPORT_READ'] };
 
+const AVISO_BASE = { version: 'base-1', number: 1, byDefault: true, text: 'Hola {empresa}', contact: null,
+  retentionDays: 90, preview: 'Hola Demo', publishedAt: null, defaultContact: 'Recursos Humanos de Demo' };
+
 function modelo(cambios = {}) {
   return {
     perfil: async () => perfil,
@@ -111,6 +115,8 @@ function modelo(cambios = {}) {
     reactivar: async () => null,
     marcaciones: async () => [],
     corregirPeriodo: async () => [],
+    aviso: async () => AVISO_BASE,
+    avisoDeEmpleado: async () => ({ acceptedVersion: null, acceptedAt: null, upToDate: false, currentVersion: 'base-1' }),
     marcasDelDia: async () => [],
     agregarMarcaManual: async () => ({ id: 1 }),
     anularMarca: async () => null,
@@ -1269,4 +1275,87 @@ test('cambiar a la vista por período: empieza con este mes y pide el resumen', 
   await p.elegirPeriodo({ desde: '2026-12-10', hasta: '2026-12-01' });   // al revés: no pide
   assert.equal(pedidos.length, 1);
   assert.match(vista.ultima('mostrarErrorPeriodo').args[0], /posterior/);
+});
+
+// ---------- Aviso de privacidad ----------
+test('aviso: mismos límites que el servidor', () => {
+  const bien = { texto: 'Aviso', contacto: '', dias: 90 };
+  assert.equal(problemaDeAviso(bien), null);
+  assert.match(problemaDeAviso({ ...bien, texto: '   ' }), /texto/);
+  assert.match(problemaDeAviso({ ...bien, texto: 'x'.repeat(8001) }), /8000/);
+  assert.match(problemaDeAviso({ ...bien, contacto: 'x'.repeat(201) }), /200/);
+  assert.match(problemaDeAviso({ ...bien, dias: 29 }), /30 a 365/);
+  assert.match(problemaDeAviso({ ...bien, dias: 366 }), /30 a 365/);
+  assert.match(problemaDeAviso({ ...bien, dias: Number.NaN }), /30 a 365/);
+});
+
+test('aviso: la ficha dice qué versión aceptó y si puede marcar', () => {
+  const fecha = (v) => `[${v}]`;
+  assert.equal(nombreVersionAviso('base-1'), 'la plantilla base (v1)');
+  assert.equal(nombreVersionAviso('empresa-3'), 'la versión 3');
+  assert.equal(textoAcuseAviso({ acceptedVersion: 'empresa-3', acceptedAt: 'x', upToDate: true }, fecha),
+    'Aceptó la versión 3 el [x].');
+  assert.match(textoAcuseAviso({ acceptedVersion: null, acceptedAt: null, upToDate: false }, fecha),
+    /^Todavía no acepta el aviso\. No puede marcar/);
+  assert.match(textoAcuseAviso({ acceptedVersion: 'base-1', acceptedAt: 'x', upToDate: false }, fecha),
+    /plantilla base \(v1\) el \[x\], pero ya hay una nueva/);
+});
+
+test('historial: la publicación del aviso dice la versión de antes y la de ahora', () => {
+  assert.deepEqual(describirCambio({ action: 'PRIVACY_NOTICE_PUBLISHED', changes: {
+    version: { before: 'base-1', after: 'empresa-1' },
+    retentionDays: { before: 90, after: 60 },
+  } }), { accion: 'Publicó el aviso de privacidad', detalles: [
+    'Aviso: la plantilla base (v1) → la versión 1',
+    'Días que se guardan fotos y ubicación: 90 días → 60 días',
+  ] });
+});
+
+test('publicar el aviso: pide confirmar y envía la versión que se leyó', async () => {
+  const pedidos = [];
+  const v = vistaFalsa({ confirmar: Promise.resolve(true) });
+  const p = new PanelPresenter(v, modelo({
+    publicarAviso: async (b) => { pedidos.push(b); return { ...AVISO_BASE, version: 'empresa-1', number: 1, byDefault: false }; },
+  }), reloj);
+  await p.iniciar();
+  await p.cargarAviso();
+  await p.publicarAviso({ texto: 'Nuevo', contacto: 'rrhh@demo.ec', dias: 60 });
+  assert.match(v.ultima('confirmar').args[0], /volver|deberán leerla/);
+  assert.deepEqual(pedidos, [{ texto: 'Nuevo', contacto: 'rrhh@demo.ec', dias: 60, version: 'base-1' }]);
+  assert.equal(v.ultima('mostrarAviso').args[0].version, 'empresa-1');
+  assert.match(v.ultima('mostrarExito').args[0], /versión 1/);
+});
+
+test('publicar el aviso: un borrador mal no llega al servidor', async () => {
+  let pedidos = 0;
+  const v = vistaFalsa({ confirmar: Promise.resolve(true) });
+  const p = new PanelPresenter(v, modelo({ publicarAviso: async () => { pedidos++; } }), reloj);
+  await p.iniciar();
+  await p.publicarAviso({ texto: '', contacto: '', dias: 90 });
+  assert.equal(pedidos, 0);
+  assert.match(v.ultima('mostrarErrorAviso').args[0], /texto/);
+});
+
+test('publicar el aviso: si otra administradora publicó antes, muestra la suya', async () => {
+  let leidas = 0;
+  const v = vistaFalsa({ confirmar: Promise.resolve(true) });
+  const p = new PanelPresenter(v, modelo({
+    aviso: async () => { leidas++; return leidas > 1 ? { ...AVISO_BASE, version: 'empresa-2' } : AVISO_BASE; },
+    publicarAviso: async () => { throw errorApi(409, 'AVISO_CAMBIO', 'El aviso cambió.'); },
+  }), reloj);
+  await p.iniciar();
+  await p.cargarAviso();
+  await p.publicarAviso({ texto: 'Nuevo', contacto: '', dias: 90 });
+  assert.equal(v.ultima('mostrarErrorAviso').args[0], 'El aviso cambió.');
+  assert.equal(v.ultima('mostrarAviso').args[0].version, 'empresa-2');
+});
+
+test('ficha: el estado del aviso no se pinta en la ficha de otro empleado', async () => {
+  // La vista falsa no guarda propiedades: aquí basta un objeto con la ficha abierta (la del empleado 8)
+  const vista = { empleadoFicha: { id: 8 }, mostrarAcuseAviso: (t) => { vista.texto = t; } };
+  const p = new PanelPresenter(vista, modelo(), reloj);
+  await p.mostrarAcuseAviso(7);
+  assert.equal(vista.texto, undefined);
+  await p.mostrarAcuseAviso(8);
+  assert.match(vista.texto, /Todavía no acepta/);
 });

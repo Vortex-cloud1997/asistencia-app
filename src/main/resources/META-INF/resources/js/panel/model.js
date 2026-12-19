@@ -89,6 +89,16 @@ export class PanelModel {
   }
   volverATablet() { return this.llamar('api/admin/company/desk-settings', { metodo: 'DELETE' }); }
 
+  // Aviso de privacidad: lo publica la ADMIN; la ficha muestra qué versión aceptó cada empleado
+  aviso() { return this.llamar('api/admin/privacy', { metodo: 'GET' }); }
+  vistaPreviaAviso(borrador) {
+    return this.llamar('api/admin/privacy/preview', { metodo: 'POST', cuerpo: cuerpoAviso(borrador) });
+  }
+  publicarAviso(borrador) {
+    return this.llamar('api/admin/privacy', { metodo: 'POST', cuerpo: cuerpoAviso(borrador) });
+  }
+  avisoDeEmpleado(id) { return this.llamar(`api/admin/privacy/employees/${id}`, { metodo: 'GET' }); }
+
   // Reglas de marcación (solo rol ADMIN) e historial de cambios (todos los roles)
   reglas() { return this.llamar('api/admin/company/rules', { metodo: 'GET' }); }
   guardarReglas({ intervalo, jornada, fueraDeZona, validarRed, version }) {
@@ -190,6 +200,47 @@ export function problemaDeTeletrabajo({ desde, hasta }, hoy) {
     return 'Ese período ya terminó.';
   }
   return null;
+}
+
+/** Límites del aviso de privacidad: los mismos que el servidor. */
+export const AVISO = { TEXTO_MAXIMO: 8000, CONTACTO_MAXIMO: 200, DIAS_MINIMOS: 30, DIAS_MAXIMOS: 365 };
+
+/** borrador: { texto, contacto, dias, version } → el cuerpo que espera el servidor. */
+export function cuerpoAviso({ texto, contacto, dias, version }) {
+  return { text: texto, contact: contacto, retentionDays: dias, currentVersion: version };
+}
+
+/** Mismos límites que el servidor. Devuelve el problema, o null. */
+export function problemaDeAviso({ texto, contacto, dias }) {
+  const t = (texto ?? '').trim();
+  if (!t) return 'Escribe el texto del aviso.';
+  if (t.length > AVISO.TEXTO_MAXIMO) return `El texto puede tener hasta ${AVISO.TEXTO_MAXIMO} caracteres.`;
+  if ((contacto ?? '').trim().length > AVISO.CONTACTO_MAXIMO) {
+    return `El contacto puede tener hasta ${AVISO.CONTACTO_MAXIMO} caracteres.`;
+  }
+  if (!Number.isInteger(dias) || dias < AVISO.DIAS_MINIMOS || dias > AVISO.DIAS_MAXIMOS) {
+    return `Los días van de ${AVISO.DIAS_MINIMOS} a ${AVISO.DIAS_MAXIMOS}.`;
+  }
+  return null;
+}
+
+/** «base-1» → «la plantilla base (v1)»; «empresa-3» → «la versión 3». */
+export function nombreVersionAviso(clave) {
+  const [origen, numero] = String(clave ?? '').split('-');
+  if (origen === 'base') return `la plantilla base (v${numero})`;
+  if (origen === 'empresa') return `la versión ${numero}`;
+  return String(clave ?? '—');
+}
+
+/**
+ * Lo que dice la ficha del empleado. fecha: cómo escribir un instante (la vista decide el formato).
+ * Si no aceptó la vigente, se dice claro: no puede marcar hasta hacerlo.
+ */
+export function textoAcuseAviso({ acceptedVersion, acceptedAt, upToDate }, fecha) {
+  if (upToDate) return `Aceptó ${nombreVersionAviso(acceptedVersion)} el ${fecha(acceptedAt)}.`;
+  const pendiente = 'No puede marcar hasta que lo lea en la app y toque «Entendido».';
+  if (!acceptedVersion) return `Todavía no acepta el aviso. ${pendiente}`;
+  return `Aceptó ${nombreVersionAviso(acceptedVersion)} el ${fecha(acceptedAt)}, pero ya hay una nueva. ${pendiente}`;
 }
 
 /** Mismos rangos que el servidor. Devuelve el problema, o null. */
@@ -318,6 +369,7 @@ export const ACCIONES = {
   REMOTE_WORK_ADDED: 'Registró teletrabajo',
   REMOTE_WORK_REMOVED: 'Quitó un período de teletrabajo',
   COMPANY_RULES_UPDATED: 'Cambió las reglas de marcación',
+  PRIVACY_NOTICE_PUBLISHED: 'Publicó el aviso de privacidad',
   SCHEDULE_SAVED: 'Programó el horario',
   SCHEDULE_CANCELLED: 'Canceló un horario programado',
   SITE_CREATED: 'Agregó una sede',
@@ -422,6 +474,9 @@ const CAMPOS = {
   maxWorkdayHours: ['Jornada máxima', (v) => `${v} h`],
   outOfZone: ['Fuera de zona', (v) => (v === 'RECHAZAR' ? 'no se registra' : 'se registra')],
   validateNetwork: ['La tablet verifica la red', (v) => (v ? 'sí' : 'no')],
+  version: ['Aviso', conGuion(nombreVersionAviso)],
+  retentionDays: ['Días que se guardan fotos y ubicación', conGuion((v) => `${v} días`)],
+  contact: ['Contacto de privacidad', conGuion(String)],
   from: ['Rige desde', conGuion(fechaDia)],
   to: ['Hasta', conGuion(fechaDia)],
   date: ['Fecha', conGuion(fechaDia)],

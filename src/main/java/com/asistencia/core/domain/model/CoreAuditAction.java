@@ -6,6 +6,7 @@ public enum CoreAuditAction implements AuditAction {
     // Empresa
     COMPANY_CREATED(Entidad.COMPANY),
     COMPANY_RULES_UPDATED(Entidad.COMPANY),
+    PRIVACY_NOTICE_PUBLISHED(Entidad.COMPANY),
     SCHEDULE_SAVED(Entidad.SCHEDULE),
     SCHEDULE_CANCELLED(Entidad.SCHEDULE),
 

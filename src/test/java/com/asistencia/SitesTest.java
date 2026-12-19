@@ -178,6 +178,7 @@ class SitesTest {
                 .then().statusCode(200).extract().cookie("sesion");
         given().cookie("sesion", sesion).contentType(ContentType.JSON).body(Map.of("pin", "7395")).post("/api/pin")
                 .then().statusCode(204);
+        PrivacyTestSupport.aceptarAviso(sesion);
         String token = given().cookie("sesion", sesion).header("X-Forwarded-For", "192.0.2.77").post("/api/qr/token")
                 .then().statusCode(200).extract().path("token");
         given().header("X-Llave-Equipo", llave).header("X-Forwarded-For", "192.0.2.77").contentType(ContentType.JSON)

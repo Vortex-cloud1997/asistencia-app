@@ -1338,3 +1338,14 @@
   .periodos__fila--editando .campo--compacto > span { font-size: var(--t-xs); color: var(--tinta-3); }
   .periodos__fila--editando .boton { margin-left: 0; }
 }
+
+@layer componentes {
+  /* El aviso de privacidad: texto plano tal como lo escribió la empresa (los saltos de línea se respetan) */
+  .texto-aviso {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    max-width: 68ch;
+    line-height: 1.55;
+    font-size: var(--t-s);
+  }
+}

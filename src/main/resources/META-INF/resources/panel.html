@@ -436,6 +436,7 @@
         <button class="subpestana" type="button" data-parte="horario">Horario</button>
         <button class="subpestana" type="button" data-parte="reglas">Reglas</button>
         <button class="subpestana" type="button" data-parte="feriados">Feriados</button>
+        <button class="subpestana" type="button" data-parte="privacidad">Privacidad</button>
       </nav>
 
       <p id="error-configuracion" class="aviso aviso--peligro" role="alert" hidden></p>
@@ -651,6 +652,39 @@
           </form>
         </div>
       </div>
+
+      <!-- Aviso de privacidad: cada versión publicada queda guardada; al publicar otra, todos vuelven a aceptar -->
+      <div id="parte-privacidad" class="parte" hidden>
+        <form id="form-privacidad" class="configuracion" novalidate>
+          <h2 class="titulo-seccion">Aviso de privacidad</h2>
+          <p class="silencioso">Cada empleado lo lee y toca «Entendido» antes de su primera marca. Al publicar una versión nueva, todos lo vuelven a ver antes de marcar; la anterior queda guardada.</p>
+          <p id="privacidad-estado" class="aviso aviso--neutro"></p>
+          <div class="campo campo--ancho">
+            <label for="privacidad-texto">Texto del aviso</label>
+            <textarea id="privacidad-texto" rows="18" maxlength="8000" required></textarea>
+            <span class="silencioso">Puedes escribir {empresa}, {contacto} y {dias}: se reemplazan solos por el nombre de tu empresa, el contacto y los días.</span>
+          </div>
+          <div class="campo campo--ancho">
+            <label for="privacidad-contacto">Contacto para ejercer los derechos</label>
+            <input id="privacidad-contacto" maxlength="200" autocomplete="off" placeholder="Correo o persona de contacto">
+            <span id="privacidad-contacto-ayuda" class="silencioso"></span>
+          </div>
+          <div class="campo">
+            <label for="privacidad-dias">Días que se guardan las fotos y la ubicación</label>
+            <input id="privacidad-dias" type="number" min="30" max="365" step="1" inputmode="numeric" required>
+            <span class="silencioso">De 30 a 365. Después se borran solas; las marcas (fecha y hora) se conservan.</span>
+          </div>
+          <p id="error-privacidad" class="aviso aviso--peligro" role="alert" hidden></p>
+          <div class="acciones-form">
+            <button id="privacidad-ver" class="boton boton--secundario" type="button">Vista previa</button>
+            <button class="boton boton--primario" type="submit">Publicar nueva versión</button>
+          </div>
+          <section id="privacidad-previa-bloque" hidden>
+            <h3 class="ficha__titulo">Así lo verá el empleado</h3>
+            <p id="privacidad-previa" class="texto-aviso"></p>
+          </section>
+        </form>
+      </div>
     </section>
 
     <!-- ===== Historial: la bitácora de auditoría (todos los roles la ven; nadie la edita) ===== -->
@@ -841,6 +875,11 @@
         <p id="ficha-celular" class="ficha__texto"></p>
         <button id="ficha-liberar-celular" class="boton boton--secundario boton--compacto" type="button">Liberar celular</button>
       </div>
+    </section>
+
+    <section id="ficha-bloque-privacidad" class="ficha__bloque" hidden>
+      <h3 class="ficha__titulo">Aviso de privacidad</h3>
+      <p id="ficha-privacidad" class="ficha__texto"></p>
     </section>
 
     <footer id="ficha-pie" class="ficha__pie">

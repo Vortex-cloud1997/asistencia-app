@@ -128,6 +128,7 @@ class CompanyIsolationTest {
     private static String sesion(String empresa, String codigo) {
         io.restassured.response.Response respuesta = login(empresa, codigo);
         respuesta.then().statusCode(200);
+        PrivacyTestSupport.aceptarAviso(respuesta.getCookie("sesion"));
         return respuesta.getCookie("sesion");
     }
 

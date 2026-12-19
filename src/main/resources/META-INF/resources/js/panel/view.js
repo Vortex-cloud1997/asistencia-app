@@ -4,7 +4,9 @@ import { DIAS, diaDeFeriado, duracion, MOTIVOS_CORRECCION, periodoLaboral, TIPOS
 import { horasYMinutos } from './reporte.js';
 
 const VISTAS = ['cargando', 'ingreso', 'panel'];
-const PARTES = ['modo', 'sedes', 'horario', 'reglas', 'feriados'];
+/** Formularios de Configuración que avisan antes de salir con cambios sin guardar. */
+const FORMULARIOS_CON_CAMBIOS = ['form-reglas', 'form-horario', 'form-privacidad'];
+const PARTES = ['modo', 'sedes', 'horario', 'reglas', 'feriados', 'privacidad'];
 const TOAST_MS = 4500;
 
 const MODOS = { TABLET: 'Tablet de la entrada', DESK: 'Su computadora' };
@@ -79,8 +81,8 @@ export class PanelView {
         this.#actualizarGuardarModo();
       });
     }
-    // Reglas y horario recuerdan si tienen cambios sin guardar
-    for (const id of ['form-reglas', 'form-horario']) {
+    // Reglas, horario y aviso recuerdan si tienen cambios sin guardar
+    for (const id of FORMULARIOS_CON_CAMBIOS) {
       const form = porId(id);
       const ensuciar = () => { form.dataset.sucio = '1'; };
       form.addEventListener('input', ensuciar);
@@ -946,6 +948,8 @@ export class PanelView {
     const ficha = porId('ficha-empleado');
     if (!ficha.open) ficha.showModal();
     this.manejadorAccion('historial-laboral', empleado);
+    porId('ficha-bloque-privacidad').hidden = true;   // se muestra cuando llega su estado
+    if (empleado.active) this.manejadorAccion('privacidad', empleado);
     this.manejadorAccion('permisos', empleado);
     if (this.permitidas.corregirMarcas) this.manejadorAccion('correcciones', empleado);
     if (empleado.active && this.permitidas.teletrabajo) this.manejadorAccion('teletrabajo', empleado);
@@ -1237,6 +1241,50 @@ export class PanelView {
     porId('regla-validar-red').checked = validateNetwork;
     porId('reglas-por-defecto').hidden = !byDefault;
     delete porId('form-reglas').dataset.sucio;
+  }
+
+  // ---------- Aviso de privacidad ----------
+  /** verPrevia(borrador) · publicar(borrador). borrador: { texto, contacto, dias } del formulario. */
+  alAviso({ verPrevia, publicar }) {
+    const borrador = () => ({
+      texto: porId('privacidad-texto').value,
+      contacto: porId('privacidad-contacto').value,
+      dias: Number.parseInt(porId('privacidad-dias').value, 10),
+    });
+    porId('privacidad-ver').addEventListener('click', () => verPrevia(borrador()));
+    porId('form-privacidad').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      publicar(borrador());
+    });
+  }
+
+  /** El aviso vigente. La vista previa muestra el publicado hasta que se pida la de un borrador. */
+  mostrarAviso({ number, byDefault, text, contact, retentionDays, preview, publishedAt, defaultContact }) {
+    porId('privacidad-estado').textContent = byDefault
+      ? 'Hoy rige la plantilla base del sistema. Revísala con tu asesor legal y ajústala a tu empresa antes de publicar.'
+      : `Rige la versión ${number}, publicada el ${fechaCorta(publishedAt)}.`;
+    porId('privacidad-texto').value = text;
+    porId('privacidad-contacto').value = contact ?? '';
+    porId('privacidad-contacto-ayuda').textContent = `Si lo dejas vacío: «${defaultContact}».`;
+    porId('privacidad-dias').value = retentionDays;
+    this.mostrarVistaPreviaAviso(preview);
+    delete porId('form-privacidad').dataset.sucio;
+  }
+
+  /** Texto plano: textContent, nunca innerHTML (lo escribe una persona). */
+  mostrarVistaPreviaAviso(texto) {
+    porId('privacidad-previa').textContent = texto ?? '';
+    porId('privacidad-previa-bloque').hidden = !texto;
+  }
+
+  mostrarErrorAviso(mensaje) {
+    aviso(porId('error-privacidad'), mensaje);
+  }
+
+  /** En la ficha: qué versión aceptó. null = no se pudo saber (el bloque no se muestra). */
+  mostrarAcuseAviso(texto) {
+    porId('ficha-privacidad').textContent = texto ?? '';
+    porId('ficha-bloque-privacidad').hidden = !texto;
   }
 
   // ---------- Feriados ----------
@@ -1713,7 +1761,7 @@ export class PanelView {
 
   // ---------- Cambios sin guardar ----------
   #formularioSucio() {
-    return ['form-reglas', 'form-horario'].some((id) => {
+    return FORMULARIOS_CON_CAMBIOS.some((id) => {
       const form = porId(id);
       return form.dataset.sucio && !form.closest('.parte').hidden && !porId('seccion-configuracion').hidden;
     });

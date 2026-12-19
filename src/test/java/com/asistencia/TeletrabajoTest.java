@@ -80,6 +80,7 @@ class TeletrabajoTest {
         Response r = given().contentType(ContentType.JSON).body(Map.of("empresa", empresa, "codigo", codigo, "pin", pin))
                 .post("/api/login");
         r.then().statusCode(200);
+        PrivacyTestSupport.aceptarAviso(r.getCookie("sesion"));
         return r.getCookie("sesion");
     }
 

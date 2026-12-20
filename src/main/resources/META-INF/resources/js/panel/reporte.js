@@ -302,3 +302,29 @@ export function csvMarcas(marcas, motivos = {}) {
   }
   return aCsv(lineas);
 }
+
+// ---------- Orden de las novedades (solo en pantalla: el CSV sale en el orden del servidor) ----------
+/** Columnas que se pueden ordenar. Los números empiezan de mayor a menor («más ausencias primero»). */
+export const COLUMNAS_NOVEDADES = ['name', 'workingDays', 'attendedDays', 'justifiedDays', 'absentDays', 'pendingDays',
+  'lateCount', 'lateMinutes', 'incompleteWorkdays', 'restDaysWorked', 'workedMinutes'];
+
+/** El orden al tocar un encabezado: la misma columna invierte; otra empieza por su sentido natural. */
+export function siguienteOrden(actual, columna) {
+  if (actual?.columna === columna) return { columna, ascendente: !actual.ascendente };
+  return { columna, ascendente: columna === 'name' };
+}
+
+/**
+ * Ordena una copia. Los vacíos (cargos de confianza: «—») van siempre al final; a igual valor, por nombre.
+ * Los minutos de atraso de quien no tiene control de horario cuentan como vacíos, igual que en pantalla.
+ */
+export function ordenarNovedades(filas, { columna = 'name', ascendente = true } = {}) {
+  const valor = (f) => (columna === 'lateMinutes' && !f.controlled ? null : f[columna]);
+  const porNombre = (a, b) => a.name.localeCompare(b.name, 'es');
+  return [...filas].sort((a, b) => {
+    if (columna === 'name') return ascendente ? porNombre(a, b) : porNombre(b, a);
+    const [va, vb] = [valor(a), valor(b)];
+    if (va == null || vb == null) return (va == null) - (vb == null) || porNombre(a, b);
+    return (ascendente ? va - vb : vb - va) || porNombre(a, b);
+  });
+}

@@ -1350,3 +1350,143 @@
     font-size: var(--t-s);
   }
 }
+
+/* =====================================================================
+   Tercera pasada (crítica #3, dic 2026)
+   ===================================================================== */
+@layer pantallas {
+  /* F4: el margin-bottom:-1px de cada pestaña desbordaba hacia abajo y dibujaba una barra vertical */
+  .pestanas { overflow-y: hidden; scrollbar-width: none; }
+  .pestanas::-webkit-scrollbar { display: none; }
+  /* El fondo de un diálogo con «clic fuera para cerrar» avisa que se puede tocar */
+  #ficha-empleado::backdrop, #dialogo-fotos::backdrop { cursor: pointer; }
+}
+@layer pantallas {
+  /* F2: ficha con cabecera fija y pestañas. El diálogo es el que se desplaza: la cabecera se pega arriba */
+  .dialogo--lateral[open] { padding-top: 0; gap: 20px; }
+  .ficha__fija {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0 -24px;
+    padding: 20px 24px 0;
+    background: var(--superficie);
+    border-bottom: 1px solid var(--linea);
+  }
+  .ficha__pestanas { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .ficha__pestanas::-webkit-scrollbar { display: none; }
+  .ficha__pestana {
+    margin-bottom: -1px;
+    padding: 10px 12px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    font-weight: 600;
+    color: var(--tinta-2);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ficha__pestana:hover { color: var(--tinta); }
+  .ficha__pestana[aria-selected="true"] { color: var(--acento); border-bottom-color: var(--acento); }
+  .ficha__panel { display: flex; flex-direction: column; gap: 20px; }
+  /* Dentro de una pestaña, el primer bloque visible no lleva línea arriba */
+  .ficha__panel > .ficha__bloque, .ficha__panel > .ficha__pie { border-top: 0; padding-top: 0; margin-top: 0; }
+  .ficha__panel > :not([hidden]) ~ .ficha__bloque:not([hidden]),
+  .ficha__panel > :not([hidden]) ~ .ficha__pie:not([hidden]) { border-top: 1px solid var(--linea); padding-top: 20px; }
+
+  /* Formularios de «agregar» plegados tras su botón */
+  .plegable__abrir { align-self: flex-start; }
+  .plegable__cuerpo:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
+  .plegable__cerrar { align-self: flex-start; }
+  #form-teletrabajo { display: block; }
+  #form-teletrabajo .plegable__cuerpo:not([hidden]) { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+  #form-teletrabajo .plegable__cerrar { align-self: center; }
+}
+@layer pantallas {
+  /* F3: novedades. La columna del empleado queda fija al desplazar a la derecha */
+  .tabla-periodo { border-collapse: separate; border-spacing: 0; }
+  .tabla-periodo .col-persona,
+  .tabla-periodo tbody td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 230px;
+    background: var(--superficie);
+    box-shadow: inset -1px 0 0 var(--linea);
+  }
+  .tabla-periodo thead .col-persona { z-index: 2; background: #f7f8f8; vertical-align: bottom; }
+  .tabla-periodo tbody tr:hover td:first-child { background: #fafbfb; }
+  .tabla-periodo .persona-celda__nombre { white-space: nowrap; }
+  /* Encabezados agrupados: Días · Atrasos · Jornada */
+  .tabla-periodo .fila-grupos th { padding-top: 10px; padding-bottom: 6px; border-bottom: 0; }
+  .tabla-periodo th.grupo {
+    text-align: center;
+    color: var(--tinta);
+    box-shadow: inset 1px 0 0 var(--linea), inset 0 -1px 0 var(--linea);
+  }
+  .tabla-periodo thead tr:last-child th { padding-top: 8px; }
+
+  /* Encabezado que ordena: un botón con un triángulo que indica el sentido */
+  .orden {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .orden:hover { color: var(--tinta); }
+  .orden::after {
+    content: "";
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid currentColor;
+    opacity: 0;
+  }
+  .orden:hover::after { opacity: 0.35; }
+  th[aria-sort="descending"] .orden, th[aria-sort="ascending"] .orden { color: var(--acento); }
+  th[aria-sort="descending"] .orden::after { opacity: 1; }
+  th[aria-sort="ascending"] .orden::after { opacity: 1; transform: rotate(180deg); }
+
+  @media (max-width: 640px) {
+    .tabla-periodo .col-persona, .tabla-periodo tbody td:first-child { position: static; min-width: 0; box-shadow: none; }
+    .tabla-periodo thead { position: absolute; }
+  }
+}
+@layer pantallas {
+  /* F5: una sola barra de filtros. Etiquetas pequeñas arriba y todos los controles de 40 px */
+  .barra:has(.campo) { align-items: flex-end; }
+  .barra .campo label { font-size: var(--t-xs); }
+  .barra .campo select,
+  .barra .campo input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: var(--t-m);
+  }
+  .barra .campo select { min-width: 170px; }
+  .barra__enlace { align-self: center; padding: 8px 4px; }
+  #filtros-historial .barra__enlace { align-self: flex-end; margin-bottom: 2px; }
+}
+@layer pantallas {
+  /* F6: la fila entera abre la ficha */
+  .fila--clicable { cursor: pointer; }
+  .fila--clicable:hover td { background: color-mix(in srgb, var(--acento) 4%, white); }
+}
+@layer pantallas {
+  /* F8: en el celular, el control de Asistencia en tres partes iguales y las pestañas avisan que hay más */
+  @media (max-width: 640px) {
+    .segmentos { display: grid; grid-template-columns: repeat(3, 1fr); align-self: stretch; }
+    .segmento { min-height: 44px; padding: 4px 6px; font-size: var(--t-s); line-height: 1.2; }
+    .pestanas { mask-image: linear-gradient(to right, #000 82%, transparent); }
+    .ficha__pestanas { mask-image: linear-gradient(to right, #000 85%, transparent); }
+  }
+}

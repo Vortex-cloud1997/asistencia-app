@@ -488,7 +488,7 @@ test('la tarjeta «Fuera de zona» se muestra en el modo escritorio', async () =
   await p.iniciar();
   await p.cargar();
   assert.deepEqual(vista.ultima('pintarReporte').args[2],
-    { fueraDeZona: true, sedes: false, sinMarcar: true, filtro: { texto: '', estado: null }, total: 0 });
+    { fueraDeZona: true, sedes: false, sinMarcar: true, noLaborable: false, filtro: { texto: '', estado: null }, total: 0 });
 });
 
 test('en el modo tablet, sin marcaciones fuera de zona, no se muestra', async () => {
@@ -496,7 +496,7 @@ test('en el modo tablet, sin marcaciones fuera de zona, no se muestra', async ()
   await p.iniciar();
   await p.cargar();
   assert.deepEqual(vista.ultima('pintarReporte').args[2],
-    { fueraDeZona: false, sedes: false, sinMarcar: true, filtro: { texto: '', estado: null }, total: 0 });
+    { fueraDeZona: false, sedes: false, sinMarcar: true, noLaborable: false, filtro: { texto: '', estado: null }, total: 0 });
 });
 
 // ---------- Sedes ----------
@@ -1391,4 +1391,29 @@ test('publicar el aviso con menos días avisa que lo más antiguo se borra esta 
   assert.doesNotMatch(confirmacionAviso(90, 90), /madrugada/);
   assert.doesNotMatch(confirmacionAviso(120, 90), /madrugada/);
   assert.match(confirmacionAviso(30, 90), /de 90 a 30 días: las fotos y ubicaciones de más de 30 días se borrarán esta madrugada/);
+});
+
+// ---------- Novedades: orden por columna ----------
+test('novedades: ordenar por columna; los «—» al final y a igual valor por nombre', async () => {
+  const { ordenarNovedades, siguienteOrden } = await import('../../main/resources/META-INF/resources/js/panel/reporte.js');
+  const filas = [
+    { name: 'Beto', controlled: true, absentDays: 2, lateMinutes: 10 },
+    { name: 'Ana', controlled: true, absentDays: 2, lateMinutes: 30 },
+    { name: 'Caro', controlled: false, absentDays: null, lateMinutes: 0 },
+    { name: 'Dani', controlled: true, absentDays: 0, lateMinutes: 5 },
+  ];
+  assert.deepEqual(ordenarNovedades(filas, { columna: 'absentDays', ascendente: false }).map((f) => f.name),
+    ['Ana', 'Beto', 'Dani', 'Caro']);
+  assert.deepEqual(ordenarNovedades(filas, { columna: 'absentDays', ascendente: true }).map((f) => f.name),
+    ['Dani', 'Ana', 'Beto', 'Caro']);
+  assert.deepEqual(ordenarNovedades(filas, { columna: 'lateMinutes', ascendente: false }).map((f) => f.name),
+    ['Ana', 'Beto', 'Dani', 'Caro']);   // Caro no tiene control de horario: sus minutos no cuentan
+  assert.deepEqual(ordenarNovedades(filas, { columna: 'name', ascendente: false }).map((f) => f.name),
+    ['Dani', 'Caro', 'Beto', 'Ana']);
+  assert.equal(filas[0].name, 'Beto');   // no cambia la lista original
+  assert.deepEqual(siguienteOrden({ columna: 'absentDays', ascendente: false }, 'absentDays'),
+    { columna: 'absentDays', ascendente: true });
+  assert.deepEqual(siguienteOrden({ columna: 'name', ascendente: true }, 'absentDays'),
+    { columna: 'absentDays', ascendente: false });
+  assert.deepEqual(siguienteOrden(null, 'name'), { columna: 'name', ascendente: true });
 });

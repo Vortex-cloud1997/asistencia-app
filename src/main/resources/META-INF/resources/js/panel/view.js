@@ -100,6 +100,30 @@ export class PanelView {
       this.#cerrarFicha();
     });
     porId('ficha-empleado').addEventListener('close', () => { this.empleadoFicha = null; });
+    // Un clic en el fondo oscuro cierra, como en cualquier panel lateral (pasa por «¿Descartar los cambios?»)
+    cerrarAlTocarFuera(porId('ficha-empleado'), () => this.#cerrarFicha());
+    cerrarAlTocarFuera(porId('dialogo-fotos'), () => porId('dialogo-fotos').close());
+    // Pestañas de la ficha (Resumen · Marcaciones · Permisos · Acceso), con flechas del teclado
+    for (const pestana of document.querySelectorAll('.ficha__pestana')) {
+      pestana.addEventListener('click', () => this.#mostrarPestanaFicha(pestana.dataset.pestana));
+    }
+    porId('ficha-empleado').querySelector('.ficha__pestanas')
+      .addEventListener('keydown', (evento) => moverEntrePestanas(evento, '.ficha__pestana'));
+    // Los formularios de «agregar» de la ficha se abren con su botón
+    for (const form of porId('ficha-empleado').querySelectorAll('form:has(.plegable__abrir)')) {
+      const abrir = form.querySelector('.plegable__abrir');
+      abrir.addEventListener('click', () => {
+        abrir.hidden = true;
+        abrir.setAttribute('aria-expanded', 'true');
+        const cuerpo = form.querySelector('.plegable__cuerpo');
+        cuerpo.hidden = false;
+        cuerpo.querySelector('input, select')?.focus();
+      });
+      form.querySelector('.plegable__cerrar').addEventListener('click', () => {
+        plegar(form);
+        abrir.focus();
+      });
+    }
     for (const id of ['ficha-sede', 'ficha-modo']) {
       porId(id).addEventListener('change', () => this.#revisarCambiosFicha());
     }
@@ -327,6 +351,7 @@ export class PanelView {
   }
 
   limpiarFormMarcaManual() {
+    plegar(porId('form-marca-manual'));
     porId('manual-hora').value = '';
     porId('manual-motivo').value = '';
     porId('manual-nota').value = '';
@@ -384,6 +409,10 @@ export class PanelView {
       evento.preventDefault();
       manejador(this.#filtroHistorial());
     });
+    // Como en Novedades y Marcaciones: se filtra al cambiar, sin botón «Filtrar»
+    for (const id of ['historial-accion', 'historial-empleado', 'historial-desde', 'historial-hasta']) {
+      porId(id).addEventListener('change', () => manejador(this.#filtroHistorial()));
+    }
     porId('limpiar-historial').addEventListener('click', () => {
       porId('filtros-historial').reset();
       manejador(this.#filtroHistorial());
@@ -582,7 +611,8 @@ export class PanelView {
     porId('dia-siguiente').disabled = !puedeAvanzar;
     const fecha = this.fecha();
     // Mediodía en Ecuador: el día de la semana sale bien sin importar la zona del equipo
-    porId('dia-escrito').textContent = fecha ? `${esHoy ? 'Hoy, ' : ''}${fechaLarga(`${fecha}T12:00:00-05:00`)}` : '';
+    const largo = fecha ? fechaLarga(`${fecha}T12:00:00-05:00`) : '';
+    porId('dia-escrito').textContent = esHoy ? `Hoy, ${enFrase(largo)}` : largo;
   }
 
   /** enVivo: es el día de hoy y se vuelve a pedir solo; hora: cuándo llegaron los datos. */
@@ -609,6 +639,10 @@ export class PanelView {
     porId('caja-fuera').hidden = !mostrar.fueraDeZona;
     porId('k-fuera').textContent = fueraDeZona;
     porId('caja-sin-marcar').hidden = !mostrar.sinMarcar;
+    // Un día que no se trabaja no tiene atrasos ni puntualidad: esos dos indicadores sobran
+    for (const filtro of ['ATRASO', 'A_TIEMPO']) {
+      document.querySelector(`.indicador[data-filtro="${filtro}"]`).hidden = Boolean(mostrar.noLaborable);
+    }
     porId('k-sin-marcar').textContent = sinMarcar;
 
     const { texto = '', estado = null } = mostrar.filtro ?? {};
@@ -649,10 +683,22 @@ export class PanelView {
   }
 
   /** resumen: lo que respondió el backend; sedes: para el nombre de la sede de cada persona. */
-  pintarPeriodo({ from, to, configured, employees }, { sedes = [], variasSedes = false } = {}) {
+  /** Tocar un encabezado de la tabla de novedades: manejador(columna). */
+  alOrdenarPeriodo(manejador) {
+    for (const boton of document.querySelectorAll('.tabla-periodo .orden')) {
+      boton.addEventListener('click', () => manejador(boton.dataset.orden));
+    }
+  }
+
+  /** employees ya vienen ordenados; orden: { columna, ascendente } para marcar el encabezado. */
+  pintarPeriodo({ from, to, configured, employees }, { sedes = [], variasSedes = false, orden = null } = {}) {
+    const diaFrase = (iso) => enFrase(fechaLarga(`${iso}T12:00:00-05:00`));
+    for (const th of document.querySelectorAll('.tabla-periodo th[data-columna]')) {
+      th.setAttribute('aria-sort', th.dataset.columna !== orden?.columna ? 'none'
+        : (orden.ascendente ? 'ascending' : 'descending'));
+    }
     const nombreSede = new Map(sedes.map((s) => [s.id, s.name]));
-    const dia = (iso) => fechaLarga(`${iso}T12:00:00-05:00`);
-    porId('periodo-texto').textContent = `Del ${dia(from)} al ${dia(to)} · ${employees.length} `
+    porId('periodo-texto').textContent = `Del ${diaFrase(from)} al ${diaFrase(to)} · ${employees.length} `
       + `${employees.length === 1 ? 'persona' : 'personas'}`;
     porId('periodo-sin-horario').hidden = configured;
     porId('filas-periodo').replaceChildren(...employees.map((e) => {
@@ -713,7 +759,7 @@ export class PanelView {
   /** filas: ya recortadas y listas (filaDeMarca); total: cuántas trajo el backend. */
   pintarMarcas(filas, total, { desde, hasta }) {
     const dia = (iso) => fechaLarga(`${iso}T12:00:00-05:00`);
-    porId('marcas-texto').textContent = `Del ${dia(desde)} al ${dia(hasta)} · ${total} `
+    porId('marcas-texto').textContent = `Del ${enFrase(dia(desde))} al ${enFrase(dia(hasta))} · ${total} `
       + `${total === 1 ? 'marcación' : 'marcaciones'}`;
     const recorte = porId('marcas-recorte');
     recorte.hidden = filas.length >= total;
@@ -734,7 +780,7 @@ export class PanelView {
         f.borrada ? ['chip--neutro', 'Foto y ubicación borradas por plazo'] : null,
       ].filter(Boolean);
       detalle.firstChild.append(...chips.map(([clase, texto]) => crear('span', `chip ${clase}`, texto)));
-      tr.append(texto(f.fecha), texto(f.hora), persona, texto(f.tipo), texto(f.origen), texto(f.sede), detalle);
+      tr.append(texto(conDiaSemana(f.fecha)), texto(f.hora), persona, texto(f.tipo), texto(f.origen), texto(f.sede), detalle);
       return tr;
     }));
     etiquetarCeldas(porId('filas-marcas'));
@@ -904,6 +950,13 @@ export class PanelView {
     gestionar.setAttribute('aria-label', `Ver la ficha de ${name}`);
     gestionar.addEventListener('click', () => this.#abrirFicha(empleado));
     acciones.firstChild.append(gestionar);
+    // Toda la fila abre la ficha; el botón queda para el teclado y los lectores de pantalla
+    tr.classList.add('fila--clicable');
+    tr.addEventListener('click', (evento) => {
+      if (!evento.target.closest('button, a, input, select') && !window.getSelection()?.toString()) {
+        this.#abrirFicha(empleado);
+      }
+    });
 
     tr.append(persona, texto(empleado.sede ?? '—'), texto(MODOS[this.#modoDe(empleado)]), estado, acciones);
     return tr;
@@ -937,9 +990,10 @@ export class PanelView {
     porId('ficha-periodos').replaceChildren();
     porId('ficha-periodos').hidden = true;
     porId('marcas-del-dia').replaceChildren();
-    porId('form-marca-manual').reset();
+    for (const form of porId('ficha-empleado').querySelectorAll('form:has(.plegable__abrir)')) plegar(form);
     this.mostrarErrorCorrecciones(null);
     porId('ficha-bloque-correcciones').hidden = !this.permitidas.corregirMarcas;
+    this.#mostrarPestanaFicha('resumen');
     porId('lista-permisos').replaceChildren();
     porId('form-permiso').reset();
     porId('form-permiso').hidden = true;
@@ -948,6 +1002,7 @@ export class PanelView {
     aviso(porId('error-ficha'), null);
     const ficha = porId('ficha-empleado');
     if (!ficha.open) ficha.showModal();
+    ficha.scrollTop = 0;
     this.manejadorAccion('historial-laboral', empleado);
     porId('ficha-bloque-privacidad').hidden = true;   // se muestra cuando llega su estado
     if (empleado.active) this.manejadorAccion('privacidad', empleado);
@@ -1008,6 +1063,7 @@ export class PanelView {
 
     porId('ficha-baja').hidden = !(active && p.bajaYReactivar);
     porId('ficha-pie').hidden = !(active && p.bajaYReactivar);
+    this.#actualizarPestanasFicha();
     // Quien está de baja no tiene formulario: solo los datos en texto
     porId('form-ficha').querySelector('.ficha__titulo').hidden = !active;
   }
@@ -1028,9 +1084,35 @@ export class PanelView {
     porId('ficha-acciones-form').hidden = !hay;
   }
 
+  /** Hay cambios sin guardar: la sede o la forma de marcar, o un formulario de «agregar» abierto con datos. */
   #hayCambiosFicha() {
+    const ficha = porId('ficha-empleado');
+    if (!ficha.open) return false;
     const { sede, modo } = this.#cambiosFicha();
-    return porId('ficha-empleado').open && (sede || modo);
+    const formularioEmpezado = [...ficha.querySelectorAll('.plegable__cuerpo:not([hidden]) input')]
+      .some((campo) => campo.value.trim() !== '');
+    return sede || modo || formularioEmpezado;
+  }
+
+  #mostrarPestanaFicha(nombre) {
+    for (const pestana of document.querySelectorAll('.ficha__pestana')) {
+      const activa = pestana.dataset.pestana === nombre;
+      pestana.setAttribute('aria-selected', String(activa));
+      pestana.tabIndex = activa ? 0 : -1;
+      porId(pestana.getAttribute('aria-controls')).hidden = !activa;
+    }
+  }
+
+  /** Una pestaña sin nada que mostrar a este rol o a este empleado (p. ej. de baja) no aparece. */
+  #actualizarPestanasFicha() {
+    let activaOculta = false;
+    for (const pestana of document.querySelectorAll('.ficha__pestana')) {
+      const panel = porId(pestana.getAttribute('aria-controls'));
+      const tieneAlgo = [...panel.children].some((bloque) => !bloque.hidden);
+      pestana.hidden = !tieneAlgo;
+      if (!tieneAlgo && pestana.getAttribute('aria-selected') === 'true') activaOculta = true;
+    }
+    if (activaOculta) this.#mostrarPestanaFicha('resumen');
   }
 
   async #cerrarFicha() {
@@ -1093,7 +1175,7 @@ export class PanelView {
   }
 
   limpiarFormPermiso() {
-    porId('form-permiso').reset();
+    plegar(porId('form-permiso'));
   }
 
   mostrarErrorTeletrabajo(mensaje) {
@@ -1101,7 +1183,7 @@ export class PanelView {
   }
 
   limpiarFormTeletrabajo() {
-    porId('form-teletrabajo').reset();
+    plegar(porId('form-teletrabajo'));
   }
 
   // ---------- Accesos al panel ----------
@@ -1286,6 +1368,7 @@ export class PanelView {
   mostrarAcuseAviso(texto) {
     porId('ficha-privacidad').textContent = texto ?? '';
     porId('ficha-bloque-privacidad').hidden = !texto;
+    this.#actualizarPestanasFicha();
   }
 
   // ---------- Feriados ----------
@@ -1310,7 +1393,7 @@ export class PanelView {
     importar.textContent = `Cargar feriados nacionales de ${year}`;
     importar.hidden = !(editable && templateAvailable);
     porId('feriados-sin-plantilla').hidden = !(editable && !templateAvailable);
-    porId('feriados-vacio').hidden = holidays.length > 0;
+    porId('feriados-vacio').hidden = holidays.length > 0 || !porId('feriados-sin-plantilla').hidden;
     porId('lista-feriados').replaceChildren(...holidays.map((f) => this.#filaFeriado(f, editable)));
     porId('form-feriado').hidden = !editable;
     if (!this.feriadoEditado) {
@@ -1881,12 +1964,72 @@ const texto = (valor) => crear('td', null, valor);
 
 /** En el celular cada fila es una tarjeta: cada celda lleva el nombre de su columna. */
 function etiquetarCeldas(tbody) {
-  const encabezados = [...(tbody.closest('table')?.tHead?.rows[0]?.cells ?? [])].map((th) => th.textContent.trim());
+  // Con encabezados en dos filas (grupos), las columnas son: las que ocupan las dos filas y las de la última
+  const filas = [...(tbody.closest('table')?.tHead?.rows ?? [])];
+  const celdas = filas.length > 1
+    ? [...[...filas[0].cells].filter((th) => th.rowSpan > 1), ...filas.at(-1).cells]
+    : [...(filas[0]?.cells ?? [])];
+  const encabezados = celdas.map((th) => th.dataset.etiqueta ?? th.textContent.trim());
   for (const fila of tbody.rows) {
     [...fila.cells].forEach((td, i) => {
       if (encabezados[i]) td.dataset.etiqueta = encabezados[i];
     });
   }
+}
+
+/** «Domingo 20 de diciembre» → «domingo 20 de diciembre», para usarlo dentro de una frase. */
+const enFrase = (texto) => (texto ? texto.charAt(0).toLowerCase() + texto.slice(1) : texto);
+
+const DIA_SEMANA = new Intl.DateTimeFormat('es-EC', { weekday: 'short', timeZone: 'America/Guayaquil' });
+
+/** «04/12/2026» → «jue 04/12/2026» (mediodía en Ecuador: el día sale bien en cualquier zona). */
+function conDiaSemana(ddmmaaaa) {
+  const [dia, mes, anio] = String(ddmmaaaa).split('/');
+  if (!anio) return ddmmaaaa;
+  const nombre = DIA_SEMANA.format(new Date(`${anio}-${mes}-${dia}T12:00:00-05:00`)).replace('.', '');
+  return `${nombre} ${ddmmaaaa}`;
+}
+
+/** Cierra un formulario de «agregar»: se limpia, se esconde y vuelve el botón que lo abre. */
+function plegar(form) {
+  form.reset();
+  form.querySelector('.plegable__cuerpo').hidden = true;
+  const abrir = form.querySelector('.plegable__abrir');
+  abrir.hidden = false;
+  abrir.setAttribute('aria-expanded', 'false');
+}
+
+/** Flechas, Inicio y Fin entre pestañas (patrón de pestañas WAI-ARIA). */
+function moverEntrePestanas(evento, selector) {
+  const visibles = [...evento.currentTarget.querySelectorAll(selector)].filter((p) => !p.hidden);
+  const actual = visibles.indexOf(document.activeElement);
+  if (actual === -1) return;
+  const destino = { ArrowRight: actual + 1, ArrowLeft: actual - 1, Home: 0, End: visibles.length - 1 }[evento.key];
+  if (destino === undefined) return;
+  evento.preventDefault();
+  const pestana = visibles[(destino + visibles.length) % visibles.length];
+  pestana.focus();
+  pestana.click();
+}
+
+/**
+ * Cierra un diálogo modal cuando se hace clic en su fondo (fuera de la caja). Solo si el clic empezó y terminó
+ * afuera: así seleccionar texto y soltar el mouse fuera de la caja no lo cierra. El fondo (::backdrop) llega como
+ * un clic sobre el propio <dialog>, igual que su relleno: por eso se mira si el punto cae fuera de la caja.
+ */
+function cerrarAlTocarFuera(dialogo, cerrar) {
+  const fuera = (evento) => {
+    if (evento.target !== dialogo) return false;
+    const caja = dialogo.getBoundingClientRect();
+    return evento.clientX < caja.left || evento.clientX > caja.right
+      || evento.clientY < caja.top || evento.clientY > caja.bottom;
+  };
+  let empezoFuera = false;
+  dialogo.addEventListener('pointerdown', (evento) => { empezoFuera = fuera(evento); });
+  dialogo.addEventListener('click', (evento) => {
+    if (empezoFuera && fuera(evento)) cerrar();
+    empezoFuera = false;
+  });
 }
 
 /** «2026-12-21» → «21/12/2026» (es una fecha, no un instante: sin zona horaria). */

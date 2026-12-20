@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="MarcaQR">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="manifest" href="manifest.json">
+  <script src="js/empleado/manifest.js"></script>
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="icon" href="img/pwa/icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="img/pwa/apple-touch-icon.png">
@@ -43,6 +43,14 @@
     <img class="marca-logo marca-logo--grande" src="img/pwa/icon-192.png" alt="">
     <h1 id="titulo-sin-empresa" class="estado__titulo">MarcaQR</h1>
     <p id="texto-sin-empresa" class="estado__texto">Abre el enlace que te dio tu empresa para ingresar.</p>
+    <form id="form-enlace-empresa" class="login__form" novalidate>
+      <div class="campo">
+        <label for="enlace-empresa">Enlace de tu empresa</label>
+        <input id="enlace-empresa" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <p id="error-enlace-empresa" class="aviso aviso--peligro" role="alert" hidden></p>
+      <button type="submit" class="boton boton--primario">Continuar</button>
+    </form>
   </section>
 
   <!-- ===== Login ===== -->

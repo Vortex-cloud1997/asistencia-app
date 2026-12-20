@@ -9,6 +9,21 @@ const PERFIL_ANTIGUO = 'asistencia.perfil';              // versiones anteriores
 
 export { problemaDePin } from '../shared/pin.js';
 
+/** Recuperación de una instalación antigua: solo admite enlaces de esta misma aplicación. */
+export function enlaceDeEmpresa(texto, pagina) {
+  try {
+    const base = new URL('./', pagina);
+    const enlace = new URL(texto.trim());
+    const empresa = enlace.searchParams.get('empresa');
+    if (enlace.origin !== base.origin || !empresa
+      || ![base.pathname, `${base.pathname}index.html`].includes(enlace.pathname)) return null;
+    base.searchParams.set('empresa', empresa);
+    return base.href;
+  } catch {
+    return null;
+  }
+}
+
 /** Lo que se recuerda en el teléfono y las llamadas a la API. No sabe que existe una pantalla. */
 export class EmpleadoModel {
   constructor({ busqueda = '', llamar = api } = {}) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { problemaDePin } from '../../main/resources/META-INF/resources/js/empleado/model.js';
+import { enlaceDeEmpresa, problemaDePin } from '../../main/resources/META-INF/resources/js/empleado/model.js';
 import { EmpleadoPresenter, avisoDeZona, textoDeVersion } from '../../main/resources/META-INF/resources/js/empleado/presenter.js';
 import { PROBLEMAS_UBICACION, seguirUbicacion } from '../../main/resources/META-INF/resources/js/shared/ubicacion.js';
 import { errorApi, vistaFalsa } from './apoyo.js';
@@ -78,6 +78,29 @@ test('sin empresa en el enlace ni guardada: pide el enlace', async () => {
   const sinSesion = async () => { throw errorApi(401, 'SESION_INVALIDA', '…'); };
   await presentador(modelo({ perfil: sinSesion, empresaGuardada: null })).iniciar();
   assert.equal(vistas().at(-1), 'sin-empresa');
+});
+
+test('una instalación sin empresa puede recuperar el enlace sin borrar sus datos', async () => {
+  const sinSesion = async () => { throw errorApi(401, 'SESION_INVALIDA', '…'); };
+  await presentador(modelo({ perfil: sinSesion, empresaGuardada: null })).iniciar();
+  vista.disparar('alRecuperarEnlace', 'https://lab/asistencia/?empresa=demo', 'https://lab/asistencia/');
+  assert.deepEqual(vista.ultima('abrirEnlace').args, ['https://lab/asistencia/?empresa=demo']);
+});
+
+test('la recuperación no navega a otros sitios ni acepta enlaces sin empresa', async () => {
+  const pagina = 'https://lab/asistencia/';
+  for (const enlace of ['https://otro/asistencia/?empresa=demo', 'https://lab/panel/?empresa=demo',
+    'https://lab/asistencia/', 'javascript:alert(1)', 'demo']) {
+    assert.equal(enlaceDeEmpresa(enlace, pagina), null);
+  }
+  assert.equal(enlaceDeEmpresa(' https://lab/asistencia/index.html?empresa=beta&extra=1#x ', pagina),
+    'https://lab/asistencia/?empresa=beta');
+  assert.equal(enlaceDeEmpresa('https://lab/?empresa=demo', 'https://lab/index.html'),
+    'https://lab/?empresa=demo');
+  await presentador().iniciar();
+  vista.disparar('alRecuperarEnlace', 'https://otro/?empresa=demo', pagina);
+  assert.ok(vista.ultima('mostrarErrorEnlace'));
+  assert.equal(vista.ultima('abrirEnlace'), undefined);
 });
 
 test('sin conexión: reintenta con espera creciente (5 s, 10 s…)', async () => {

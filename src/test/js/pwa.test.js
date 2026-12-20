@@ -8,6 +8,7 @@ import { before, mock, test } from 'node:test';
 const recargas = [];
 const mensajes = [];
 const oyentes = {};
+const registros = [];
 let pwa;
 
 before(async () => {
@@ -27,7 +28,7 @@ before(async () => {
       userAgent: 'Android',
       serviceWorker: {
         controller: {},   // ya hay una versión instalada: la que espera es una actualización
-        register: async () => registro,
+        register: async (...args) => { registros.push(args); return registro; },
         addEventListener: (evento, f) => { oyentes[evento] = f; },
       },
     },
@@ -41,6 +42,8 @@ test('si la versión nueva no toma el control, se recarga igual tras el límite'
     let vaciada = false;
     pwa.iniciarPwa({ esMomentoSeguro: () => true, antesDeActualizar: () => { vaciada = true; } });
     await new Promise((listo) => { setImmediate(listo); });   // register() resuelve
+
+    assert.deepEqual(registros, [['sw.js', { updateViaCache: 'none' }]]);
 
     assert.ok(vaciada, 'muestra «Actualizando tu credencial…»');
     assert.deepEqual(mensajes, ['ACTIVAR']);

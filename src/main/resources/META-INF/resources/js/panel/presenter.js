@@ -7,6 +7,7 @@ import {
 import {
   csv, csvMarcas, csvPeriodo, DIAS_MAXIMOS_MARCAS, filaDeMarca, filtrarFilas, indicadores, MARCAS_EN_PANTALLA,
   ordenarPorAtraso, periodoPredefinido, problemaDePeriodo, resumir, subtitulo,
+  ordenarNovedades, siguienteOrden,
 } from './reporte.js';
 
 const REFRESCAR_HOY_MS = 30_000;
@@ -40,6 +41,9 @@ export class PanelPresenter {
   vistaAsistencia = 'DIA';
   periodo = null;   // { desde, hasta }
   resumenPeriodo = null;
+  /** Orden de la tabla de novedades (solo en pantalla). */
+  ordenPeriodo = { columna: 'name', ascendente: true };
+  sedesVariasPeriodo = false;
   /** Feriados: el año que se está viendo (null = el actual). */
   anioFeriados = null;
   /** Historial: lo que se filtra ({ accion, empleadoId, desde, hasta }; vacío = todo). */
@@ -73,6 +77,7 @@ export class PanelPresenter {
     this.vista.alCambiarVistaAsistencia((vista) => this.cambiarVistaAsistencia(vista));
     this.vista.alElegirPeriodo((eleccion) => this.elegirPeriodo(eleccion));
     this.vista.alExportarPeriodo(() => this.exportarPeriodo());
+    this.vista.alOrdenarPeriodo((columna) => this.ordenarPeriodo(columna));
     this.vista.alFiltrarMarcas((cambio) => this.filtrarMarcas(cambio));
     this.vista.alExportarMarcas(() => this.exportarMarcas());
     this.vista.alExportar(() => this.exportar());
@@ -204,7 +209,8 @@ export class PanelPresenter {
       this.resumen = resumir(registros, atrasos);
       const resumen = indicadores(this.resumen);
       this.mostrarReporte = { fueraDeZona: this.modo === 'DESK' || resumen.fueraDeZona > 0, sedes: activas.length > 1,
-        sinMarcar: Boolean(atrasos?.configured && atrasos.workingDay) };
+        sinMarcar: Boolean(atrasos?.configured && atrasos.workingDay),
+        noLaborable: Boolean(atrasos?.configured && !atrasos.workingDay) };
       this.pintarAsistencia();
       this.vista.mostrarActualizado({ enVivo: fecha === hoy, hora: hora(Date.now()) });
       this.vista.mostrarErrorReporte(null);
@@ -278,7 +284,8 @@ export class PanelPresenter {
       const [resumen, activas] = await Promise.all(
         [this.modelo.resumenPeriodo(this.periodo.desde, this.periodo.hasta), this.sedesActivas()]);
       this.resumenPeriodo = resumen;
-      this.vista.pintarPeriodo(resumen, { sedes: this.sedes ?? [], variasSedes: activas.length > 1 });
+      this.sedesVariasPeriodo = activas.length > 1;
+      this.pintarPeriodo();
       this.vista.mostrarErrorPeriodo(null);
     } catch (error) {
       if (error.estado === 401) {
@@ -287,6 +294,19 @@ export class PanelPresenter {
       }
       this.vista.mostrarErrorPeriodo(error.mensaje);
     }
+  }
+
+  pintarPeriodo() {
+    if (!this.resumenPeriodo) return;
+    const employees = ordenarNovedades(this.resumenPeriodo.employees, this.ordenPeriodo);
+    this.vista.pintarPeriodo({ ...this.resumenPeriodo, employees },
+      { sedes: this.sedes ?? [], variasSedes: this.sedesVariasPeriodo, orden: this.ordenPeriodo });
+  }
+
+  /** Tocar un encabezado ordena por esa columna; tocarlo otra vez invierte el sentido. */
+  ordenarPeriodo(columna) {
+    this.ordenPeriodo = siguienteOrden(this.ordenPeriodo, columna);
+    this.pintarPeriodo();
   }
 
   exportarPeriodo() {

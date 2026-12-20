@@ -195,18 +195,23 @@
         <div class="tabla-caja">
           <table class="tabla-periodo">
             <thead>
+              <tr class="fila-grupos">
+                <th scope="col" rowspan="2" class="col-persona" data-columna="name" data-etiqueta="Empleado" aria-sort="ascending"><button class="orden" type="button" data-orden="name">Empleado</button></th>
+                <th scope="colgroup" colspan="5" class="grupo">Días</th>
+                <th scope="colgroup" colspan="2" class="grupo">Atrasos</th>
+                <th scope="colgroup" colspan="3" class="grupo">Jornada</th>
+              </tr>
               <tr>
-                <th scope="col">Empleado</th>
-                <th scope="col" class="num">Días laborables</th>
-                <th scope="col" class="num">Asistió</th>
-                <th scope="col" class="num">Justificados</th>
-                <th scope="col" class="num">Ausencias</th>
-                <th scope="col" class="num">Pendiente</th>
-                <th scope="col" class="num">Atrasos</th>
-                <th scope="col" class="num">Min. de atraso</th>
-                <th scope="col" class="num">Sin salida</th>
-                <th scope="col" class="num">Descanso trabajado</th>
-                <th scope="col" class="num">Horas trabajadas</th>
+                <th scope="col" class="num" data-columna="workingDays" data-etiqueta="Días laborables" aria-sort="none"><button class="orden" type="button" data-orden="workingDays">Laborables</button></th>
+                <th scope="col" class="num" data-columna="attendedDays" data-etiqueta="Asistió" aria-sort="none"><button class="orden" type="button" data-orden="attendedDays">Asistió</button></th>
+                <th scope="col" class="num" data-columna="justifiedDays" data-etiqueta="Justificados" aria-sort="none"><button class="orden" type="button" data-orden="justifiedDays">Justificados</button></th>
+                <th scope="col" class="num" data-columna="absentDays" data-etiqueta="Ausencias" aria-sort="none"><button class="orden" type="button" data-orden="absentDays">Ausencias</button></th>
+                <th scope="col" class="num" data-columna="pendingDays" data-etiqueta="Pendiente" aria-sort="none"><button class="orden" type="button" data-orden="pendingDays">Pendiente</button></th>
+                <th scope="col" class="num" data-columna="lateCount" data-etiqueta="Atrasos" aria-sort="none"><button class="orden" type="button" data-orden="lateCount">Veces</button></th>
+                <th scope="col" class="num" data-columna="lateMinutes" data-etiqueta="Min. de atraso" aria-sort="none"><button class="orden" type="button" data-orden="lateMinutes">Minutos</button></th>
+                <th scope="col" class="num" data-columna="incompleteWorkdays" data-etiqueta="Sin salida" aria-sort="none"><button class="orden" type="button" data-orden="incompleteWorkdays">Sin salida</button></th>
+                <th scope="col" class="num" data-columna="restDaysWorked" data-etiqueta="Descanso trabajado" aria-sort="none"><button class="orden" type="button" data-orden="restDaysWorked">Descanso trabajado</button></th>
+                <th scope="col" class="num" data-columna="workedMinutes" data-etiqueta="Horas trabajadas" aria-sort="none"><button class="orden" type="button" data-orden="workedMinutes">Horas</button></th>
               </tr>
             </thead>
             <tbody id="filas-periodo"></tbody>
@@ -623,9 +628,9 @@
           <h2 class="titulo-seccion">Feriados</h2>
           <p class="silencioso">Esos días nadie queda ausente. Si alguien marca, la marca se guarda igual.</p>
           <div class="barra" role="group" aria-label="Año">
-            <button id="feriados-anterior" class="boton boton--secundario boton--compacto" type="button" aria-label="Año anterior">‹</button>
+            <button id="feriados-anterior" class="boton boton--secundario boton--icono" type="button" aria-label="Año anterior" title="Año anterior"><svg class="icono" aria-hidden="true"><use href="#i-anterior"/></svg></button>
             <strong id="feriados-anio" class="feriados__anio" aria-live="polite"></strong>
-            <button id="feriados-siguiente" class="boton boton--secundario boton--compacto" type="button" aria-label="Año siguiente">›</button>
+            <button id="feriados-siguiente" class="boton boton--secundario boton--icono" type="button" aria-label="Año siguiente" title="Año siguiente"><svg class="icono" aria-hidden="true"><use href="#i-siguiente"/></svg></button>
             <button id="feriados-importar" class="boton boton--secundario boton--compacto barra__final" type="button" hidden></button>
           </div>
           <p id="feriados-sin-plantilla" class="silencioso" hidden>Todavía no hay feriados nacionales cargados para este año. Puedes agregarlos uno por uno.</p>
@@ -712,8 +717,7 @@
             <input id="historial-hasta" class="campo-fecha" type="date">
           </div>
         </div>
-        <button class="boton boton--compacto" type="submit">Filtrar</button>
-        <button id="limpiar-historial" class="boton boton--secundario boton--compacto" type="button">Limpiar</button>
+        <button id="limpiar-historial" class="enlace barra__enlace" type="button">Quitar filtros</button>
       </form>
       <p id="error-historial" class="aviso aviso--peligro" role="alert" hidden></p>
       <p id="historial-vacio" class="silencioso" hidden>No hay cambios que mostrar.</p>
@@ -731,160 +735,198 @@
 
   <!-- Ficha de un empleado: todo lo que se le puede cambiar, en un solo lugar -->
   <dialog id="ficha-empleado" class="dialogo dialogo--lateral" aria-labelledby="ficha-nombre">
-    <header class="ficha__cabecera">
-      <div>
-        <h2 id="ficha-nombre" class="titulo-seccion"></h2>
-        <p id="ficha-sub" class="silencioso"></p>
+    <!-- Cabecera fija: quién es, su estado y la X siempre a la vista -->
+    <div class="ficha__fija">
+      <header class="ficha__cabecera">
+        <div>
+          <h2 id="ficha-nombre" class="titulo-seccion"></h2>
+          <p id="ficha-sub" class="silencioso"></p>
+        </div>
+        <button id="cerrar-ficha" class="boton-cerrar" type="button" aria-label="Cerrar la ficha">
+          <svg class="icono" aria-hidden="true"><use href="#i-cerrar"/></svg>
+        </button>
+      </header>
+      <div class="ficha__estado">
+        <div id="ficha-estado" class="ficha__chips"></div>
+        <p id="ficha-de-baja" class="ficha__texto" hidden>Está de baja: no puede ingresar ni marcar. Su historial se conserva.</p>
+        <button id="ficha-reactivar" class="boton boton--primario boton--compacto" type="button" hidden>Reactivar</button>
       </div>
-      <button id="cerrar-ficha" class="boton-cerrar" type="button" aria-label="Cerrar la ficha">
-        <svg class="icono" aria-hidden="true"><use href="#i-cerrar"/></svg>
-      </button>
-    </header>
-    <div class="ficha__estado">
-      <div id="ficha-estado" class="ficha__chips"></div>
-      <p id="ficha-de-baja" class="ficha__texto" hidden>Está de baja: no puede ingresar ni marcar. Su historial se conserva.</p>
-      <button id="ficha-reactivar" class="boton boton--primario boton--compacto" type="button" hidden>Reactivar</button>
+      <div class="ficha__pestanas" role="tablist" aria-label="Partes de la ficha">
+        <button class="ficha__pestana" role="tab" type="button" data-pestana="resumen" id="ficha-tab-resumen" aria-controls="ficha-panel-resumen" aria-selected="true">Resumen</button>
+        <button class="ficha__pestana" role="tab" type="button" data-pestana="marcaciones" id="ficha-tab-marcaciones" aria-controls="ficha-panel-marcaciones" aria-selected="false" tabindex="-1">Marcaciones</button>
+        <button class="ficha__pestana" role="tab" type="button" data-pestana="permisos" id="ficha-tab-permisos" aria-controls="ficha-panel-permisos" aria-selected="false" tabindex="-1">Permisos</button>
+        <button class="ficha__pestana" role="tab" type="button" data-pestana="acceso" id="ficha-tab-acceso" aria-controls="ficha-panel-acceso" aria-selected="false" tabindex="-1">Acceso</button>
+      </div>
     </div>
-
-    <section id="ficha-bloque-laboral" class="ficha__bloque">
-      <h3 class="ficha__titulo">Historial laboral</h3>
-      <p id="ficha-laboral" class="ficha__texto"></p>
-      <ul id="ficha-periodos" class="periodos" hidden></ul>
-    </section>
     <p id="error-ficha" class="aviso aviso--peligro" role="alert" hidden></p>
 
-    <form id="form-ficha" class="ficha__bloque" novalidate>
-      <h3 class="ficha__titulo">Dónde y cómo marca</h3>
-      <div id="ficha-campo-sede" class="campo">
-        <label for="ficha-sede">Sede</label>
-        <select id="ficha-sede"></select>
-      </div>
-      <div id="ficha-campo-modo" class="campo">
-        <label for="ficha-modo">Cómo marca</label>
-        <select id="ficha-modo">
-          <option value="TABLET">Con la tablet de la entrada</option>
-          <option value="DESK">Desde su computadora</option>
-        </select>
-      </div>
-      <p id="ficha-lectura" class="ficha__texto" hidden></p>
-      <div id="ficha-acciones-form" class="acciones-form">
-        <button id="guardar-ficha" class="boton boton--primario boton--compacto" type="submit" disabled>Guardar cambios</button>
-      </div>
-    </form>
-
-    <section id="ficha-bloque-teletrabajo" class="ficha__bloque">
-      <h3 class="ficha__titulo">Teletrabajo</h3>
-      <p class="ficha__texto">En esos días no se le exige estar en una sede. Quien marca con la tablet marca desde la app, con foto y ubicación.</p>
-      <ul id="periodos-teletrabajo" class="periodos"></ul>
-      <p id="sin-teletrabajo" class="ficha__texto" hidden>No tiene teletrabajo programado.</p>
-      <form id="form-teletrabajo" class="fila-fechas" novalidate>
-        <div class="campo">
-          <label for="teletrabajo-desde">Desde</label>
-          <input id="teletrabajo-desde" type="date" required>
+    <div id="ficha-panel-resumen" class="ficha__panel" role="tabpanel" aria-labelledby="ficha-tab-resumen">
+      <form id="form-ficha" class="ficha__bloque" novalidate>
+        <h3 class="ficha__titulo">Dónde y cómo marca</h3>
+        <div id="ficha-campo-sede" class="campo">
+          <label for="ficha-sede">Sede</label>
+          <select id="ficha-sede"></select>
         </div>
-        <div class="campo">
-          <label for="teletrabajo-hasta">Hasta</label>
-          <input id="teletrabajo-hasta" type="date" required>
+        <div id="ficha-campo-modo" class="campo">
+          <label for="ficha-modo">Cómo marca</label>
+          <select id="ficha-modo">
+            <option value="TABLET">Con la tablet de la entrada</option>
+            <option value="DESK">Desde su computadora</option>
+          </select>
         </div>
-        <button class="boton boton--secundario boton--compacto" type="submit">Agregar fechas</button>
+        <p id="ficha-lectura" class="ficha__texto" hidden></p>
+        <div id="ficha-acciones-form" class="acciones-form">
+          <button id="guardar-ficha" class="boton boton--primario boton--compacto" type="submit" disabled>Guardar cambios</button>
+        </div>
       </form>
-      <p id="error-teletrabajo" class="aviso aviso--peligro" role="alert" hidden></p>
-    </section>
 
-    <section id="ficha-bloque-correcciones" class="ficha__bloque" hidden>
-      <h3 class="ficha__titulo">Corregir marcaciones</h3>
-      <p class="ficha__texto">Solo días del mes en curso. Nada se borra: la marca agregada se ve como «Manual» y la anulada queda tachada, las dos con su motivo.</p>
-      <div class="campo">
-        <label for="correccion-dia">Día</label>
-        <input id="correccion-dia" type="date">
-      </div>
-      <ul id="marcas-del-dia" class="periodos"></ul>
-      <p id="sin-marcas-del-dia" class="ficha__texto" hidden>Ese día no tiene marcas.</p>
-      <form id="form-marca-manual" class="configuracion" novalidate>
-        <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
-          <div class="campo">
-            <label for="manual-tipo">Marca</label>
-            <select id="manual-tipo">
-              <option value="ENTRADA">Entrada</option>
-              <option value="SALIDA">Salida</option>
-            </select>
-          </div>
-          <div class="campo">
-            <label for="manual-hora">Hora</label>
-            <input id="manual-hora" type="time" required>
-          </div>
-          <div class="campo">
-            <label for="manual-motivo">Motivo</label>
-            <select id="manual-motivo" required></select>
-          </div>
+      <section id="ficha-bloque-laboral" class="ficha__bloque">
+        <h3 class="ficha__titulo">Historial laboral</h3>
+        <p id="ficha-laboral" class="ficha__texto"></p>
+        <ul id="ficha-periodos" class="periodos" hidden></ul>
+      </section>
+
+      <section id="ficha-bloque-horario" class="ficha__bloque">
+        <h3 class="ficha__titulo">Control de horario</h3>
+        <div class="ficha__fila">
+          <p id="ficha-horario" class="ficha__texto"></p>
+          <button id="ficha-control-horario" class="boton boton--secundario boton--compacto" type="button"></button>
         </div>
+      </section>
+    </div>
+
+    <div id="ficha-panel-marcaciones" class="ficha__panel" role="tabpanel" aria-labelledby="ficha-tab-marcaciones" hidden>
+      <section id="ficha-bloque-correcciones" class="ficha__bloque" hidden>
+        <h3 class="ficha__titulo">Corregir marcaciones</h3>
+        <p class="ficha__texto">Solo días del mes en curso. Nada se borra: la marca agregada se ve como «Manual» y la anulada queda tachada, las dos con su motivo.</p>
         <div class="campo">
-          <label for="manual-nota">Nota <span class="opcional">(opcional)</span></label>
-          <input id="manual-nota" maxlength="200" autocomplete="off">
+          <label for="correccion-dia">Día</label>
+          <input id="correccion-dia" type="date">
         </div>
-        <button class="boton boton--secundario boton--compacto" type="submit">Agregar marca</button>
-      </form>
-      <p id="error-correcciones" class="aviso aviso--peligro" role="alert" hidden></p>
-    </section>
-
-    <section id="ficha-bloque-permisos" class="ficha__bloque">
-      <h3 class="ficha__titulo">Permisos</h3>
-      <p class="ficha__texto">Vacaciones, permisos médicos y otras justificaciones: esos días no cuentan como ausencia. Se pueden registrar después (cuando llega el certificado).</p>
-      <ul id="lista-permisos" class="periodos"></ul>
-      <p id="sin-permisos" class="ficha__texto" hidden>No tiene permisos desde el mes pasado.</p>
-      <form id="form-permiso" class="configuracion" novalidate>
-        <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
-          <div class="campo">
-            <label for="permiso-tipo">Tipo</label>
-            <select id="permiso-tipo" required></select>
+        <ul id="marcas-del-dia" class="periodos"></ul>
+        <p id="sin-marcas-del-dia" class="ficha__texto" hidden>Ese día no tiene marcas.</p>
+        <form id="form-marca-manual" class="configuracion" novalidate>
+          <button class="boton boton--secundario boton--compacto plegable__abrir" type="button" aria-expanded="false">
+            <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
+            Agregar una marca
+          </button>
+          <div class="plegable__cuerpo" hidden>
+          <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
+            <div class="campo">
+              <label for="manual-tipo">Marca</label>
+              <select id="manual-tipo">
+                <option value="ENTRADA">Entrada</option>
+                <option value="SALIDA">Salida</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label for="manual-hora">Hora</label>
+              <input id="manual-hora" type="time" required>
+            </div>
+            <div class="campo">
+              <label for="manual-motivo">Motivo</label>
+              <select id="manual-motivo" required></select>
+            </div>
           </div>
           <div class="campo">
-            <label for="permiso-desde">Desde</label>
-            <input id="permiso-desde" type="date" required>
+            <label for="manual-nota">Nota <span class="opcional">(opcional)</span></label>
+            <input id="manual-nota" maxlength="200" autocomplete="off">
+          </div>
+          <button class="boton boton--secundario boton--compacto" type="submit">Guardar marca</button>
+            <button class="enlace plegable__cerrar" type="button">Cancelar</button>
+          </div>
+        </form>
+        <p id="error-correcciones" class="aviso aviso--peligro" role="alert" hidden></p>
+      </section>
+    </div>
+
+    <div id="ficha-panel-permisos" class="ficha__panel" role="tabpanel" aria-labelledby="ficha-tab-permisos" hidden>
+      <section id="ficha-bloque-permisos" class="ficha__bloque">
+        <h3 class="ficha__titulo">Permisos</h3>
+        <p class="ficha__texto">Vacaciones, permisos médicos y otras justificaciones: esos días no cuentan como ausencia. Se pueden registrar después (cuando llega el certificado).</p>
+        <ul id="lista-permisos" class="periodos"></ul>
+        <p id="sin-permisos" class="ficha__texto" hidden>No tiene permisos desde el mes pasado.</p>
+        <form id="form-permiso" class="configuracion" novalidate>
+          <button class="boton boton--secundario boton--compacto plegable__abrir" type="button" aria-expanded="false">
+            <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
+            Registrar un permiso
+          </button>
+          <div class="plegable__cuerpo" hidden>
+          <div class="rejilla-campos rejilla-campos--angosta rejilla-campos--arriba">
+            <div class="campo">
+              <label for="permiso-tipo">Tipo</label>
+              <select id="permiso-tipo" required></select>
+            </div>
+            <div class="campo">
+              <label for="permiso-desde">Desde</label>
+              <input id="permiso-desde" type="date" required>
+            </div>
+            <div class="campo">
+              <label for="permiso-hasta">Hasta</label>
+              <input id="permiso-hasta" type="date" required>
+            </div>
           </div>
           <div class="campo">
-            <label for="permiso-hasta">Hasta</label>
-            <input id="permiso-hasta" type="date" required>
+            <label for="permiso-nota">Observación <span class="opcional">(opcional)</span></label>
+            <input id="permiso-nota" maxlength="200" autocomplete="off">
+            <span class="silencioso">Sin datos médicos: el certificado lo guarda Recursos Humanos.</span>
           </div>
+          <button class="boton boton--secundario boton--compacto" type="submit">Guardar permiso</button>
+            <button class="enlace plegable__cerrar" type="button">Cancelar</button>
+          </div>
+        </form>
+        <p id="error-permisos" class="aviso aviso--peligro" role="alert" hidden></p>
+      </section>
+
+      <section id="ficha-bloque-teletrabajo" class="ficha__bloque">
+        <h3 class="ficha__titulo">Teletrabajo</h3>
+        <p class="ficha__texto">En esos días no se le exige estar en una sede. Quien marca con la tablet marca desde la app, con foto y ubicación.</p>
+        <ul id="periodos-teletrabajo" class="periodos"></ul>
+        <p id="sin-teletrabajo" class="ficha__texto" hidden>No tiene teletrabajo programado.</p>
+        <form id="form-teletrabajo" class="fila-fechas" novalidate>
+          <button class="boton boton--secundario boton--compacto plegable__abrir" type="button" aria-expanded="false">
+            <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
+            Agregar fechas de teletrabajo
+          </button>
+          <div class="plegable__cuerpo" hidden>
+          <div class="campo">
+            <label for="teletrabajo-desde">Desde</label>
+            <input id="teletrabajo-desde" type="date" required>
+          </div>
+          <div class="campo">
+            <label for="teletrabajo-hasta">Hasta</label>
+            <input id="teletrabajo-hasta" type="date" required>
+          </div>
+          <button class="boton boton--secundario boton--compacto" type="submit">Guardar fechas</button>
+            <button class="enlace plegable__cerrar" type="button">Cancelar</button>
+          </div>
+        </form>
+        <p id="error-teletrabajo" class="aviso aviso--peligro" role="alert" hidden></p>
+      </section>
+    </div>
+
+    <div id="ficha-panel-acceso" class="ficha__panel" role="tabpanel" aria-labelledby="ficha-tab-acceso" hidden>
+      <section id="ficha-bloque-acceso" class="ficha__bloque">
+        <h3 class="ficha__titulo">Acceso a la app</h3>
+        <div id="ficha-fila-pin" class="ficha__fila">
+          <p id="ficha-pin" class="ficha__texto"></p>
+          <button id="ficha-restablecer-pin" class="boton boton--secundario boton--compacto" type="button">Restablecer PIN</button>
         </div>
-        <div class="campo">
-          <label for="permiso-nota">Observación <span class="opcional">(opcional)</span></label>
-          <input id="permiso-nota" maxlength="200" autocomplete="off">
-          <span class="silencioso">Sin datos médicos: el certificado lo guarda Recursos Humanos.</span>
+        <div id="ficha-fila-celular" class="ficha__fila">
+          <p id="ficha-celular" class="ficha__texto"></p>
+          <button id="ficha-liberar-celular" class="boton boton--secundario boton--compacto" type="button">Liberar celular</button>
         </div>
-        <button class="boton boton--secundario boton--compacto" type="submit">Registrar permiso</button>
-      </form>
-      <p id="error-permisos" class="aviso aviso--peligro" role="alert" hidden></p>
-    </section>
+      </section>
 
-    <section id="ficha-bloque-horario" class="ficha__bloque">
-      <h3 class="ficha__titulo">Control de horario</h3>
-      <div class="ficha__fila">
-        <p id="ficha-horario" class="ficha__texto"></p>
-        <button id="ficha-control-horario" class="boton boton--secundario boton--compacto" type="button"></button>
-      </div>
-    </section>
+      <section id="ficha-bloque-privacidad" class="ficha__bloque" hidden>
+        <h3 class="ficha__titulo">Aviso de privacidad</h3>
+        <p id="ficha-privacidad" class="ficha__texto"></p>
+      </section>
 
-    <section id="ficha-bloque-acceso" class="ficha__bloque">
-      <h3 class="ficha__titulo">Acceso a la app</h3>
-      <div id="ficha-fila-pin" class="ficha__fila">
-        <p id="ficha-pin" class="ficha__texto"></p>
-        <button id="ficha-restablecer-pin" class="boton boton--secundario boton--compacto" type="button">Restablecer PIN</button>
-      </div>
-      <div id="ficha-fila-celular" class="ficha__fila">
-        <p id="ficha-celular" class="ficha__texto"></p>
-        <button id="ficha-liberar-celular" class="boton boton--secundario boton--compacto" type="button">Liberar celular</button>
-      </div>
-    </section>
-
-    <section id="ficha-bloque-privacidad" class="ficha__bloque" hidden>
-      <h3 class="ficha__titulo">Aviso de privacidad</h3>
-      <p id="ficha-privacidad" class="ficha__texto"></p>
-    </section>
-
-    <footer id="ficha-pie" class="ficha__pie">
-      <button id="ficha-baja" class="boton boton--peligro-borde boton--compacto" type="button">Dar de baja</button>
-    </footer>
+      <footer id="ficha-pie" class="ficha__pie">
+        <button id="ficha-baja" class="boton boton--peligro-borde boton--compacto" type="button">Dar de baja</button>
+      </footer>
+    </div>
   </dialog>
 
   <!-- Fotos de entrada y salida de un empleado -->

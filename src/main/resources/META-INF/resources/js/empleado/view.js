@@ -35,6 +35,18 @@ export class EmpleadoView {
     enviarFormulario('form-login', () => manejador(porId('codigo').value.trim(), porId('pin').value));
   }
 
+  alRecuperarEnlace(manejador) {
+    enviarFormulario('form-enlace-empresa', () => manejador(porId('enlace-empresa').value, location.href));
+  }
+
+  abrirEnlace(enlace) {
+    location.replace(enlace);
+  }
+
+  mostrarErrorEnlace(mensaje) {
+    aviso(porId('error-enlace-empresa'), mensaje);
+  }
+
   alDefinirPin(manejador) {
     enviarFormulario('form-pin', () => manejador(porId('pin-nuevo').value, porId('pin-confirmacion').value));
   }

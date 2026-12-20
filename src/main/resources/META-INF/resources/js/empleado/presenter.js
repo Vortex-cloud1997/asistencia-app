@@ -1,7 +1,7 @@
 import { esTokenDeAsistencia } from '../shared/qr.js';
 import { PROBLEMAS_UBICACION, seguirUbicacion } from '../shared/ubicacion.js';
 import { diasDelMes, lineaDeHoy, mesesDisponibles, nombreDelMes, totalesDelMes } from './asistencia.js';
-import { problemaDePin } from './model.js';
+import { enlaceDeEmpresa, problemaDePin } from './model.js';
 
 const MARGEN_OCULTAR_S = 4;           // la vigencia supera a la renovación en ≥ 5 s (lo exige el servidor)
 const ESPERAS_REINTENTO_S = [5, 10, 20, 30];
@@ -48,6 +48,11 @@ export class EmpleadoPresenter {
   iniciar() {
     const v = this.vista;
     v.alIngresar((codigo, pin) => this.ingresar(codigo, pin));
+    v.alRecuperarEnlace((enlace, pagina) => {
+      const destino = enlaceDeEmpresa(enlace, pagina);
+      if (destino) v.abrirEnlace(destino);
+      else v.mostrarErrorEnlace('Pega el enlace completo de tu empresa para esta aplicación.');
+    });
     v.alDefinirPin((pin, confirmacion) => this.definirPin(pin, confirmacion));
     v.alSalir(() => this.salir());   // también «cambiar de empresa»: al salir se presenta la del enlace
     v.alReintentarQr(() => this.refrescar());

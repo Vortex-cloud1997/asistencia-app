@@ -519,8 +519,9 @@ Pendiente antes de producción:
 
 ## App del empleado (MarcaQR)
 
-- **Identidad:** se instala como *MarcaQR* (`manifest.json`, iconos en `img/pwa/`, maskable con el símbolo dentro de la zona segura). Dentro muestra el nombre, logo y color de la empresa (`GET /api/empresas/{code}`).
+- **Identidad:** se instala como *MarcaQR* (iconos en `img/pwa/`, maskable con el símbolo dentro de la zona segura). La cabecera selecciona `app.webmanifest?empresa=…` antes de arrancar la app: el servidor valida la empresa activa y genera desde `manifest.json` un `start_url` que conserva su código. No se depende de que la app instalada en iPhone herede el almacenamiento de Safari. Sin empresa se mantiene el manifiesto genérico. Dentro muestra el nombre, logo y color de la empresa (`GET /api/empresas/{code}`).
 - **Empresa:** sale del enlace (`?empresa=…`) o de la última usada; nunca se elige otra. Si llega el enlace de otra empresa con una sesión abierta, se mantiene la sesión y se avisa.
+- **Instalaciones anteriores sin empresa:** la pantalla permite pegar el enlace completo recibido para abrir el ingreso dentro de la app, sin borrar cookies ni datos. Solo admite enlaces del mismo origen y ruta; la empresa se valida con el servidor. No hace falta reinstalar para recuperarlas.
 - **Primer ingreso:** con el PIN temporal que entregó la administradora; la app pide definir un PIN propio antes de mostrar el QR. Lo mismo tras un restablecimiento.
 - **Aviso de privacidad:** después del PIN, si no aceptó la versión vigente del aviso de su empresa (`avisoPendiente` en el perfil), la app lo muestra antes del QR o del «Marcar» y espera el «Entendido». Si la empresa publica otra versión, lo vuelve a mostrar. El enlace **«Privacidad»** al pie de la credencial lo deja releer cuando quiera.
 - **Datos personales:** no se guardan en el dispositivo; el perfil se pide a `GET /api/yo` en cada apertura.
@@ -531,6 +532,7 @@ Pendiente antes de producción:
 - **Caché HTTP:** API `no-store`; páginas, JS, CSS, imágenes y manifest `no-cache` (se revalidan).
 - **Versión:** al pie (`v·3e43170 · app ac16e2`): la del servidor y la del código que usa el teléfono. Si el teléfono quedó con código viejo, agrega «(se está actualizando)» y busca la versión nueva.
 - **Service worker (`sw.js`):** guarda solo la interfaz genérica del empleado (lista fija en `ServiceWorkerResource`); la API, el validador y el panel siempre van a la red. Su `VERSION` es la huella de esos archivos, así cada cambio llega solo.
+- **Manifiesto e instalación:** las variantes por empresa van siempre a la red con `Cache-Control: no-store`; no entran a la caché compartida del service worker. Se conservan el `id` y el `scope` originales de MarcaQR y el mismo registro de `sw.js`. El script de selección sí forma parte del paquete versionado para que llegue con las actualizaciones automáticas. Un icono existente puede seguir abriendo la URL anterior: tras recuperar el enlace, se recuerda la empresa dentro de la app.
 - **Actualización automática:** la versión nueva se descarga en segundo plano y se aplica sola en un momento seguro: al abrir o volver a la app («Actualizando tu credencial…»), en el ingreso o al pasar a segundo plano. Nunca mientras se muestra el QR ni con un PIN a medio escribir. Si al abrir la app ya hay una versión descargada esperando, se aplica antes de mostrar nada. La descarga va de a 4 archivos y reintenta los `429`, `5xx` y cortes de red pasajeros (un proxy con límite de peticiones rechazaba la descarga en ráfaga).
 - **Despliegues:** compatibles con la versión anterior del frontend, porque durante un rato conviven teléfonos con ambas. Si hay que romper la API, en dos despliegues.
 

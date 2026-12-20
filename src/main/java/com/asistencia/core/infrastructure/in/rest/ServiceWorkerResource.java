@@ -41,6 +41,7 @@ public class ServiceWorkerResource {
             "vendor/fuentes/barlow-semi-condensed-latin-500-normal.woff2",
             "vendor/fuentes/barlow-semi-condensed-latin-600-normal.woff2",
             "js/empleado/main.js",
+            "js/empleado/manifest.js",   // selección temprana del manifiesto, también con la interfaz en caché
             "js/empleado/asistencia.js",
             "js/empleado/model.js",
             "js/empleado/presenter.js",

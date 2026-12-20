@@ -1490,3 +1490,89 @@
     .ficha__pestanas { mask-image: linear-gradient(to right, #000 85%, transparent); }
   }
 }
+@layer pantallas {
+  /* ===== Cuarta pasada ===== */
+
+  /* F5: mientras llega el primer dato, la tabla dice «Cargando…» en vez de verse vacía */
+  .tabla-caja:has(tbody[aria-busy="true"]:empty)::after {
+    content: "Cargando…";
+    display: block;
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--tinta-3);
+    animation: latido 1.2s ease-in-out infinite alternate;
+  }
+  @keyframes latido { from { opacity: 0.45; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .tabla-caja:has(tbody[aria-busy="true"]:empty)::after { animation: none; }
+  }
+  /* Los indicadores esperan al dato: así no saltan de cuatro a tres */
+  #vista-dia:has(#filas[aria-busy="true"]) .indicadores { visibility: hidden; }
+
+  /* F10: un cero no es una alerta */
+  .indicador__valor.indicador__valor--cero { color: var(--tinta-3); }
+
+  /* F1: con un número impar de indicadores, el último ocupa la fila (solo cuando hay dos columnas) */
+  @media (max-width: 640px) {
+    .indicador--ancho { grid-column: 1 / -1; }
+  }
+
+  /* F2: en las columnas de cifras el triángulo va antes del texto: el título termina donde termina la cifra */
+  .tabla-periodo th.num .orden { flex-direction: row-reverse; }
+  /* F3: columnas numéricas más compactas y sombra al borde mientras haya más a la derecha */
+  .tabla-periodo :is(th, td).num { padding-left: 14px; padding-right: 14px; }
+  .tabla-caja--mas {
+    mask-image: linear-gradient(to right, #000 calc(100% - 56px), rgb(0 0 0 / 0.25));
+  }
+  /* F13: ceros atenuados */
+  .tabla-periodo td.num.cero { color: var(--tinta-3); font-weight: 400; }
+
+  /* F6: Marcaciones sin partir fecha, hora ni nombre; «Detalle» toma lo que sobra */
+  .tabla-marcas td:nth-child(-n + 2), .tabla-marcas td:nth-child(4), .tabla-marcas td:nth-child(5) { white-space: nowrap; }
+  .tabla-marcas td:nth-child(3) { min-width: 11rem; }
+  .tabla-marcas td:nth-child(6) { min-width: 9rem; }
+
+  /* F7: filtros con anchos parejos */
+  #historial-accion { max-width: 16rem; }
+
+  /* F8: Guardar principal con Cancelar al lado; fechas en una fila */
+  .plegable__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+  .plegable__acciones .plegable__cerrar { align-self: center; }
+  #form-permiso .rejilla-campos,
+  #form-marca-manual .rejilla-campos { grid-template-columns: 1fr 1fr; }
+  #form-permiso .rejilla-campos > .campo:first-child,
+  #form-marca-manual .rejilla-campos > .campo:last-child { grid-column: 1 / -1; }
+
+  /* F14: los campos de la ficha, del mismo tamaño que el resto del panel */
+  #ficha-empleado .campo :where(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select) {
+    min-height: 44px;
+    font-size: var(--t-m);
+  }
+  /* F12: el día de la corrección con sus flechas */
+  #ficha-empleado .navegador-fecha { display: flex; gap: 8px; align-items: center; }
+  #ficha-empleado .navegador-fecha .campo-fecha { flex: 1 1 auto; }
+  #ficha-empleado .navegador-fecha .boton--icono { min-height: 44px; width: 44px; }
+
+  /* F9: la fila abre la ficha; el chevron solo la señala */
+  .fila__abrir { border-color: transparent; background: transparent; color: var(--tinta-3); }
+  .fila--clicable:hover .fila__abrir, .fila__abrir:focus-visible { color: var(--acento); border-color: var(--linea-fuerte); background: var(--superficie); }
+
+  /* F15: en el celular, menos cromo antes de la lista */
+  @media (max-width: 640px) {
+    #exportar .boton__texto {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    #exportar { width: 44px; min-height: 44px; padding: 0; justify-content: center; margin-left: auto; }
+    #vista-dia > .barra { flex-wrap: nowrap; align-items: flex-start; }
+    .indicador { padding: 12px 16px; }
+    .indicador__valor { font-size: var(--t-2xl); }
+  }
+}
+@layer componentes {
+  /* PIN y enlace de acceso con su botón de copiar al lado */
+  .copiable { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .copiable__enlace { min-width: 0; flex: 1 1 18rem; overflow-wrap: anywhere; font-family: var(--letra-cifras); }
+  .boton--copiar { flex: none; gap: 6px; }
+  .boton--copiar__texto { white-space: nowrap; }
+  .boton--copiado { color: var(--valido); border-color: currentColor; }
+}

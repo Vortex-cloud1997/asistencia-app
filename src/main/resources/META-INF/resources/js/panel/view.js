@@ -1,5 +1,5 @@
 import { aviso, crear, mostrarSolo, porId } from '../shared/dom.js';
-import { fechaCorta, fechaLarga, hora } from '../shared/tiempo.js';
+import { fechaCorta, fechaLarga, hora, sumarDias } from '../shared/tiempo.js';
 import { DIAS, diaDeFeriado, duracion, MOTIVOS_CORRECCION, periodoLaboral, TIPOS_PERMISO, urlFoto } from './model.js';
 import { horasYMinutos } from './reporte.js';
 
@@ -102,6 +102,10 @@ export class PanelView {
     porId('ficha-empleado').addEventListener('close', () => { this.empleadoFicha = null; });
     // Un clic en el fondo oscuro cierra, como en cualquier panel lateral (pasa por «¿Descartar los cambios?»)
     cerrarAlTocarFuera(porId('ficha-empleado'), () => this.#cerrarFicha());
+    for (const boton of document.querySelectorAll('[data-copiar]')) {
+      boton.addEventListener('click', () => copiar(porId(boton.dataset.copiar).textContent.trim(), boton));
+    }
+    for (const caja of document.querySelectorAll('.tabla-caja')) vigilarDesborde(caja);
     cerrarAlTocarFuera(porId('dialogo-fotos'), () => porId('dialogo-fotos').close());
     // Pestañas de la ficha (Resumen · Marcaciones · Permisos · Acceso), con flechas del teclado
     for (const pestana of document.querySelectorAll('.ficha__pestana')) {
@@ -305,7 +309,19 @@ export class PanelView {
   alCorrecciones({ cambiarDia, agregar, anular }) {
     porId('manual-motivo').replaceChildren(opcion('', 'Elige…'),
       ...Object.entries(MOTIVOS_CORRECCION).map(([valor, texto]) => opcion(valor, texto)));
-    porId('correccion-dia').addEventListener('change', () => cambiarDia(porId('correccion-dia').value));
+    porId('correccion-dia').addEventListener('change', () => {
+      this.#limitarFlechasCorreccion();
+      cambiarDia(porId('correccion-dia').value);
+    });
+    for (const [id, dias] of [['correccion-anterior', -1], ['correccion-siguiente', 1]]) {
+      porId(id).addEventListener('click', () => {
+        const dia = porId('correccion-dia');
+        const nuevo = sumarDias(dia.value, dias);
+        if (!dia.value || (dia.min && nuevo < dia.min) || (dia.max && nuevo > dia.max)) return;
+        dia.value = nuevo;
+        dia.dispatchEvent(new Event('change'));
+      });
+    }
     porId('form-marca-manual').addEventListener('submit', (evento) => {
       evento.preventDefault();
       agregar({ dia: porId('correccion-dia').value, hora: porId('manual-hora').value, tipo: porId('manual-tipo').value,
@@ -320,6 +336,13 @@ export class PanelView {
     dia.value = hoy;
     dia.max = hoy;
     dia.min = `${hoy.slice(0, 8)}01`;
+    this.#limitarFlechasCorreccion();
+  }
+
+  #limitarFlechasCorreccion() {
+    const dia = porId('correccion-dia');
+    porId('correccion-anterior').disabled = !dia.value || dia.value <= dia.min;
+    porId('correccion-siguiente').disabled = !dia.value || dia.value >= dia.max;
   }
 
   /** Cada marca con su hora y origen; las anuladas, tachadas; las manuales, con su motivo. */
@@ -420,12 +443,14 @@ export class PanelView {
   }
 
   #filtroHistorial() {
-    return {
+    const filtro = {
       accion: porId('historial-accion').value,
       empleadoId: porId('historial-empleado').value,
       desde: porId('historial-desde').value,
       hasta: porId('historial-hasta').value,
     };
+    porId('limpiar-historial').hidden = !Object.values(filtro).some(Boolean);
+    return filtro;
   }
 
   /** acciones: [[codigo, texto]] · empleados: [{ id, code, name }]. Conserva lo que estaba elegido. */
@@ -644,6 +669,14 @@ export class PanelView {
       document.querySelector(`.indicador[data-filtro="${filtro}"]`).hidden = Boolean(mostrar.noLaborable);
     }
     porId('k-sin-marcar').textContent = sinMarcar;
+    // Un cero no es una alerta: sin color
+    for (const id of ['k-atrasos', 'k-a-tiempo', 'k-fuera', 'k-sin-marcar']) {
+      porId(id).classList.toggle('indicador__valor--cero', porId(id).textContent === '0');
+    }
+    // Con un número impar de indicadores, el último ocupa la fila entera (en el celular no queda un hueco)
+    const visibles = [...document.querySelectorAll('.indicadores .indicador')].filter((i) => !i.hidden);
+    visibles.forEach((i, n) => i.classList.toggle('indicador--ancho', visibles.length % 2 === 1 && n === visibles.length - 1));
+    listo('filas');
 
     const { texto = '', estado = null } = mostrar.filtro ?? {};
     const total = mostrar.total ?? filas.length;
@@ -663,6 +696,7 @@ export class PanelView {
   }
 
   mostrarErrorReporte(mensaje) {
+    if (mensaje) listo('filas');
     aviso(porId('error'), mensaje);
   }
 
@@ -709,7 +743,7 @@ export class PanelView {
       persona.firstChild.append(crear('span', 'persona-celda__nombre', e.name), crear('span', 'persona-celda__detalle',
         [`Código ${e.code}`, variasSedes ? nombreSede.get(e.siteId) : null, e.controlled ? null : 'Cargo de confianza',
           baja].filter(Boolean).join(' · ')));
-      const numero = (valor, { alerta = false } = {}) => {
+      const numero = (valor, { alerta = false, texto = null } = {}) => {
         const td = crear('td', 'num');
         if (valor == null) {
           td.textContent = '—';
@@ -718,21 +752,26 @@ export class PanelView {
         } else if (alerta && valor > 0) {
           td.append(crear('span', 'chip chip--ambar', String(valor)));
         } else {
-          td.textContent = valor;
+          td.textContent = texto ?? valor;
+          // Los ceros se ven atenuados: el ojo va a lo que sí pasó
+          if (valor === 0) td.classList.add('cero');
         }
         return td;
       };
       tr.append(persona, numero(e.workingDays), numero(e.attendedDays), numero(e.justifiedDays),
         numero(e.absentDays, { alerta: true }), numero(e.pendingDays), numero(e.lateCount, { alerta: true }),
-        numero(e.controlled ? e.lateMinutes : null), numero(e.incompleteWorkdays, { alerta: true }),
-        numero(e.restDaysWorked), numero(horasYMinutos(e.workedMinutes)));
+        numero(e.controlled ? e.lateMinutes : null, { texto: e.controlled ? horasYMinutos(e.lateMinutes) : null }),
+        numero(e.incompleteWorkdays, { alerta: true }), numero(e.restDaysWorked),
+        numero(e.workedMinutes, { texto: horasYMinutos(e.workedMinutes) }));
       return tr;
     }));
     etiquetarCeldas(porId('filas-periodo'));
+    listo('filas-periodo');
     porId('vacio-periodo').hidden = employees.length > 0;
   }
 
   mostrarErrorPeriodo(mensaje) {
+    if (mensaje) listo('filas-periodo');
     aviso(porId('error-periodo'), mensaje);
   }
 
@@ -784,10 +823,12 @@ export class PanelView {
       return tr;
     }));
     etiquetarCeldas(porId('filas-marcas'));
+    listo('filas-marcas');
     porId('vacio-marcas').hidden = total > 0;
   }
 
   mostrarErrorMarcas(mensaje) {
+    if (mensaje) listo('filas-marcas');
     aviso(porId('error-marcas'), mensaje);
   }
 
@@ -874,6 +915,7 @@ export class PanelView {
     this.permitidas = permitidas;
     porId('filas-empleados').replaceChildren(...empleados.map((e) => this.#filaEmpleado(e)));
     etiquetarCeldas(porId('filas-empleados'));
+    listo('filas-empleados');
     porId('vacio-empleados').hidden = empleados.length > 0;
     porId('vacio-empleados').textContent = buscando ? 'Nadie coincide con la búsqueda.' : 'Todavía no hay empleados.';
     // Si la ficha está abierta, se actualiza con lo que acaba de llegar del servidor
@@ -888,6 +930,7 @@ export class PanelView {
     aviso(porId('error-ficha'), enFicha ? mensaje : null);
     aviso(porId('error-alta'), !enFicha && enAlta ? mensaje : null);
     aviso(porId('error-empleados'), !enFicha && !enAlta ? mensaje : null);
+    if (mensaje) listo('filas-empleados');
   }
 
   /** Después de un alta: el formulario se limpia y se cierra (el PIN aparece debajo). */
@@ -945,7 +988,9 @@ export class PanelView {
 
     const acciones = celda();
     acciones.firstChild.className = 'celda-acciones';
-    const gestionar = crear('button', 'boton boton--secundario boton--compacto', 'Ver ficha');
+    const gestionar = crear('button', 'boton boton--secundario boton--icono fila__abrir');
+    gestionar.innerHTML = '<svg class="icono" aria-hidden="true"><use href="#i-siguiente"/></svg>';
+    gestionar.title = 'Ver ficha';
     gestionar.type = 'button';
     gestionar.setAttribute('aria-label', `Ver la ficha de ${name}`);
     gestionar.addEventListener('click', () => this.#abrirFicha(empleado));
@@ -1512,6 +1557,7 @@ export class PanelView {
   // ---------- Historial de cambios ----------
   /** entradas: ya descritas ({ fecha, quien, accion, detalles }). agregar: «Ver más» suma filas al final. */
   pintarHistorial(entradas, { agregar = false, hayMas = false } = {}) {
+    listo('filas-historial');
     const filas = entradas.map(({ fecha, quien, accion, detalles }) => {
       const tr = document.createElement('tr');
       const cambio = celda();
@@ -1591,6 +1637,7 @@ export class PanelView {
   }
 
   mostrarErrorHistorial(mensaje) {
+    if (mensaje) listo('filas-historial');
     aviso(porId('error-historial'), mensaje);
   }
 
@@ -1975,6 +2022,53 @@ function etiquetarCeldas(tbody) {
       if (encabezados[i]) td.dataset.etiqueta = encabezados[i];
     });
   }
+}
+
+/** Copia el PIN o el enlace al portapapeles y lo confirma en el mismo botón por 2 segundos. */
+async function copiar(texto, boton) {
+  if (!texto) return;
+  let copiado = false;
+  try {
+    await navigator.clipboard.writeText(texto);
+    copiado = true;
+  } catch {
+    // Sin permiso del navegador: se selecciona el texto para que baste con Ctrl+C
+    const seleccion = window.getSelection();
+    const rango = document.createRange();
+    rango.selectNodeContents(porId(boton.dataset.copiar));
+    seleccion.removeAllRanges();
+    seleccion.addRange(rango);
+  }
+  const etiqueta = boton.querySelector('.boton--copiar__texto');
+  etiqueta.textContent = copiado ? 'Copiado' : 'Seleccionado: Ctrl+C';
+  const estado = boton.parentElement.querySelector('[role="status"]');
+  if (estado) estado.textContent = copiado ? 'Copiado al portapapeles' : 'Texto seleccionado: presiona Ctrl+C';
+  boton.querySelector('use').setAttribute('href', copiado ? '#i-ok' : '#i-copiar');
+  boton.classList.toggle('boton--copiado', copiado);
+  clearTimeout(boton.temporizador);
+  boton.temporizador = setTimeout(() => {
+    etiqueta.textContent = 'Copiar';
+    if (estado) estado.textContent = '';
+    boton.querySelector('use').setAttribute('href', '#i-copiar');
+    boton.classList.remove('boton--copiado');
+  }, 2000);
+}
+
+/** La tabla ya tiene datos (o falló): deja de verse «Cargando…». */
+function listo(idCuerpo) {
+  porId(idCuerpo).removeAttribute('aria-busy');
+}
+
+/** Una sombra al borde derecho mientras la tabla tenga más columnas a la derecha. */
+function vigilarDesborde(caja) {
+  const revisar = () => caja.classList.toggle('tabla-caja--mas', caja.scrollLeft + caja.clientWidth < caja.scrollWidth - 2);
+  caja.addEventListener('scroll', revisar, { passive: true });
+  if (typeof ResizeObserver === 'function') {
+    const observador = new ResizeObserver(revisar);
+    observador.observe(caja);
+    if (caja.firstElementChild) observador.observe(caja.firstElementChild);
+  }
+  revisar();
 }
 
 /** «Domingo 20 de diciembre» → «domingo 20 de diciembre», para usarlo dentro de una frase. */

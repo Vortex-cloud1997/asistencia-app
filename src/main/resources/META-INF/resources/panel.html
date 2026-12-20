@@ -22,6 +22,7 @@
   <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-descargar" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5M12 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-copiar" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -102,9 +103,9 @@
           <button id="ir-a-hoy" class="boton boton--secundario boton--compacto" type="button" hidden>Volver a hoy</button>
           <span id="dia-escrito" class="dia-escrito"></span>
         </div>
-        <button id="exportar" class="boton boton--secundario boton--compacto barra__final" type="button">
+        <button id="exportar" class="boton boton--secundario boton--compacto barra__final" type="button" title="Exportar CSV del día">
           <svg class="icono" aria-hidden="true"><use href="#i-descargar"/></svg>
-          Exportar CSV del día
+          <span class="boton__texto">Exportar CSV del día</span>
         </button>
       </div>
       <p class="subtitulo-dia">
@@ -156,7 +157,7 @@
           <thead>
             <tr><th scope="col">Empleado</th><th scope="col">Entrada</th><th scope="col">Salida</th><th scope="col">Estado</th></tr>
           </thead>
-          <tbody id="filas"></tbody>
+          <tbody id="filas" aria-busy="true"></tbody>
         </table>
         <div id="vacio" class="vacio" hidden>
           <p id="vacio-texto">Todavía no hay marcaciones este día.</p>
@@ -208,13 +209,13 @@
                 <th scope="col" class="num" data-columna="absentDays" data-etiqueta="Ausencias" aria-sort="none"><button class="orden" type="button" data-orden="absentDays">Ausencias</button></th>
                 <th scope="col" class="num" data-columna="pendingDays" data-etiqueta="Pendiente" aria-sort="none"><button class="orden" type="button" data-orden="pendingDays">Pendiente</button></th>
                 <th scope="col" class="num" data-columna="lateCount" data-etiqueta="Atrasos" aria-sort="none"><button class="orden" type="button" data-orden="lateCount">Veces</button></th>
-                <th scope="col" class="num" data-columna="lateMinutes" data-etiqueta="Min. de atraso" aria-sort="none"><button class="orden" type="button" data-orden="lateMinutes">Minutos</button></th>
+                <th scope="col" class="num" data-columna="lateMinutes" data-etiqueta="Tiempo de atraso" aria-sort="none"><button class="orden" type="button" data-orden="lateMinutes">Tiempo</button></th>
                 <th scope="col" class="num" data-columna="incompleteWorkdays" data-etiqueta="Sin salida" aria-sort="none"><button class="orden" type="button" data-orden="incompleteWorkdays">Sin salida</button></th>
                 <th scope="col" class="num" data-columna="restDaysWorked" data-etiqueta="Descanso trabajado" aria-sort="none"><button class="orden" type="button" data-orden="restDaysWorked">Descanso trabajado</button></th>
                 <th scope="col" class="num" data-columna="workedMinutes" data-etiqueta="Horas trabajadas" aria-sort="none"><button class="orden" type="button" data-orden="workedMinutes">Horas</button></th>
               </tr>
             </thead>
-            <tbody id="filas-periodo"></tbody>
+            <tbody id="filas-periodo" aria-busy="true"></tbody>
           </table>
           <p id="vacio-periodo" class="vacio" hidden>Nadie trabajó en la empresa en este período.</p>
         </div>
@@ -246,19 +247,19 @@
               <label for="marcas-hasta">Hasta</label>
               <input id="marcas-hasta" class="campo-fecha" type="date">
             </div>
-            <div class="campo">
-              <label for="marcas-empleado">Empleado</label>
-              <select id="marcas-empleado"></select>
-            </div>
-            <div id="campo-marcas-sede" class="campo" hidden>
-              <label for="marcas-sede">Sede</label>
-              <select id="marcas-sede"></select>
-            </div>
           </div>
           <div class="atajos" role="group" aria-label="Rangos de un toque">
             <button class="boton boton--secundario boton--compacto" type="button" data-rango-marcas="ESTE_MES">Este mes</button>
             <button class="boton boton--secundario boton--compacto" type="button" data-rango-marcas="MES_PASADO">Mes pasado</button>
             <button class="boton boton--secundario boton--compacto" type="button" data-rango-marcas="ULTIMOS_7">Últimos 7 días</button>
+          </div>
+          <div class="campo">
+            <label for="marcas-empleado">Empleado</label>
+            <select id="marcas-empleado"></select>
+          </div>
+          <div id="campo-marcas-sede" class="campo" hidden>
+            <label for="marcas-sede">Sede</label>
+            <select id="marcas-sede"></select>
           </div>
           <button id="exportar-marcas" class="boton boton--secundario boton--compacto barra__final" type="button">
             <svg class="icono" aria-hidden="true"><use href="#i-descargar"/></svg>
@@ -281,7 +282,7 @@
                 <th scope="col">Detalle</th>
               </tr>
             </thead>
-            <tbody id="filas-marcas"></tbody>
+            <tbody id="filas-marcas" aria-busy="true"></tbody>
           </table>
           <p id="vacio-marcas" class="vacio" hidden>No hay marcaciones en este rango.</p>
         </div>
@@ -357,7 +358,14 @@
         <svg class="alerta__icono" aria-hidden="true"><use href="#i-aviso"/></svg>
         <div class="alerta__cuerpo">
           <strong id="titulo-pin" class="alerta__titulo"></strong>
-          <span class="pin-temporal" id="pin-temporal"></span>
+          <div class="copiable">
+            <span class="pin-temporal" id="pin-temporal"></span>
+            <button class="boton boton--secundario boton--compacto boton--copiar" type="button" data-copiar="pin-temporal" aria-label="Copiar el PIN">
+              <svg class="icono" aria-hidden="true"><use href="#i-copiar"/></svg>
+              <span class="boton--copiar__texto">Copiar</span>
+            </button>
+            <span class="solo-lectores" role="status"></span>
+          </div>
           <span class="alerta__texto">Anótalo y entrégaselo en persona: no se volverá a mostrar. En su primer ingreso deberá elegir su propio PIN.</span>
           <button id="cerrar-pin" class="boton boton--advertencia" type="button">Ya lo anoté</button>
         </div>
@@ -369,7 +377,7 @@
           <thead>
             <tr><th scope="col">Empleado</th><th scope="col">Sede</th><th scope="col">Cómo marca</th><th scope="col">Estado</th><th scope="col"><span class="solo-lectores">Acciones</span></th></tr>
           </thead>
-          <tbody id="filas-empleados"></tbody>
+          <tbody id="filas-empleados" aria-busy="true"></tbody>
         </table>
         <p id="vacio-empleados" class="vacio" hidden>Todavía no hay empleados.</p>
       </div>
@@ -416,7 +424,14 @@
         <svg class="alerta__icono" aria-hidden="true"><use href="#i-aviso"/></svg>
         <div class="alerta__cuerpo">
           <strong id="titulo-enlace" class="alerta__titulo"></strong>
-          <span id="enlace-acceso" class="alerta__texto"></span>
+          <div class="copiable">
+            <span id="enlace-acceso" class="alerta__texto copiable__enlace"></span>
+            <button class="boton boton--secundario boton--compacto boton--copiar" type="button" data-copiar="enlace-acceso" aria-label="Copiar el enlace">
+              <svg class="icono" aria-hidden="true"><use href="#i-copiar"/></svg>
+              <span class="boton--copiar__texto">Copiar</span>
+            </button>
+            <span class="solo-lectores" role="status"></span>
+          </div>
           <span class="alerta__texto">Envíaselo por un canal de confianza: sirve una sola vez y vence en 48 horas. No se volverá a mostrar.</span>
           <button id="cerrar-enlace" class="boton boton--advertencia" type="button">Ya lo envié</button>
         </div>
@@ -699,14 +714,6 @@
         <p class="silencioso">Quién cambió qué y cuándo. No se puede editar ni borrar.</p>
       </div>
       <form id="filtros-historial" class="barra" role="search" aria-label="Filtrar el historial">
-        <div class="campo">
-          <label for="historial-accion">Acción</label>
-          <select id="historial-accion"><option value="">Todas</option></select>
-        </div>
-        <div class="campo">
-          <label for="historial-empleado">Empleado</label>
-          <select id="historial-empleado"><option value="">Todos</option></select>
-        </div>
         <div class="rango-fechas" role="group" aria-label="Fechas">
           <div class="campo">
             <label for="historial-desde">Desde</label>
@@ -717,7 +724,15 @@
             <input id="historial-hasta" class="campo-fecha" type="date">
           </div>
         </div>
-        <button id="limpiar-historial" class="enlace barra__enlace" type="button">Quitar filtros</button>
+        <div class="campo">
+          <label for="historial-accion">Acción</label>
+          <select id="historial-accion"><option value="">Todas</option></select>
+        </div>
+        <div class="campo">
+          <label for="historial-empleado">Empleado</label>
+          <select id="historial-empleado"><option value="">Todos</option></select>
+        </div>
+        <button id="limpiar-historial" class="enlace barra__enlace" type="button" hidden>Quitar filtros</button>
       </form>
       <p id="error-historial" class="aviso aviso--peligro" role="alert" hidden></p>
       <p id="historial-vacio" class="silencioso" hidden>No hay cambios que mostrar.</p>
@@ -726,7 +741,7 @@
           <thead>
             <tr><th scope="col">Fecha</th><th scope="col">Quién</th><th scope="col">Qué cambió</th></tr>
           </thead>
-          <tbody id="filas-historial"></tbody>
+          <tbody id="filas-historial" aria-busy="true"></tbody>
         </table>
       </div>
       <button id="ver-mas-historial" class="boton boton--secundario" type="button" hidden>Ver más</button>
@@ -801,7 +816,15 @@
         <p class="ficha__texto">Solo días del mes en curso. Nada se borra: la marca agregada se ve como «Manual» y la anulada queda tachada, las dos con su motivo.</p>
         <div class="campo">
           <label for="correccion-dia">Día</label>
-          <input id="correccion-dia" type="date">
+          <div class="navegador-fecha">
+            <button id="correccion-anterior" class="boton boton--secundario boton--icono" type="button" aria-label="Día anterior" title="Día anterior">
+              <svg class="icono" aria-hidden="true"><use href="#i-anterior"/></svg>
+            </button>
+            <input id="correccion-dia" class="campo-fecha" type="date">
+            <button id="correccion-siguiente" class="boton boton--secundario boton--icono" type="button" aria-label="Día siguiente" title="Día siguiente">
+              <svg class="icono" aria-hidden="true"><use href="#i-siguiente"/></svg>
+            </button>
+          </div>
         </div>
         <ul id="marcas-del-dia" class="periodos"></ul>
         <p id="sin-marcas-del-dia" class="ficha__texto" hidden>Ese día no tiene marcas.</p>
@@ -832,8 +855,10 @@
             <label for="manual-nota">Nota <span class="opcional">(opcional)</span></label>
             <input id="manual-nota" maxlength="200" autocomplete="off">
           </div>
-          <button class="boton boton--secundario boton--compacto" type="submit">Guardar marca</button>
+          <div class="plegable__acciones">
+            <button class="boton boton--primario boton--compacto" type="submit">Guardar marca</button>
             <button class="enlace plegable__cerrar" type="button">Cancelar</button>
+          </div>
           </div>
         </form>
         <p id="error-correcciones" class="aviso aviso--peligro" role="alert" hidden></p>
@@ -842,7 +867,7 @@
 
     <div id="ficha-panel-permisos" class="ficha__panel" role="tabpanel" aria-labelledby="ficha-tab-permisos" hidden>
       <section id="ficha-bloque-permisos" class="ficha__bloque">
-        <h3 class="ficha__titulo">Permisos</h3>
+        <h3 class="ficha__titulo">Vacaciones y permisos</h3>
         <p class="ficha__texto">Vacaciones, permisos médicos y otras justificaciones: esos días no cuentan como ausencia. Se pueden registrar después (cuando llega el certificado).</p>
         <ul id="lista-permisos" class="periodos"></ul>
         <p id="sin-permisos" class="ficha__texto" hidden>No tiene permisos desde el mes pasado.</p>
@@ -871,8 +896,10 @@
             <input id="permiso-nota" maxlength="200" autocomplete="off">
             <span class="silencioso">Sin datos médicos: el certificado lo guarda Recursos Humanos.</span>
           </div>
-          <button class="boton boton--secundario boton--compacto" type="submit">Guardar permiso</button>
+          <div class="plegable__acciones">
+            <button class="boton boton--primario boton--compacto" type="submit">Guardar permiso</button>
             <button class="enlace plegable__cerrar" type="button">Cancelar</button>
+          </div>
           </div>
         </form>
         <p id="error-permisos" class="aviso aviso--peligro" role="alert" hidden></p>
@@ -897,8 +924,10 @@
             <label for="teletrabajo-hasta">Hasta</label>
             <input id="teletrabajo-hasta" type="date" required>
           </div>
-          <button class="boton boton--secundario boton--compacto" type="submit">Guardar fechas</button>
+          <div class="plegable__acciones">
+            <button class="boton boton--primario boton--compacto" type="submit">Guardar fechas</button>
             <button class="enlace plegable__cerrar" type="button">Cancelar</button>
+          </div>
           </div>
         </form>
         <p id="error-teletrabajo" class="aviso aviso--peligro" role="alert" hidden></p>

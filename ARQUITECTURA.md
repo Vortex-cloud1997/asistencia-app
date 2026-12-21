@@ -137,6 +137,7 @@ con dos ya basta si el código es idéntico).
 - [ ] Sin reglas de negocio en recursos REST ni en repositorios.
 - [ ] Los errores nuevos están en el enum de su zona, con categoría y mensaje.
 - [ ] No se renombró nada del contrato público.
+- [ ] Un cambio de la base es una migración nueva; ninguna ya aplicada se editó (§13).
 - [ ] Cada endpoint nuevo del panel declara su permiso (`@RequiresPermission`) y, si escribe, `@Audited`
       o `@NotAudited(reason)`. Lo verifican `PermissionCoverageTest` y `AuditCoverageTest`.
 - [ ] Un cálculo de asistencia nuevo vive en el dominio y lo reutiliza todo el que lo muestra (§11):
@@ -236,3 +237,22 @@ distintas, nunca cuadran; con una sola, discuten del producto, no de la balanza.
   implementan `AuditAction`). `AuditEntry` rechaza claves que suenen a secreto (pin, llave, enlace,
   token, contraseña…), y las notas de texto libre nunca entran.
 - **Lo que se exporta no lleva coordenadas** (LOPDP): solo la sede y si fue fuera de zona.
+
+## 13. Migraciones de la base
+
+**Analogía:** un libro notarial. Lo firmado no se corrige; si algo cambia, se firma una hoja nueva.
+
+- **Desde la v1.0.0 nunca se edita una migración aplicada; todo cambio de base es una migración nueva.**
+  Flyway guarda la huella (checksum) de cada archivo aplicado: si uno cambia, la app no arranca en las
+  bases que ya lo tenían.
+- `V1__esquema_inicial.sql` reúne las 25 migraciones del prototipo. Se juntaron una sola vez, antes de
+  que existiera una base de PROD.
+
+| Carpeta | Qué lleva | Dónde se aplica |
+|---|---|---|
+| `db/migration` | esquema y datos que todo ambiente necesita (feriados) | todos |
+| `db/demo` | empresa demo; la llave de su tablet es pública | `%dev`, `%test` |
+| `db/test` | semillas de las pruebas | `%test` |
+
+- `quarkus.flyway.locations` se fija al **compilar**: una variable de entorno no lo cambia.
+- El lab y PROD usan la misma imagen (perfil `prod`), así que ninguno de los dos recibe datos demo.

@@ -10,7 +10,7 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 
-/** Una fila por empresa, solo cuando su ADMIN guardó sus reglas (V17). */
+/** Una fila por empresa, solo cuando su ADMIN guardó sus reglas. */
 @Entity
 @Table(name = "company_rules")
 public class CompanyRulesEntity {

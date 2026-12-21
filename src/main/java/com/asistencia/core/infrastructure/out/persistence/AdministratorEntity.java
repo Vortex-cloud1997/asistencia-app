@@ -42,7 +42,7 @@ public class AdministratorEntity {
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
 
-    /** El empleado que es esta misma persona (V23), o null. */
+    /** El empleado que es esta misma persona, o null. */
     @Column(name = "employee_id")
     public Long employeeId;
 }

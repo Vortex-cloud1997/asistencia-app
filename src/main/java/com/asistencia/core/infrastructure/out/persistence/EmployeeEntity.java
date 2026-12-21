@@ -14,14 +14,14 @@ public class EmployeeEntity {
     @Column(name = "company_id", nullable = false)
     public Long companyId;
 
-    @Column(name = "site_id", nullable = false)   // su sede (V14)
+    @Column(name = "site_id", nullable = false)   // su sede
     public Long siteId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "punch_mode", nullable = false, length = 10)   // cómo marca (V15)
+    @Column(name = "punch_mode", nullable = false, length = 10)   // cómo marca
     public PunchMode punchMode;
 
-    @Column(nullable = false, length = 10)   // único por empresa (V4)
+    @Column(nullable = false, length = 10)   // único por empresa
     public String codigo;
 
     @Column(nullable = false, length = 120)
@@ -39,6 +39,6 @@ public class EmployeeEntity {
     @Column(name = "pin_temporal", nullable = false)
     public boolean pinTemporal;
 
-    @Column(name = "control_horario", nullable = false)   // false = cargo de confianza (V18)
+    @Column(name = "control_horario", nullable = false)   // false = cargo de confianza
     public boolean controlHorario = true;
 }

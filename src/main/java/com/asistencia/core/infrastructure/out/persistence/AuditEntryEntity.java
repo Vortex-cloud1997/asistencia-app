@@ -17,7 +17,7 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * Solo se inserta: la base rechaza UPDATE y DELETE en esta tabla (V17). {@code @Immutable} le dice lo mismo a
+ * Solo se inserta: la base rechaza UPDATE y DELETE en esta tabla. {@code @Immutable} le dice lo mismo a
  * Hibernate: sin él, el chequeo de cambios veía «distinto» el JSON de {@code cambios} (otro orden de las llaves)
  * y mandaba un UPDATE al terminar la transacción, que el trigger rechazaba.
  */
@@ -30,7 +30,7 @@ public class AuditEntryEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
 
-    /** null solo en cambios globales del operador (V21). */
+    /** null solo en cambios globales del operador. */
     @Column(name = "company_id")
     public Long companyId;
 
@@ -53,7 +53,7 @@ public class AuditEntryEntity {
     @Column(name = "entidad_id")
     public Long entidadId;
 
-    /** El empleado afectado, si lo hay (V19). */
+    /** El empleado afectado, si lo hay. */
     @Column(name = "employee_id")
     public Long employeeId;
 

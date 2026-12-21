@@ -16,7 +16,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Una versión del horario de la empresa con sus días (V18). */
+/** Una versión del horario de la empresa con sus días. */
 @Entity
 @Table(name = "company_schedule")
 public class WorkScheduleEntity {

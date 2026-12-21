@@ -187,7 +187,7 @@ Las marcadas con **(por empresa)** son solo el **valor por defecto**: cada empre
 | `asistencia.admin.link-validity` | `ASISTENCIA_ADMIN_LINK_VALIDITY` | `48h` | Vigencia de un enlace de activación o restablecimiento |
 | `asistencia.operator.key-hash` | `ASISTENCIA_OPERATOR_KEY_HASH` | — (dev y test: huellas de llaves públicas) | Huella SHA-256 de la llave del operador. **Sin configurar, `/api/operator` queda cerrado.** En producción, desde un Secret |
 | `quarkus.http.root-path` | `QUARKUS_HTTP_ROOT_PATH` | `/asistencia` | Prefijo de todas las rutas |
-| `quarkus.flyway.locations` | — (se fija al compilar) | `db/migration,db/demo` | Migraciones a aplicar. **Para un cliente: solo `db/migration`** |
+| `quarkus.flyway.locations` | — (se fija al compilar) | `db/migration` | Migraciones a aplicar. `%dev` suma `db/demo`; `%test`, `db/demo` y `db/test`. **La imagen (lab y PROD) solo aplica `db/migration`** |
 
 ## API
 
@@ -437,7 +437,7 @@ curl -s -b /tmp/panel.txt 'localhost:8080/asistencia/api/admin/daily-report?date
 
 ## Datos de prueba
 
-Pertenecen a la empresa **`demo`** (`db/demo/V3_1__empresa_demo.sql`). Los empleados los carga `db/demo/V1_1__datos_demo.sql`. Hoy `quarkus.flyway.locations` incluye `db/demo` en **todos** los perfiles (también en el lab); en la imagen de un cliente debe quedar solo `db/migration`.
+Solo existen en desarrollo (`%dev`) y en las pruebas (`%test`): la imagen que va al lab y a PROD nunca los aplica. Son la empresa **`demo`**, su sede, sus empleados y su tablet (`db/demo/V1_1__empresa_demo.sql`). En el lab y en PROD la primera empresa se crea con la llave del operador.
 
 | Código | Empleado | Cargo |
 |---|---|---|
@@ -511,7 +511,8 @@ Lo que ya hace:
 Pendiente antes de producción:
 
 - [ ] Verificar que nadie pueda **falsificar `X-Forwarded-For`** desde afuera; configurar `quarkus.http.proxy.trusted-proxies`.
-- [ ] Registrar las tablets reales con el operador y quitar `db/demo` de `quarkus.flyway.locations` (la llave demo es pública).
+- [x] `db/demo` fuera de la imagen: solo se aplica en `%dev` y `%test` (la llave demo es pública).
+- [ ] Registrar las tablets reales con el operador.
 - [x] Aviso a los empleados sobre la foto y tiempo de retención (aviso de privacidad por empresa, con «Entendido» antes de marcar).
 - [x] Borrado diario de fotos y coordenadas pasados los días del aviso vigente de cada empresa.
 - [ ] Revisión de la plantilla base del aviso por un abogado y contrato de encargo del tratamiento con cada cliente.
@@ -609,18 +610,16 @@ WHERE revoked_at IS NULL
                      WHERE c.code = 'demo' AND e.codigo = '0142');
 ```
 
-En el lab, cada sentencia se ejecuta con `sudo k3s kubectl -n asistencia exec -it asistencia-postgres-0 -- psql -U asistencia -d asistencia -c "…"`.
+En el lab (con el código de su empresa en lugar de `demo`), cada sentencia se ejecuta con `sudo k3s kubectl -n asistencia exec -it asistencia-postgres-0 -- psql -U asistencia -d asistencia -c "…"`.
 
 ## Estructura del proyecto
 
 ```
 src/main/resources/db
-├── migration/          esquema, de V1 a V23 (empresas, sesiones, administradoras y roles, modo escritorio, sedes,
-│                       teletrabajo, reglas por empresa y bitácora, horario, auditoría completa, períodos
-│                       laborales, feriados, permisos, corrección de marcaciones): va a todos los ambientes
-└── demo/               empresa demo y sus datos (V1.1, V3.1): solo lab y desarrollo
+├── migration/          V1: el esquema completo, por secciones, y la plantilla de feriados. Va a todos los ambientes
+└── demo/               V1.1: empresa demo con su sede, empleados y tablet. Solo %dev y %test
 
-src/test/resources/db/test   empresa "beta" (V4.1) y empleados de prueba de alternancia (V5.1)
+src/test/resources/db/test   V1.2: empresa "beta" y los empleados que usa cada prueba. Solo %test
 
 src/main/resources/META-INF/resources   ← páginas estáticas, servidas por el mismo Quarkus
 ├── index.html          app del empleado, MarcaQR (login, Mi QR o «Marcar», teletrabajo)
@@ -666,6 +665,8 @@ src/main/java/com/asistencia
         ├── application/         casos de uso de la PC, del celular registrado y de la marcación
         └── infrastructure/      DeskEmployeeResource, DeskPunchResource, MobileDevicesResource…
 ```
+
+**Migraciones:** desde la v1.0.0 **nunca se edita una migración aplicada; todo cambio de base es una migración nueva** (`V2__…`, `V3__…`). El porqué, en [`ARQUITECTURA.md`](ARQUITECTURA.md) §13.
 
 ## Convenciones
 

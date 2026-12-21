@@ -62,25 +62,25 @@ public class PunchEntity {
     @Column(name = "fuera_de_zona", nullable = false)
     public boolean fueraDeZona;
 
-    /** La sede donde se marcó (V14); null si fue fuera de zona. */
+    /** La sede donde se marcó; null si fue fuera de zona. */
     @Column(name = "site_id")
     public Long siteId;
 
     @Column(name = "otra_sede", nullable = false)
     public boolean otraSede;
 
-    @Column(nullable = false)   // V16
+    @Column(nullable = false)
     public boolean teletrabajo;
 
-    /** La corrección que creó esta marca (solo las MANUAL, V23). */
+    /** La corrección que creó esta marca (solo las MANUAL). */
     @Column(name = "correccion_id")
     public Long correccionId;
 
-    /** La corrección que la anuló (V23); null = vale. Una anulada no cuenta en ningún cálculo. */
+    /** La corrección que la anuló; null = vale. Una anulada no cuenta en ningún cálculo. */
     @Column(name = "anulada_por")
     public Long anuladaPor;
 
-    /** V25: cuándo se le borraron la foto y la ubicación por el plazo del aviso de privacidad (null: no se borraron). */
+    /** Cuándo se le borraron la foto y la ubicación por el plazo del aviso de privacidad (null: no se borraron). */
     @Column(name = "datos_borrados_en")
     public Instant datosBorradosEn;
 }

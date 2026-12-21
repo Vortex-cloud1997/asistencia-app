@@ -208,7 +208,7 @@ public class PunchRepositoryJpa implements PunchRepository, PanacheRepository<Pu
                 .executeUpdate();
     }
 
-    /** Las mismas condiciones que el índice parcial ix_marcacion_por_borrar (V25), para que la consulta lo use. */
+    /** Las mismas condiciones que el índice parcial ix_marcacion_por_borrar, para que la consulta lo use. */
     private static final String CON_DATOS_POR_BORRAR = "datos_borrados_en is null "
             + "and (foto is not null or latitud is not null or precision_m is not null or distancia_m is not null)";
 

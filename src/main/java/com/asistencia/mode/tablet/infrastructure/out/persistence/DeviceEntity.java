@@ -15,7 +15,7 @@ public class DeviceEntity {
     @Column(name = "company_id", nullable = false)
     public Long companyId;
 
-    @Column(name = "site_id", nullable = false)   // su sede (V14)
+    @Column(name = "site_id", nullable = false)   // su sede
     public Long siteId;
 
     @Column(nullable = false, length = 80)

@@ -1,7 +1,15 @@
 # Arquitectura y buenas prácticas
 
 Guía para decidir **dónde va cada cosa**. Las reglas de dependencias no dependen de la buena memoria:
-las comprueba `ArchitectureTest` (ArchUnit) en cada build.
+las comprueba `ArchitectureTest` (ArchUnit) en cada build. Para levantar el proyecto, ver el [README](README.md).
+
+| Pregunta | Sección |
+|---|---|
+| ¿Dónde pongo este código? | [4](#4-dónde-va-esto-decisión-rápida) |
+| ¿Cómo lo nombro? | [8](#8-nombres-e-idioma) |
+| ¿Qué reviso antes del PR? | [9](#9-lista-para-cada-pr) |
+| ¿Cómo funciona el frontend? | [10](#10-frontend-mvp-sin-framework) |
+| ¿Cómo cambio la base? | [13](#13-migraciones-de-la-base) |
 
 ## 1. La idea en una analogía
 
@@ -59,6 +67,10 @@ Si se borra `mode/desk`, el ingreso sigue funcionando sin celular registrado.
 | `infrastructure/out/security` | Adaptadores de seguridad (`SecretProtectorAdapter`) | Delegan en las utilidades de `shared` |
 | `infrastructure/config` | `@ConfigMapping` y productores CDI de las `*Rules` | |
 
+**Concurrencia.** Al validar se bloquean la fila del token y la del empleado hasta el fin de la transacción
+(bloqueo pesimista): un token no se usa dos veces y las marcas de una persona se procesan en orden. La hora
+se toma después del bloqueo.
+
 ## 4. ¿Dónde va esto? (decisión rápida)
 
 1. **¿Sirve en cualquier proyecto, sin hablar de asistencia?** (hash, cookies seguras, IP del cliente,
@@ -103,9 +115,6 @@ con dos ya basta si el código es idéntico).
     `CompanyRulesProvider.de(companyId)`. Sin fila, rigen las de las propiedades (`CompanyRulesDefaults`).
   - `WorkSchedule` (horario por versiones con `vigenteDesde`): el pasado se calcula con la versión que
     regía ese día; nunca hacia atrás.
-- **Toda escritura del panel y del operador se audita** con el puerto `AuditLog`, en la misma
-  transacción (`AuditEntry`: quién, qué, antes → después). La tabla `audit_log` es de solo agregar: un
-  trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`, y su entidad es `@Immutable`. Ver §12.
 - Pendiente: `AttendanceConfig` (en `core`) todavía declara `ventana-latido` y `renovacion-fuera-de-red`
   de la tablet. Moverlas a un `@ConfigMapping` propio del modo tablet queda para un PR aparte.
 
@@ -126,6 +135,8 @@ con dos ya basta si el código es idéntico).
 - **`shared`:** todo en inglés (también métodos), porque es genérico y reutilizable fuera del proyecto.
 - **Nunca se renombra el contrato público:** rutas, cabeceras, campos JSON, códigos `motivo`,
   propiedades `asistencia.*`, tablas y columnas.
+- **También en español:** textos para el usuario, comentarios, documentación y commits.
+- **Excepción:** las rutas de la API del operador y del panel ya nacieron en inglés, y así siguen.
 - Sufijos: `*UseCase` (puerto de entrada), `*Repository` (puerto de salida), `*Service`
   (caso de uso), `*Resource` (REST), `*Entity` (JPA), `*RepositoryJpa` (adaptador), `*Rules`,
   `*Error` (enum de errores).
@@ -165,12 +176,13 @@ Módulos ES nativos, sin bundler ni dependencias. Cada página separa tres papel
 
 ```
 js/
- ├─ shared/      api.js, tiempo.js, dom.js (porId, crear, mostrarSolo, aviso), almacen.js (localStorage seguro),
- │               etiquetas.js (nombres de permisos, motivos y orígenes: el panel y la app dicen lo mismo)
- ├─ activar/     main · model · view · presenter          ← la plantilla más simple
- ├─ empleado/    main · model · view · presenter · pwa · asistencia  ← index.html (la guarda el service worker)
- ├─ validador/   main · model · view · presenter          ← validador.html
- └─ panel/       main · model · view · presenter · reporte ← panel.html
+ ├─ shared/      api, dom, almacen (localStorage seguro), tiempo, identidad, pin, qr, ubicacion y
+ │               etiquetas (los nombres de permisos, motivos y orígenes: el panel y la app dicen lo mismo)
+ ├─ activar/     main · model · view · presenter                ← activar.html, la más simple
+ ├─ empleado/    … + pwa · asistencia · manifest                ← index.html (la guarda el service worker)
+ ├─ escritorio/  main · model · view · presenter                ← escritorio.html
+ ├─ validador/   main · model · view · presenter                ← validador.html
+ └─ panel/       … + reporte                                    ← panel.html
 ```
 
 Reglas:
@@ -233,7 +245,8 @@ distintas, nunca cuadran; con una sola, discuten del producto, no de la balanza.
   llaves foráneas compuestas por empresa, índices únicos parciales), como último candado.
 - **Auditoría de toda escritura:** cada endpoint de escritura del panel y del operador lleva `@Audited`
   o `@NotAudited(reason)`; el registro real lo hace el caso de uso (puerto `AuditLog`, misma transacción).
-  Las acciones son de cada zona (`CoreAuditAction`, `TabletAuditAction`, `DeskAuditAction`, que
+  La tabla `audit_log` es de solo agregar: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`, y su
+  entidad es `@Immutable`. Las acciones son de cada zona (`CoreAuditAction`, `TabletAuditAction`, `DeskAuditAction`, que
   implementan `AuditAction`). `AuditEntry` rechaza claves que suenen a secreto (pin, llave, enlace,
   token, contraseña…), y las notas de texto libre nunca entran.
 - **Lo que se exporta no lleva coordenadas** (LOPDP): solo la sede y si fue fuera de zona.
